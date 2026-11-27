@@ -462,7 +462,7 @@ export default function AdminLayout({
                                     : 'Administrator'}
                             </strong>
 
-                            <span>
+                            <span title={user?.email ?? undefined}>
                                 {user?.email ??
                                     'Admin account'}
                             </span>

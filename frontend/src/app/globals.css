@@ -778,11 +778,32 @@ body > main, body > div > main { animation: lux-fade var(--dur-3) var(--ease-lux
   }
 }
 
-[data-deep-link-highlight="true"] {
+[data-deep-link-highlight="true"]:not(tr) {
   outline: 2px solid var(--champagne) !important;
   outline-offset: -1px;
   background-color: var(--champagne-soft) !important;
   animation: deep-link-pulse 2.2s var(--ease-lux) 1;
+}
+
+tr[data-deep-link-highlight="true"] > td {
+  background-color: var(--champagne-soft) !important;
+  box-shadow:
+    inset 0 1px 0 var(--champagne),
+    inset 0 -1px 0 var(--champagne);
+}
+
+tr[data-deep-link-highlight="true"] > td:first-child {
+  box-shadow:
+    inset 3px 0 0 var(--champagne),
+    inset 0 1px 0 var(--champagne),
+    inset 0 -1px 0 var(--champagne);
+}
+
+tr[data-deep-link-highlight="true"] > td:last-child {
+  box-shadow:
+    inset -1px 0 0 var(--champagne),
+    inset 0 1px 0 var(--champagne),
+    inset 0 -1px 0 var(--champagne);
 }
 
 .luxDeepLinkBanner {

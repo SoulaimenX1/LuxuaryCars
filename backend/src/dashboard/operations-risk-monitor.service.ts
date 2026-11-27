@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { InboxService } from '../notifications/inbox.service.js';
+import { ReservationAutoArchiveService } from '../reservations/reservation-auto-archive.service.js';
 import type {
   CancelExpiredActionDto,
   FlagReviewActionDto,
@@ -33,6 +34,8 @@ export class OperationsRiskMonitorService {
     private readonly dataSource: DataSource,
     @Optional()
     private readonly inboxService?: InboxService,
+    @Optional()
+    private readonly autoArchive?: ReservationAutoArchiveService,
   ) {}
 
   /**
@@ -1065,9 +1068,20 @@ export class OperationsRiskMonitorService {
       ],
     );
 
+    const archiveOutcome = await this.autoArchive?.tryAutoArchiveReservation(
+      reservationRows[0].id,
+      {
+        source: 'operations_risk_cancel_expired',
+        reason: `Operations risk monitor transitioned reservation to ${targetStatus}.`,
+        respectManualRestore: false,
+      },
+    );
+
     return {
       success: true,
-      message: `Reservation ${number} transitioned from '${currentStatus}' to '${targetStatus}'.`,
+      message: archiveOutcome?.archived
+        ? `Reservation ${number} transitioned from '${currentStatus}' to '${targetStatus}' and was automatically archived.`
+        : `Reservation ${number} transitioned from '${currentStatus}' to '${targetStatus}'.`,
       newStatus: targetStatus,
     };
   }

@@ -6,6 +6,8 @@
 // `activatedCount`. Network failures, non-2xx responses and malformed payloads
 // are surfaced as genuine errors (never silently converted into success).
 
+import { extractErrorMessage } from './error-messages';
+
 export const AUTO_ACTIVATE_ENDPOINT = '/api/admin/rentals/auto-activate';
 
 export type AutoActivateOutcome =
@@ -13,17 +15,6 @@ export type AutoActivateOutcome =
   | { ok: false; status: number | null; message: string };
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
-
-function extractMessage(payload: unknown): string | null {
-  if (!payload || typeof payload !== 'object') return null;
-  const message = (payload as { message?: unknown }).message;
-  if (typeof message === 'string' && message.trim()) return message.trim();
-  if (Array.isArray(message)) {
-    const parts = message.filter((m): m is string => typeof m === 'string' && m.trim() !== '');
-    if (parts.length > 0) return parts.join(' ');
-  }
-  return null;
-}
 
 export async function requestAutoActivation(fetchImpl: FetchLike): Promise<AutoActivateOutcome> {
   let response: Response;
@@ -50,13 +41,14 @@ export async function requestAutoActivation(fetchImpl: FetchLike): Promise<AutoA
   }
 
   if (!response.ok) {
-    const fallback =
-      response.status === 401
-        ? 'Your session has expired. Please sign in again.'
-        : response.status === 403
-          ? 'Administrator privileges are required for this action.'
-          : `Auto-activation failed (HTTP ${response.status}).`;
-    return { ok: false, status: response.status, message: extractMessage(payload) ?? fallback };
+    return {
+      ok: false,
+      status: response.status,
+      message: extractErrorMessage(payload, {
+        status: response.status,
+        fallback: 'Unable to activate scheduled rentals right now. Please try again.',
+      }),
+    };
   }
 
   const count =

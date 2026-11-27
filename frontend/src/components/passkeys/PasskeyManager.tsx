@@ -6,6 +6,9 @@ import {
     startRegistration,
 } from '@simplewebauthn/browser';
 import { useToast } from '@/components/toast';
+import { useConfirm } from '@/components/confirm-dialog';
+import { AdminCheckbox } from '@/components/admin-controls';
+import { readApiError } from '@/lib/error-messages';
 import styles from './PasskeyManager.module.css';
 
 interface PasskeyItem {
@@ -14,12 +17,25 @@ interface PasskeyItem {
     deviceName: string | null;
     deviceType: string;
     backedUp: boolean;
+    transports?: string[];
+    aaguid?: string | null;
     createdAt: string;
     lastUsedAt: string | null;
 }
 
-export function PasskeyManager() {
+interface RecoveryMetadata {
+    remainingRecoveryCodes: number;
+    lastRecoveryRegeneratedAt: string | null;
+    hasPasskey: boolean;
+}
+
+export function PasskeyManager({
+    variant = 'admin',
+}: {
+    variant?: 'admin' | 'customer';
+} = {}) {
     const toast = useToast();
+    const confirm = useConfirm();
     const [supported] = useState<boolean>(() => {
         return typeof window !== 'undefined' ? browserSupportsWebAuthn() : false;
     });
@@ -31,24 +47,64 @@ export function PasskeyManager() {
     const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
     const [generatingCodes, setGeneratingCodes] = useState(false);
     const [confirmedSaved, setConfirmedSaved] = useState(false);
+    const [recoveryMeta, setRecoveryMeta] = useState<RecoveryMetadata | null>(null);
 
     useEffect(() => {
         loadPasskeys();
-    }, []);
+        if (variant === 'admin') {
+            loadRecoveryStatus();
+            const onUpdated = () => {
+                loadPasskeys();
+                loadRecoveryStatus();
+            };
+            window.addEventListener('luxuar:admin-mfa-updated', onUpdated);
+            return () => window.removeEventListener('luxuar:admin-mfa-updated', onUpdated);
+        }
+    }, [variant]);
+
+    async function loadRecoveryStatus() {
+        try {
+            const res = await fetch('/api/auth/mfa/status', { cache: 'no-store' });
+            if (res.ok) {
+                const data = (await res.json()) as Partial<RecoveryMetadata>;
+                setRecoveryMeta({
+                    remainingRecoveryCodes: Number(data.remainingRecoveryCodes ?? 0),
+                    lastRecoveryRegeneratedAt: data.lastRecoveryRegeneratedAt ?? null,
+                    hasPasskey: Boolean(data.hasPasskey),
+                });
+            }
+        } catch {
+            // Non-blocking metadata refresh
+        }
+    }
 
     async function handleGenerateRecoveryCodes() {
-        if (!confirm('Generate new recovery codes? Any previously unused codes will be revoked.')) return;
+        const isRegeneration =
+            Boolean(recoveryMeta?.lastRecoveryRegeneratedAt) ||
+            (recoveryMeta?.remainingRecoveryCodes ?? 0) > 0;
+        const approved = await confirm({
+            title: isRegeneration
+                ? 'Regenerate recovery codes'
+                : 'Generate recovery codes',
+            message: isRegeneration
+                ? 'Regenerating recovery codes will immediately invalidate all previously unused codes and requires fresh Passkey verification.'
+                : 'Generate 10 single-use emergency recovery codes? Fresh Passkey verification is required.',
+            confirmLabel: isRegeneration ? 'Regenerate Codes' : 'Generate Codes',
+        });
+        if (!approved) return;
         setGeneratingCodes(true);
         try {
             const res = await fetch('/api/auth/mfa/recovery-codes', { method: 'POST' });
             if (!res.ok) {
-                const err = await res.json().catch(() => null);
-                throw new Error(err?.message || 'Failed to generate recovery codes. Privileged role required.');
+                const parsed = await readApiError(res, 'Unable to generate recovery codes.');
+                throw new Error(parsed.message);
             }
             const data = await res.json();
             if (Array.isArray(data.recoveryCodes)) {
                 setRecoveryCodes(data.recoveryCodes);
                 setConfirmedSaved(false);
+                await loadRecoveryStatus();
+                window.dispatchEvent(new CustomEvent('luxuar:admin-mfa-updated'));
                 toast.success('Generated 10 emergency recovery codes.');
             }
         } catch (err: unknown) {
@@ -57,6 +113,40 @@ export function PasskeyManager() {
         } finally {
             setGeneratingCodes(false);
         }
+    }
+
+    async function handleCopyRecoveryCodes() {
+        if (!recoveryCodes) return;
+        try {
+            await navigator.clipboard.writeText(recoveryCodes.join('\n'));
+            toast.success('Recovery codes copied to clipboard.');
+        } catch {
+            toast.error('Unable to copy automatically. Please copy or download the codes.');
+        }
+    }
+
+    function handleDownloadRecoveryCodes() {
+        if (!recoveryCodes) return;
+        const content = [
+            'LUXURYCARS — EMERGENCY RECOVERY CODES',
+            `Generated: ${new Date().toISOString()}`,
+            'Each code works exactly once. Store offline in a secure vault.',
+            'Previous unused recovery codes have been invalidated.',
+            '',
+            ...recoveryCodes.map((code, idx) => `${String(idx + 1).padStart(2, '0')}. ${code}`),
+            '',
+        ].join('\n');
+
+        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `luxurycars-recovery-codes-${new Date().toISOString().slice(0, 10)}.txt`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        document.body.removeChild(anchor);
+        URL.revokeObjectURL(url);
+        toast.success('Recovery codes downloaded.');
     }
 
     async function loadPasskeys() {
@@ -89,8 +179,8 @@ export function PasskeyManager() {
                 method: 'POST',
             });
             if (!optionsRes.ok) {
-                const err = await optionsRes.json();
-                throw new Error(err.message || 'Failed to start passkey registration.');
+                const parsed = await readApiError(optionsRes, 'Unable to start passkey registration.');
+                throw new Error(parsed.message);
             }
             const options = await optionsRes.json();
 
@@ -109,12 +199,16 @@ export function PasskeyManager() {
             });
 
             if (!verifyRes.ok) {
-                const err = await verifyRes.json();
-                throw new Error(err.message || 'Failed to complete passkey registration.');
+                const parsed = await readApiError(verifyRes, 'Unable to verify passkey registration.');
+                throw new Error(parsed.message);
             }
 
             toast.success('Passkey enrolled successfully with Windows Hello!');
             await loadPasskeys();
+            if (variant === 'admin') {
+                await loadRecoveryStatus();
+                window.dispatchEvent(new CustomEvent('luxuar:admin-mfa-updated'));
+            }
         } catch (error: unknown) {
             const errorObj = error instanceof Error ? error : new Error(String(error));
             if (errorObj.name === 'NotAllowedError') {
@@ -128,17 +222,28 @@ export function PasskeyManager() {
     }
 
     async function handleDelete(credentialId: string) {
-        if (!confirm('Are you sure you want to remove this passkey?')) return;
+        const approved = await confirm({
+            title: 'Remove passkey',
+            message: 'Are you sure you want to remove this passkey?',
+            confirmLabel: 'Remove Passkey',
+            tone: 'danger',
+        });
+        if (!approved) return;
         setDeletingId(credentialId);
         try {
             const res = await fetch(`/api/auth/passkeys?id=${encodeURIComponent(credentialId)}`, {
                 method: 'DELETE',
             });
             if (!res.ok) {
-                throw new Error('Failed to delete passkey.');
+                const parsed = await readApiError(res, 'Unable to remove passkey.');
+                throw new Error(parsed.message);
             }
             toast.success('Passkey removed.');
             setPasskeys((prev) => prev.filter((p) => p.credentialId !== credentialId));
+            if (variant === 'admin') {
+                await loadRecoveryStatus();
+                window.dispatchEvent(new CustomEvent('luxuar:admin-mfa-updated'));
+            }
         } catch (err: unknown) {
             const errorObj = err instanceof Error ? err : new Error(String(err));
             toast.error(errorObj.message || 'Unable to remove passkey.');
@@ -180,7 +285,7 @@ export function PasskeyManager() {
             </div>
 
             <p className={styles.description}>
-                Sign in seamlessly using biometric authentication (fingerprint, facial recognition) or hardware security keys without typing a password.
+                Biometric or hardware security key sign-in.
             </p>
 
             {supported === false && (
@@ -271,7 +376,10 @@ export function PasskeyManager() {
                                         </span>
                                         <span className={styles.deviceSubtext}>
                                             Added: {new Date(p.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
-                                            {p.lastUsedAt && ` · Last active: ${new Date(p.lastUsedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}`}
+                                            {p.lastUsedAt
+                                                ? ` · Last used: ${new Date(p.lastUsedAt).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`
+                                                : ' · Never used'}
+                                            {` · ${p.deviceType === 'multi_device' ? 'Synced Passkey' : 'Device-bound'}${p.transports && p.transports.length > 0 ? ` (${p.transports.join(', ')})` : ''}`}
                                         </span>
                                     </div>
                                 </div>
@@ -294,6 +402,7 @@ export function PasskeyManager() {
                 )}
             </div>
 
+            {variant === 'admin' && (
             <div className={styles.recoverySection}>
                 <div className={styles.listHeader}>
                     <h3 className={styles.listTitle}>
@@ -303,13 +412,38 @@ export function PasskeyManager() {
                 </div>
 
                 <p className={styles.description}>
-                    Generate offline, single-use recovery codes to access privileged Admin/Staff accounts if your biometric device is unavailable.
+                    Single-use offline recovery codes. Regenerating invalidates unused codes and requires Passkey verification.
                 </p>
+
+                {recoveryMeta && (
+                    <div className={styles.recoveryMetaRow}>
+                        <div className={styles.recoveryMetaItem}>
+                            <span className={styles.recoveryMetaLabel}>Remaining Unused Codes</span>
+                            <span className={styles.recoveryMetaValue}>
+                                {recoveryMeta.remainingRecoveryCodes} / 10
+                            </span>
+                        </div>
+                        <div className={styles.recoveryMetaItem}>
+                            <span className={styles.recoveryMetaLabel}>Last Regeneration Date</span>
+                            <span className={styles.recoveryMetaValue}>
+                                {recoveryMeta.lastRecoveryRegeneratedAt
+                                    ? new Date(recoveryMeta.lastRecoveryRegeneratedAt).toLocaleString(undefined, {
+                                          year: 'numeric',
+                                          month: 'short',
+                                          day: 'numeric',
+                                          hour: '2-digit',
+                                          minute: '2-digit',
+                                      })
+                                    : 'Never generated'}
+                            </span>
+                        </div>
+                    </div>
+                )}
 
                 {recoveryCodes ? (
                     <div className={styles.recoveryCard}>
                         <div className={styles.recoveryWarning}>
-                            <strong>Important:</strong> These 10 codes are shown ONCE. Store them in a password manager or secure vault immediately.
+                            <strong>Important:</strong> These 10 codes are shown ONCE and never stored in plaintext. Save or download them into a secure offline vault immediately.
                         </div>
                         <div className={styles.codeGrid}>
                             {recoveryCodes.map((c, i) => (
@@ -318,14 +452,28 @@ export function PasskeyManager() {
                                 </code>
                             ))}
                         </div>
-                        <label className={styles.confirmRow}>
-                            <input
-                                type="checkbox"
-                                checked={confirmedSaved}
-                                onChange={(e) => setConfirmedSaved(e.target.checked)}
-                            />
-                            <span>I have saved these 10 recovery codes safely.</span>
-                        </label>
+                        <div className={styles.recoveryActionsRow}>
+                            <button
+                                type="button"
+                                onClick={handleCopyRecoveryCodes}
+                                className={styles.secondaryActionBtn}
+                            >
+                                Copy Codes
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleDownloadRecoveryCodes}
+                                className={styles.secondaryActionBtn}
+                            >
+                                Download Recovery Codes (.txt)
+                            </button>
+                        </div>
+                        <AdminCheckbox
+                            className={styles.confirmRow}
+                            checked={confirmedSaved}
+                            onChange={setConfirmedSaved}
+                            label="I have stored or downloaded these 10 emergency recovery codes safely."
+                        />
                         <button
                             type="button"
                             disabled={!confirmedSaved}
@@ -346,10 +494,15 @@ export function PasskeyManager() {
                         disabled={generatingCodes}
                         className={styles.recoveryBtn}
                     >
-                        {generatingCodes ? 'Generating...' : 'Generate 10 Emergency Recovery Codes'}
+                        {generatingCodes
+                            ? 'Regenerating...'
+                            : recoveryMeta?.lastRecoveryRegeneratedAt || (recoveryMeta?.remainingRecoveryCodes ?? 0) > 0
+                              ? 'Regenerate Recovery Codes'
+                              : 'Generate 10 Emergency Recovery Codes'}
                     </button>
                 )}
             </div>
+            )}
         </section>
     );
 }

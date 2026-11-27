@@ -2,8 +2,19 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Price } from '@/components/currency-provider';
+import { AppEmptyState, AppErrorState, AppSkeleton } from '@/components/ui';
+import { VehicleBrandLogo } from '@/components/vehicles/VehicleBrandLogo';
+import { VehicleThumbnail } from '@/components/vehicles/VehicleThumbnail';
+import { readApiError } from '@/lib/error-messages';
 import styles from './payments.module.css';
+import {
+  cleanSafeId,
+  loginUrl,
+  replaceQueryParams,
+  scrollAndHighlightElement,
+} from '@/lib/deep-links';
 
 interface PaymentItem {
   id: string;
@@ -37,6 +48,13 @@ interface FinancialReservation {
   vehicleId?: string;
   vehicleName: string;
   vehiclePhoto?: string | null;
+  brandId?: string | null;
+  brandName?: string;
+  modelName?: string;
+  brandLogoUrl?: string | null;
+  imageUrl?: string | null;
+  vehicleYear?: number | null;
+  licensePlate?: string | null;
   pickupAt: string;
   returnAt: string;
   dailyPrice?: string;
@@ -62,12 +80,6 @@ interface FinancialSummary {
   outstandingEur: string;
   paymentStatus: string;
   refundedEur: string;
-}
-
-function formatAmount(val: string | number | undefined | null): string {
-  const num = Number(val || 0);
-  const isWhole = num % 1 === 0;
-  return num.toLocaleString('en-US', { minimumFractionDigits: isWhole ? 0 : 2, maximumFractionDigits: 2 });
 }
 
 function formatDateTime(iso: string | undefined | null): string {
@@ -110,7 +122,11 @@ function AccountPaymentsContent() {
 
   const successParam = searchParams.get('success');
   const canceledParam = searchParams.get('canceled');
+  const rawReservationIdParam = searchParams.get('reservationId');
+  const reservationIdParam = cleanSafeId(rawReservationIdParam);
   const focusParam = searchParams.get('focus') || searchParams.get('ref');
+  const filterParam = searchParams.get('filter');
+  const [deepLinkNotice, setDeepLinkNotice] = useState<string | null>(null);
 
   // Clock tick for countdown
   useEffect(() => {
@@ -119,36 +135,86 @@ function AccountPaymentsContent() {
   }, []);
 
   // Load financial summaries
-  useEffect(() => {
-    let active = true;
-
-    async function loadData() {
+  const loadData = useCallback(async (silentStart = false) => {
+      if (!silentStart) {
+        setLoading(true);
+        setError('');
+      }
       try {
         const authRes = await fetch('/api/auth/me', { cache: 'no-store' });
         if (authRes.status === 401) {
-          router.replace('/login');
+          router.replace(loginUrl(`${window.location.pathname}${window.location.search}`));
           return;
         }
 
         const res = await fetch('/api/finance/me/reservations', { cache: 'no-store' });
-        if (!res.ok) throw new Error('Unable to load payment portal records.');
+        if (!res.ok) {
+          const parsed = await readApiError(res, 'Unable to load payment portal records.');
+          throw new Error(parsed.message);
+        }
         const data: FinancialSummary[] = await res.json();
-        if (active) {
-          setSummaries(Array.isArray(data) ? data : []);
-          setLoading(false);
-        }
+        setError('');
+        setSummaries(Array.isArray(data) ? data : []);
       } catch (err: unknown) {
-        if (active) {
-          const msg = err instanceof Error ? err.message : 'Error loading payments';
-          setError(msg);
-          setLoading(false);
-        }
+        const msg = err instanceof Error ? err.message : 'Unable to load payment portal records.';
+        setError(msg);
+      } finally {
+        setLoading(false);
+      }
+    }, [router]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadData(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadData]);
+
+  const [prevFilterParam, setPrevFilterParam] = useState<string | null>(null);
+  if (filterParam !== prevFilterParam) {
+    setPrevFilterParam(filterParam);
+    if (filterParam && ['all', 'awaiting', 'confirmed', 'active', 'completed'].includes(filterParam)) {
+      setFilter(filterParam as 'all' | 'awaiting' | 'confirmed' | 'active' | 'completed');
+    }
+  }
+
+  const deepLinkMatchKey = loading || error ? '' : `${rawReservationIdParam ?? ''}|${focusParam ?? ''}|${summaries.length}`;
+  const [prevDeepLinkKey, setPrevDeepLinkKey] = useState('');
+  const matchedDeepLinkNumber = (() => {
+    if (loading || error || (!reservationIdParam && !focusParam)) return null;
+    const match = summaries.find(
+      ({ reservation: r }) =>
+        (reservationIdParam && r.id === reservationIdParam) ||
+        (focusParam && r.reservationNumber.toUpperCase() === focusParam.trim().toUpperCase()),
+    );
+    return match?.reservation.reservationNumber ?? null;
+  })();
+
+  if (deepLinkMatchKey !== prevDeepLinkKey) {
+    setPrevDeepLinkKey(deepLinkMatchKey);
+    if (!loading && !error) {
+      if (rawReservationIdParam && !reservationIdParam) {
+        setDeepLinkNotice('The requested payment link identifier is invalid.');
+      } else if (!reservationIdParam && !focusParam) {
+        setDeepLinkNotice(null);
+      } else if (!matchedDeepLinkNumber) {
+        setDeepLinkNotice(
+          `Payment dossier ${reservationIdParam ? `ID "${reservationIdParam}"` : `"${focusParam}"`} was not found in your account.`,
+        );
+      } else {
+        setDeepLinkNotice(null);
+        setFilter('all');
       }
     }
+  }
 
-    void loadData();
-    return () => { active = false; };
-  }, [router]);
+  useEffect(() => {
+    if (!matchedDeepLinkNumber) return;
+    const frame = window.setTimeout(() => {
+      scrollAndHighlightElement(`#payment-${CSS.escape(matchedDeepLinkNumber)}`);
+    }, 120);
+    return () => window.clearTimeout(frame);
+  }, [matchedDeepLinkNumber]);
 
   // Initiate Stripe Checkout
   async function handlePayNow(reservationNumber: string) {
@@ -214,23 +280,6 @@ function AccountPaymentsContent() {
 
   return (
     <div className={styles.page}>
-      {/* Sticky Header */}
-      <header className={styles.header}>
-        <div className={styles.headerInner}>
-          <Link href="/account" className={styles.brand}>
-            LUXUAR
-          </Link>
-          <nav className={styles.nav}>
-            <Link href="/account">My Garage</Link>
-            <Link href="/account/reservations">Reservations</Link>
-            <Link href="/account/payments" className={styles.active}>
-              Payments &amp; Deposits
-            </Link>
-            <Link href="/account/profile">Profile</Link>
-          </nav>
-        </div>
-      </header>
-
       <main className={styles.container}>
         <Link href="/account" className={styles.back}>
           ← Return to My Garage
@@ -240,9 +289,6 @@ function AccountPaymentsContent() {
         <section className={styles.hero}>
           <span className={styles.eyebrow}>CLIENT PAYMENT PORTAL</span>
           <h1>Payments &amp; Security Deposits</h1>
-          <p className={styles.intro}>
-            Manage and settle approved bookings via Stripe Checkout, review refundable security deposit authorizations, and download official payment receipts.
-          </p>
         </section>
 
         {/* Success / Canceled Notifications */}
@@ -255,6 +301,24 @@ function AccountPaymentsContent() {
         {canceledParam && (
           <div className={styles.noticeWarning}>
             ⚠ <strong>Checkout canceled.</strong> Your payment was not finalized. You can resume and complete checkout anytime within the 24-hour payment window.
+          </div>
+        )}
+
+        {deepLinkNotice && (
+          <div className="luxDeepLinkBanner" role="status">
+            <span>{deepLinkNotice}</span>
+            <div className="luxDeepLinkBannerActions">
+              <button
+                type="button"
+                className="luxDeepLinkResetBtn"
+                onClick={() => {
+                  setDeepLinkNotice(null);
+                  replaceQueryParams({ reservationId: null, focus: null, ref: null });
+                }}
+              >
+                Show All Payments
+              </button>
+            </div>
           </div>
         )}
 
@@ -275,17 +339,23 @@ function AccountPaymentsContent() {
 
           <div className={styles.metricCard}>
             <span className={styles.metricLabel}>Total Settled</span>
-            <span className={styles.metricValue}>€{formatAmount(metrics.totalPaidEur)}</span>
+            <span className={styles.metricValue}>
+              <Price value={metrics.totalPaidEur} />
+            </span>
           </div>
 
           <div className={styles.metricCard}>
             <span className={styles.metricLabel}>Security Deposits Held</span>
-            <span className={styles.metricValue}>€{formatAmount(metrics.depositsHeldEur)}</span>
+            <span className={styles.metricValue}>
+              <Price value={metrics.depositsHeldEur} />
+            </span>
           </div>
 
           <div className={styles.metricCard}>
             <span className={styles.metricLabel}>Refunds Disbursed</span>
-            <span className={styles.metricValue}>€{formatAmount(metrics.refundsProcessedEur)}</span>
+            <span className={styles.metricValue}>
+              <Price value={metrics.refundsProcessedEur} />
+            </span>
           </div>
         </div>
 
@@ -329,28 +399,42 @@ function AccountPaymentsContent() {
         </div>
 
         {loading ? (
-          <div className={styles.loadingSpinner}>Loading financial portfolio...</div>
-        ) : filteredSummaries.length === 0 ? (
-          <div className={styles.emptyState}>
-            <h3>No payments found</h3>
-            <p>You have no reservations matching the selected filter criteria.</p>
-            <Link href="/vehicles" className={styles.payButton}>
-              Explore Vehicles →
-            </Link>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <AppSkeleton height={128} />
+            <AppSkeleton height={128} />
           </div>
+        ) : error ? (
+          <AppErrorState
+            title="Unable to load payments"
+            message={error}
+            onRetry={() => void loadData()}
+            retrying={loading}
+          />
+        ) : filteredSummaries.length === 0 ? (
+          <AppEmptyState
+            title="No payments found"
+            message="You have no reservations matching the selected filter criteria."
+            action={
+              <Link href="/vehicles" className={styles.payButton}>
+                Explore vehicles
+              </Link>
+            }
+          />
         ) : (
           <div className={styles.cardsList}>
             {filteredSummaries.map(({ reservation: r, payments, deposit }) => {
               const isAwaiting = r.status === 'awaiting_payment';
               const countdown = isAwaiting ? formatTimeRemaining(r.paymentDeadlineAt, currentTime) : null;
-              const isFocused = focusParam === r.reservationNumber;
+              const isFocused = Boolean(
+                (reservationIdParam && r.id === reservationIdParam) ||
+                (focusParam && r.reservationNumber.toUpperCase() === focusParam.trim().toUpperCase()),
+              );
 
               return (
                 <article
                   key={r.id}
                   id={`payment-${r.reservationNumber}`}
-                  className={`${styles.paymentCard} ${isAwaiting ? styles.urgentCard : ''}`}
-                  style={isFocused ? { outline: '2px solid var(--champagne)' } : undefined}
+                  className={`${styles.paymentCard} ${isAwaiting ? styles.urgentCard : ''} ${isFocused ? styles.focusedCard : ''}`}
                 >
                   {/* Card Header */}
                   <div className={styles.cardHeader}>
@@ -384,21 +468,27 @@ function AccountPaymentsContent() {
                   {/* Card Body */}
                   <div className={styles.cardContent}>
                     {/* Vehicle Photo */}
-                    <div className={styles.vehicleImageWrap}>
-                      {r.vehiclePhoto ? (
-                        <img src={r.vehiclePhoto} alt={r.vehicleName} className={styles.vehicleImage} />
-                      ) : (
-                        <div className={styles.vehicleFallback}>
-                          <span>LUXUAR</span>
-                          <strong>{r.vehicleName}</strong>
-                        </div>
-                      )}
+                    <div className={styles.vehicleImageWrap} style={{ padding: 6 }}>
+                      <VehicleThumbnail
+                        imageUrl={r.imageUrl ?? r.vehiclePhoto}
+                        brandName={r.brandName}
+                        modelName={r.modelName ?? r.vehicleName}
+                        variant="card"
+                        fillContainer
+                      />
                     </div>
 
                     {/* Details and Actions */}
                     <div className={styles.vehicleDetails}>
                       <div>
-                        <h2 className={styles.vehicleTitle}>{r.vehicleName}</h2>
+                        <h2 className={styles.vehicleTitle} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <VehicleBrandLogo
+                            brandName={r.brandName}
+                            brandLogoUrl={r.brandLogoUrl}
+                            size={20}
+                          />
+                          <span>{r.vehicleName}</span>
+                        </h2>
                         <div className={styles.rentalDates}>
                           Rental Period: {formatDateTime(r.pickupAt)} → {formatDateTime(r.returnAt)}
                         </div>
@@ -408,24 +498,28 @@ function AccountPaymentsContent() {
                       <div className={styles.financialGrid}>
                         <div className={styles.finItem}>
                           <span className={styles.finLabel}>Rental Price</span>
-                          <span className={styles.finValue}>€{formatAmount(r.totalAmount)}</span>
+                          <span className={styles.finValue}>
+                            <Price value={r.totalAmount} />
+                          </span>
                         </div>
 
                         <div className={styles.finItem}>
                           <span className={styles.finLabel}>Refundable Deposit</span>
-                          <span className={styles.finValue}>€{formatAmount(r.depositAmount)}</span>
+                          <span className={styles.finValue}>
+                            <Price value={r.depositAmount} />
+                          </span>
                         </div>
 
                         <div className={styles.finItem}>
                           <span className={styles.finLabel}>Total Due</span>
                           <span className={`${styles.finValue} ${styles.finTotal}`}>
-                            €{formatAmount(Number(r.totalAmount) + Number(r.depositAmount))}
+                            <Price value={Number(r.totalAmount) + Number(r.depositAmount)} />
                           </span>
                         </div>
 
                         <div className={styles.finItem}>
                           <span className={styles.finLabel}>Deposit Status</span>
-                          <span className={styles.finValue} style={{ textTransform: 'capitalize' }}>
+                          <span className={`${styles.finValue} ${styles.finValueCap}`}>
                             {deposit?.status || 'Pending'}
                           </span>
                         </div>
@@ -454,7 +548,7 @@ function AccountPaymentsContent() {
                               {payingNum === r.reservationNumber ? 'Redirecting to Stripe...' : 'Pay with Stripe Checkout →'}
                             </button>
                           ) : (
-                            <span style={{ color: 'var(--danger)', fontSize: '13px', fontWeight: 600 }}>
+                            <span className={styles.expiredText}>
                               Payment deadline expired. Vehicle has been released.
                             </span>
                           )}
@@ -464,19 +558,29 @@ function AccountPaymentsContent() {
                       {/* Settlement Outcome if Completed */}
                       {r.status === 'completed' && (
                         <div className={styles.depositSettlementBanner}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-                            <span>Security Deposit Refunded: <strong style={{ color: 'var(--success)' }}>€{formatAmount(r.depositRefundedAmount || r.depositAmount)}</strong></span>
+                          <div className={styles.settlementRow}>
+                            <span>
+                              Security Deposit Refunded:{' '}
+                              <strong className={styles.settlementOk}>
+                                <Price value={r.depositRefundedAmount || r.depositAmount} />
+                              </strong>
+                            </span>
                             {Number(r.depositRetainedAmount) > 0 && (
-                              <span>Damage Deduction: <strong style={{ color: 'var(--danger)' }}>€{formatAmount(r.depositRetainedAmount)}</strong></span>
+                              <span>
+                                Damage Deduction:{' '}
+                                <strong className={styles.settlementDanger}>
+                                  <Price value={r.depositRetainedAmount!} />
+                                </strong>
+                              </span>
                             )}
                           </div>
                           {r.depositRetentionReason && (
-                            <span style={{ color: 'var(--muted)', fontSize: '12px' }}>
+                            <span className={styles.settlementMeta}>
                               Deduction reason: {r.depositRetentionReason}
                             </span>
                           )}
                           {r.stripeRefundId && (
-                            <span style={{ color: 'var(--muted)', fontSize: '11px', fontFamily: 'monospace' }}>
+                            <span className={styles.settlementId}>
                               Stripe Refund ID: {r.stripeRefundId}
                             </span>
                           )}
@@ -493,14 +597,16 @@ function AccountPaymentsContent() {
                         {payments.map((p) => (
                           <div key={p.id} className={styles.historyItem}>
                             <div>
-                              <strong style={{ textTransform: 'capitalize' }}>{p.type.replaceAll('_', ' ')}</strong>
-                              <span style={{ color: 'var(--muted)', marginLeft: '12px' }}>
+                              <strong className={styles.txTypeLabel}>{p.type.replaceAll('_', ' ')}</strong>
+                              <span className={styles.txMeta}>
                                 {formatDateTime(p.paidAt)} · Card (Stripe Verified)
                               </span>
                             </div>
 
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                              <strong>€{formatAmount(p.amount)}</strong>
+                            <div className={styles.txRightGroup}>
+                              <strong>
+                                <Price value={p.amount} />
+                              </strong>
                               <a
                                 href={`/api/finance/me/payments/${p.id}/receipt`}
                                 target="_blank"
@@ -531,7 +637,7 @@ export default function AccountPaymentsPage() {
       fallback={
         <div className={styles.page}>
           <main className={styles.container}>
-            <div className={styles.emptyCard}>
+            <div className={styles.emptyState}>
               <p>Loading payments &amp; deposits portal...</p>
             </div>
           </main>

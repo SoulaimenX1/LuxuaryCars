@@ -19,78 +19,35 @@
 }
 
 /* ==============================================================
-   HEADER
-   ============================================================== */
-
-.header {
-  position: sticky;
-  top: 0;
-  z-index: 50;
-  background: var(--header-bg-soft);
-  border-bottom: 1px solid var(--line-soft);
-  backdrop-filter: blur(18px);
-}
-
-.headerContent {
-  width: min(calc(100% - 64px), var(--container));
-  min-height: 78px;
-  margin: 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 30px;
-}
-
-.brand {
-  color: var(--ink);
-  font-family: var(--serif);
-  font-size: 15px;
-  letter-spacing: 3px;
-}
-
-.navigation {
-  display: flex;
-  align-items: center;
-  gap: clamp(14px, 2vw, 28px);
-}
-
-.navigation a {
-  color: var(--muted);
-  font-size: 12px;
-  transition: color 0.2s ease;
-}
-
-.navigation a:hover {
-  color: var(--champagne);
-}
-
-/* ==============================================================
    CONTENU
    ============================================================== */
 
 .container {
   width: min(calc(100% - 64px), 1080px);
   margin: 0 auto;
-  padding: 64px 0 110px;
+  padding: 56px 0 96px;
 }
 
 .backLink {
-  display: inline-block;
-  margin-bottom: 36px;
-  color: var(--muted);
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 18px;
+  color: var(--muted-text);
+  font-size: 13px;
+  font-weight: 500;
   transition: color 0.2s ease;
 }
 
 .backLink:hover {
-  color: var(--champagne);
+  color: var(--gold-text);
 }
 
 .eyebrow {
   color: var(--gold-text);
-  font-size: 10px;
+  font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 2.8px;
+  letter-spacing: 2.2px;
 }
 
 .container h1 {
@@ -146,44 +103,44 @@
   flex-direction: column;
   padding: 32px;
   border: 1px solid var(--line);
-  background: var(--surface-glass);
+  background: var(--surface-mirror, var(--panel-elevated));
 }
 
 .cardLabel {
-  color: var(--champagne);
-  font-size: 10px;
+  color: var(--gold-text);
+  font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 2.4px;
+  letter-spacing: 2px;
 }
 
 .details {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
+  gap: 10px;
   margin-top: 24px;
-  background: var(--line);
-  border: 1px solid var(--line);
 }
 
 .details > div {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
   padding: 14px 16px;
   background: var(--white);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-control);
 }
 
 .details span {
-  color: var(--muted-3);
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 1.2px;
+  color: var(--muted-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
   text-transform: uppercase;
 }
 
 .details strong {
   color: var(--ink);
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -193,8 +150,8 @@
   padding: 14px 16px;
   border-left: 2px solid var(--champagne-line);
   background: var(--champagne-soft);
-  color: var(--muted);
-  font-size: 12px;
+  color: var(--muted-text);
+  font-size: 12.5px;
   line-height: 1.7;
 }
 
@@ -205,21 +162,25 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: 40px;
-  margin-top: 44px;
+  gap: 24px;
+  margin-top: 36px;
+}
+
+.passkeySection {
+  margin-top: 40px;
 }
 
 .formSection {
   padding: 32px;
   border: 1px solid var(--line);
-  background: var(--surface-glass);
+  background: var(--panel-elevated);
 }
 
 .sectionLabel {
-  color: var(--champagne);
-  font-size: 10px;
+  color: var(--gold-text);
+  font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 2.4px;
+  letter-spacing: 2px;
 }
 
 .formGrid {
@@ -236,52 +197,62 @@
 }
 
 .field label {
-  color: var(--muted);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 1.6px;
+  color: var(--muted-text);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 1px;
   text-transform: uppercase;
 }
 
 .field input {
-  min-height: 52px;
+  min-height: 48px;
   padding: 0 16px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
   background: var(--white);
   color: var(--ink);
   font-size: 14px;
-  transition: border-color 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .field input::placeholder {
-  color: var(--muted-3);
+  color: var(--muted);
 }
 
 .field input:focus {
   outline: none;
   border-color: var(--champagne);
+  box-shadow: 0 0 0 3px var(--champagne-soft);
 }
 
 .submitButton {
   align-self: flex-start;
-  min-height: 54px;
-  padding: 0 34px;
+  min-height: 48px;
+  padding: 0 28px;
   border: 1px solid var(--champagne);
-  background: var(--champagne);
-  color: var(--noir);
+  border-radius: var(--radius-button);
+  background-color: var(--champagne);
+  background-image: var(--gold-metal);
+  color: var(--on-accent);
+  box-shadow:
+    0 8px 20px rgba(20, 17, 13, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
   font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
   cursor: pointer;
   transition:
     background 0.2s ease,
-    border-color 0.2s ease;
+    border-color 0.2s ease,
+    color 0.2s ease;
 }
 
 .submitButton:hover:not(:disabled) {
-  background: var(--noir);
-  border-color: var(--noir);
-  color: var(--champagne-3);
+  background-color: var(--ink);
+  background-image: none;
+  border-color: var(--ink);
+  color: var(--ivory);
 }
 
 .submitButton:disabled {
@@ -293,28 +264,32 @@
   display: flex;
   flex-wrap: wrap;
   gap: 14px;
-  margin-top: 28px;
+  margin-top: 12px;
 }
 
 .cancelButton {
   align-self: flex-start;
-  min-height: 54px;
-  padding: 0 34px;
-  border: 1px solid var(--line);
+  min-height: 48px;
+  padding: 0 28px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-button);
   background: transparent;
-  color: var(--muted);
+  color: var(--ink);
   font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
   cursor: pointer;
   transition:
     border-color 0.2s ease,
+    background 0.2s ease,
     color 0.2s ease;
 }
 
 .cancelButton:hover:not(:disabled) {
-  border-color: var(--champagne);
-  color: var(--champagne);
+  border-color: var(--champagne-line);
+  background: var(--champagne-soft);
+  color: var(--gold-text);
 }
 
 .cancelButton:disabled {
@@ -333,7 +308,6 @@
 }
 
 @media (max-width: 640px) {
-  .headerContent,
   .container {
     width: min(calc(100% - 36px), var(--container));
   }
@@ -411,7 +385,7 @@
 
 .cardLabel,
 .sectionLabel {
-  letter-spacing: .24em;
+  letter-spacing: .16em;
 }
 
 .details {
@@ -419,46 +393,10 @@
 }
 
 .licenceInfo {
-  border-radius: 0 var(--radius-field) var(--radius-field) 0;
-}
-
-.field input {
-  border-radius: var(--radius-field);
-  transition: border-color .2s ease, box-shadow .2s ease;
-}
-
-.field input:focus {
-  border-color: var(--champagne);
-  box-shadow: 0 0 0 3px var(--champagne-soft);
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
 }
 
 .submitButton,
 .cancelButton {
   border-radius: var(--radius-button);
-}
-
-.submitButton {
-  position: relative;
-  overflow: hidden;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  font-size: 12px;
-}
-
-.submitButton::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: var(--sheen);
-  transform: translateX(-140%);
-  transition: transform .75s ease;
-}
-
-.submitButton:hover:not(:disabled)::after {
-  transform: translateX(140%);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .submitButton::after { transition: none !important; }
 }

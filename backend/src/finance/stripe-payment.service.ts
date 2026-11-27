@@ -16,6 +16,7 @@ import Stripe from 'stripe';
 import { Reservation, ReservationStatus } from '../reservations/entities/reservation.entity.js';
 import { InboxService } from '../notifications/inbox.service.js';
 import { EmailOutboxService } from '../notifications/email-outbox.service.js';
+import { ReservationAutoArchiveService } from '../reservations/reservation-auto-archive.service.js';
 
 export interface CheckoutSessionResult {
     sessionId: string;
@@ -50,6 +51,7 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
         private readonly config: ConfigService,
         @Optional() private readonly inboxService?: InboxService,
         @Optional() private readonly emailOutbox?: EmailOutboxService,
+        @Optional() private readonly autoArchive?: ReservationAutoArchiveService,
     ) {
         const apiKey = this.config.get<string>('STRIPE_SECRET_KEY') ?? '';
         this.isTestMode = this.config.get<boolean>('STRIPE_TEST_MODE') ?? true;
@@ -299,8 +301,24 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
                      WHERE stripe_payment_intent_id = $2`,
                     [refund?.id || `re_${Date.now()}`, piId],
                 );
+                await this.autoArchive?.tryAutoArchiveByPaymentIntent(piId, {
+                    source: 'stripe_webhook_refunded',
+                    reason: 'Auto-archive reconciled after Stripe refund settlement.',
+                });
             }
             return { received: true, status: 'refund_confirmed' };
+        }
+
+        if (eventType === 'charge.dispute.closed') {
+            const dispute = event.data?.object || event;
+            const piId = dispute.payment_intent;
+            if (piId) {
+                await this.autoArchive?.tryAutoArchiveByPaymentIntent(piId, {
+                    source: 'stripe_webhook_dispute_closed',
+                    reason: 'Auto-archive reconciled after Stripe dispute closure.',
+                });
+            }
+            return { received: true, status: 'dispute_closed' };
         }
 
         if (eventType === 'charge.refund.updated') {
@@ -315,6 +333,12 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
                     [refundObj.id],
                 );
                 return { received: true, status: 'refund_failure_recorded' };
+            }
+            if (refundObj.status === 'succeeded' && refundObj.payment_intent) {
+                await this.autoArchive?.tryAutoArchiveByPaymentIntent(refundObj.payment_intent, {
+                    source: 'stripe_webhook_refund_succeeded',
+                    reason: 'Auto-archive reconciled after Stripe refund succeeded.',
+                });
             }
             return { received: true, status: 'refund_updated' };
         }
@@ -582,7 +606,11 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
             if (!rows[0]) throw new NotFoundException('Reservation not found');
             const reservation = rows[0];
 
-            if (reservation.status !== 'active_rental' && reservation.status !== 'confirmed') {
+            if (
+                reservation.status !== 'active_rental' &&
+                reservation.status !== 'confirmed' &&
+                reservation.status !== 'converted'
+            ) {
                 throw new ConflictException(
                     `Return can only be processed for active rentals. Current status: ${reservation.status}`,
                 );
@@ -834,6 +862,11 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
         this.logger.log(`Expired ${expiredList.length} overdue reservations.`);
 
         for (const item of expiredList) {
+            await this.autoArchive?.tryAutoArchiveReservation(item.id, {
+                source: 'payment_deadline_expired',
+                reason: '24-hour payment deadline expired cleanly.',
+                respectManualRestore: false,
+            });
             if (this.inboxService) {
                 const res = await this.dataSource.getRepository(Reservation).findOne({ where: { id: item.id } });
                 if (res) {

@@ -28,6 +28,16 @@ import RentalContractModal, {
   type RentalContractData,
 } from '@/components/contract/RentalContractModal';
 import { Price } from '@/components/currency-provider';
+import { VehicleBrandLogo } from '@/components/vehicles/VehicleBrandLogo';
+import { VehicleThumbnail } from '@/components/vehicles/VehicleThumbnail';
+import { readApiError } from '@/lib/error-messages';
+import { SearchParamsSync, useSyncedSearchQuery } from '@/components/SearchParamsSync';
+import {
+  cleanSafeId,
+  loginUrl,
+  replaceQueryParams,
+  scrollAndHighlightElement,
+} from '@/lib/deep-links';
 
 // ==========================================================
 // DATA TYPES
@@ -46,8 +56,10 @@ interface CustomerRental {
   reservationNumber: string;
   vehicleId: string;
   vehicleName: string;
+  brandId?: string | null;
   brandName?: string;
   modelName?: string;
+  brandLogoUrl?: string | null;
   licensePlate: string;
   status: 'active' | 'returned' | 'closed';
   startedAt: string;
@@ -72,8 +84,10 @@ interface CustomerRental {
 
 interface CatalogVehicle {
   id: string;
+  brandId?: string | null;
   brandName: string;
   modelName: string;
+  brandLogoUrl?: string | null;
   categoryName?: string;
   imageUrl?: string;
 }
@@ -111,16 +125,8 @@ function formatDateTime(value: string | null | undefined): string {
 }
 
 async function errorMessage(response: Response): Promise<string> {
-  try {
-    const data: unknown = await response.json();
-    if (data && typeof data === 'object' && 'message' in data) {
-      const message = (data as { message: unknown }).message;
-      if (typeof message === 'string') return message;
-    }
-  } catch {
-    // Preserve HTTP code
-  }
-  return `Unable to load rentals (HTTP ${response.status}).`;
+  const err = await readApiError(response, 'Unable to load your rentals right now. Please try again.');
+  return err.message;
 }
 
 // ==========================================================
@@ -129,6 +135,11 @@ async function errorMessage(response: Response): Promise<string> {
 
 export default function MyRentalsPage() {
   const router = useRouter();
+
+  const fallbackQuery = useSyncedSearchQuery();
+  const [urlQuery, setUrlQuery] = useState<string>(fallbackQuery);
+  const [deepLinkNotice, setDeepLinkNotice] = useState<string | null>(null);
+  const effectiveQuery = urlQuery || fallbackQuery;
 
   const [rentals, setRentals] = useState<CustomerRental[]>([]);
   const [vehicleCatalog, setVehicleCatalog] = useState<Record<string, CatalogVehicle>>({});
@@ -157,7 +168,7 @@ export default function MyRentalsPage() {
       });
 
       if (response.status === 401) {
-        router.replace('/login');
+        router.replace(loginUrl(`${window.location.pathname}${window.location.search}`));
         return;
       }
       if (response.status === 403) {
@@ -207,11 +218,72 @@ export default function MyRentalsPage() {
   }, [router]);
 
   useEffect(() => {
-    const initialize = async () => {
-      await loadRentals();
-    };
-    void initialize();
+    const timer = window.setTimeout(() => {
+      void loadRentals();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadRentals]);
+
+  const rentalsSyncKey = loading || error ? '' : `${effectiveQuery}|${rentals.length}`;
+  const [prevRentalsSyncKey, setPrevRentalsSyncKey] = useState('');
+  const matchedRentalId = (() => {
+    if (loading || error) return null;
+    const params = new URLSearchParams(effectiveQuery);
+    const rentalId = cleanSafeId(params.get('rentalId'));
+    const reservationId = cleanSafeId(params.get('reservationId'));
+    const focusRef = params.get('focus')?.trim() || '';
+    if (!rentalId && !reservationId && !focusRef) return null;
+    const match = rentals.find((r) => {
+      const ext = r as CustomerRental & { reservationId?: string };
+      return (
+        (rentalId && r.id === rentalId) ||
+        (reservationId && ext.reservationId === reservationId) ||
+        (focusRef &&
+          (r.reservationNumber.toUpperCase() === focusRef.toUpperCase() ||
+            r.contractNumber.toUpperCase() === focusRef.toUpperCase()))
+      );
+    });
+    return match?.id ?? null;
+  })();
+
+  if (rentalsSyncKey !== prevRentalsSyncKey) {
+    setPrevRentalsSyncKey(rentalsSyncKey);
+    if (!loading && !error) {
+      const params = new URLSearchParams(effectiveQuery);
+      const rawRentalId = params.get('rentalId');
+      const rentalId = cleanSafeId(rawRentalId);
+      const rawReservationId = params.get('reservationId');
+      const reservationId = cleanSafeId(rawReservationId);
+      const focusRef = params.get('focus')?.trim() || '';
+      const filterParam = params.get('filter')?.trim() || '';
+
+      if (filterParam && ['all', 'active', 'overdue', 'history'].includes(filterParam)) {
+        setFilter(filterParam as Filter);
+      }
+
+      if ((rawRentalId && !rentalId) || (rawReservationId && !reservationId)) {
+        setDeepLinkNotice('The requested rental link identifier is invalid.');
+      } else if (!rentalId && !reservationId && !focusRef) {
+        setDeepLinkNotice(null);
+      } else if (!matchedRentalId) {
+        setDeepLinkNotice(
+          `Rental dossier ${rentalId ? `ID "${rentalId}"` : `"${focusRef || reservationId}"`} was not found in your account.`,
+        );
+      } else {
+        setDeepLinkNotice(null);
+        setFilter('all');
+        setSearchQuery('');
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (!matchedRentalId) return;
+    const frame = window.setTimeout(() => {
+      scrollAndHighlightElement(`article[data-rental-id="${CSS.escape(matchedRentalId)}"]`);
+    }, 120);
+    return () => window.clearTimeout(frame);
+  }, [matchedRentalId]);
 
   // ========================================================
   // COUNTERS & FILTERING
@@ -260,7 +332,7 @@ export default function MyRentalsPage() {
     }));
   }
 
-  function handleOpenContract(rental: CustomerRental, vImg?: string | null) {
+  function handleOpenContract(rental: CustomerRental, vImg?: string | null, logoUrl?: string | null) {
     const calculatedDays =
       rental.rentalDays ||
       Math.max(
@@ -273,9 +345,9 @@ export default function MyRentalsPage() {
 
     const calculatedDaily =
       rental.dailyPrice ||
-      (rental.totalAmount
+      (rental.totalAmount && calculatedDays > 0
         ? (parseFloat(rental.totalAmount) / calculatedDays).toFixed(2)
-        : '2400.00');
+        : '');
 
     setActiveContract({
       contractNumber: rental.contractNumber,
@@ -284,6 +356,7 @@ export default function MyRentalsPage() {
       vehicleName: rental.vehicleName,
       brandName: rental.brandName,
       modelName: rental.modelName,
+      brandLogoUrl: logoUrl ?? rental.brandLogoUrl ?? null,
       licensePlate: rental.licensePlate,
       imageUrl: vImg,
       customerName: rental.customerName || 'Valued Client',
@@ -308,6 +381,7 @@ export default function MyRentalsPage() {
 
   return (
     <main className={styles.page}>
+      <SearchParamsSync onQueryChange={setUrlQuery} />
       <div className={styles.container}>
         {/* Top Navigation & Breadcrumb */}
         <div className={styles.topBar}>
@@ -336,14 +410,10 @@ export default function MyRentalsPage() {
         {/* Page Header */}
         <header className={styles.header}>
           <div className={styles.eyebrow}>
-            <Sparkles size={13} style={{ color: 'var(--champagne)' }} />
-            VEHICLE CUSTODY &amp; FLEET DOSSIERS
+            <Sparkles size={13} style={{ color: 'var(--gold-text)' }} />
+            FLEET CUSTODY DOSSIERS
           </div>
           <h1 className={styles.title}>My Rentals</h1>
-          <p className={styles.subtitle}>
-            Monitor your high-performance vehicle in active custody, inspect digital handover records,
-            and download official countersigned contracts and commercial tax invoices.
-          </p>
         </header>
 
         {/* Status Filter Cards */}
@@ -381,11 +451,10 @@ export default function MyRentalsPage() {
           >
             <div className={styles.statusCardHeader}>
               <span className={styles.statusCardLabel}>Overdue Alert</span>
-              {counts.overdue > 0 && <AlertCircle size={15} style={{ color: '#ef4444' }} />}
+              {counts.overdue > 0 && <AlertCircle size={15} className={styles.overdueIcon} />}
             </div>
             <span
-              className={styles.statusCardCount}
-              style={{ color: counts.overdue > 0 ? '#ef4444' : 'inherit' }}
+              className={`${styles.statusCardCount} ${counts.overdue > 0 ? styles.overdueValue : ''}`}
             >
               {counts.overdue}
             </span>
@@ -398,7 +467,7 @@ export default function MyRentalsPage() {
           >
             <div className={styles.statusCardHeader}>
               <span className={styles.statusCardLabel}>Returned &amp; Settled</span>
-              <CheckCircle size={15} style={{ color: '#10b981' }} />
+              <CheckCircle size={15} className={styles.returnedIcon} />
             </div>
             <span className={`${styles.statusCardCount} ${styles.emeraldText}`}>
               {counts.history}
@@ -437,15 +506,33 @@ export default function MyRentalsPage() {
         </div>
 
         {/* Error Banner */}
+        {deepLinkNotice && (
+          <div className="luxDeepLinkBanner" role="status">
+            <span>{deepLinkNotice}</span>
+            <div className="luxDeepLinkBannerActions">
+              <button
+                type="button"
+                className="luxDeepLinkResetBtn"
+                onClick={() => {
+                  setDeepLinkNotice(null);
+                  replaceQueryParams({ rentalId: null, reservationId: null, focus: null });
+                }}
+              >
+                Show All Rentals
+              </button>
+            </div>
+          </div>
+        )}
+
         {error && (
           <div className={styles.errorBanner} role="alert">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div className={styles.errorRow}>
               <AlertCircle size={18} />
               <span>{error}</span>
             </div>
             <button
               type="button"
-              className={styles.secondaryAction}
+              className={styles.secondaryButton}
               onClick={() => void loadRentals()}
             >
               Retry
@@ -496,6 +583,7 @@ export default function MyRentalsPage() {
             {visible.map((rental) => {
               const catVehicle = vehicleCatalog[rental.vehicleId];
               const vehicleImage = rental.imageUrl || catVehicle?.imageUrl || null;
+              const brandLogoUrl = rental.brandLogoUrl ?? catVehicle?.brandLogoUrl ?? null;
               const brandName = rental.brandName || catVehicle?.brandName || 'Luxury Marques';
               const modelName = rental.modelName || catVehicle?.modelName || rental.vehicleName;
               const isDetailsOpen = Boolean(expandedDetails[rental.id]);
@@ -506,24 +594,10 @@ export default function MyRentalsPage() {
               if (rental.status === 'closed') step = 4;
 
               return (
-                <article key={rental.id} className={styles.card}>
+                <article key={rental.id} data-rental-id={rental.id} className={styles.card}>
                   <div className={styles.cardMain}>
                     {/* Media Column (Left / Top on Mobile) */}
                     <div className={styles.cardMedia}>
-                      {vehicleImage ? (
-                        <img
-                          src={vehicleImage}
-                          alt={rental.vehicleName}
-                          className={styles.vehicleImage}
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className={styles.imageFallback}>
-                          <Car size={54} style={{ color: 'var(--champagne)', opacity: 0.4 }} />
-                        </div>
-                      )}
-                      <div className={styles.imageOverlay} />
-
                       {/* Top Badges */}
                       <div className={styles.mediaTop}>
                         <div className={styles.contractBadge}>
@@ -550,9 +624,26 @@ export default function MyRentalsPage() {
                         </span>
                       </div>
 
+                      <div className={styles.mediaPhotoStage} style={{ padding: 6 }}>
+                        <VehicleThumbnail
+                          imageUrl={vehicleImage}
+                          brandName={brandName}
+                          modelName={modelName}
+                          variant="card"
+                          fillContainer
+                        />
+                      </div>
+
                       {/* Bottom Vehicle Identity */}
                       <div className={styles.mediaBottom}>
-                        <p className={styles.vehicleBrand}>{brandName}</p>
+                        <p className={styles.vehicleBrand} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <VehicleBrandLogo
+                            brandName={brandName}
+                            brandLogoUrl={brandLogoUrl}
+                            size={18}
+                          />
+                          <span>{brandName}</span>
+                        </p>
                         <h3 className={styles.vehicleModel}>{modelName}</h3>
                         <div className={styles.plateRow}>
                           <span className={styles.platePill}>Plate: {rental.licensePlate}</span>
@@ -571,7 +662,7 @@ export default function MyRentalsPage() {
                       <div className={styles.cardContentHeader}>
                         <div className={styles.refMetaGroup}>
                           <div className={styles.refPill}>
-                            <Calendar size={13} style={{ color: 'var(--champagne)' }} />
+                            <Calendar size={13} className={styles.metaIcon} aria-hidden="true" />
                             <span>
                               Booking: <strong>{rental.reservationNumber}</strong>
                             </span>
@@ -666,7 +757,7 @@ export default function MyRentalsPage() {
                             {rental.totalAmount ? (
                               <Price value={rental.totalAmount} />
                             ) : (
-                              'EUR 7,200.00'
+                              <span className={styles.mutedDash}>Not recorded</span>
                             )}
                           </span>
                         </div>
@@ -677,7 +768,7 @@ export default function MyRentalsPage() {
                             {rental.depositAmount ? (
                               <Price value={rental.depositAmount} />
                             ) : (
-                              'EUR 9,000.00'
+                              <span className={styles.mutedDash}>Not recorded</span>
                             )}
                           </span>
                         </div>
@@ -685,7 +776,7 @@ export default function MyRentalsPage() {
                         <div className={styles.financialItem}>
                           <span className={styles.financialLabel}>Guarantee Status</span>
                           <span className={styles.financialStatus}>
-                            <ShieldCheck size={13} style={{ color: '#10b981' }} />
+                            <ShieldCheck size={13} className={styles.shieldIcon} aria-hidden="true" />
                             {rental.status === 'active'
                               ? 'Pre-authorized on File'
                               : rental.status === 'returned'
@@ -716,11 +807,19 @@ export default function MyRentalsPage() {
                           <button
                             type="button"
                             className={styles.secondaryButton}
-                            onClick={() => handleOpenContract(rental, vehicleImage)}
+                            onClick={() => handleOpenContract(rental, vehicleImage, brandLogoUrl)}
                           >
                             <FileText size={14} />
                             <span>View Agreement</span>
                           </button>
+
+                          <Link
+                            href={`/reservations/${encodeURIComponent(rental.reservationNumber)}`}
+                            className={styles.secondaryButton}
+                          >
+                            <span>Booking Dossier</span>
+                            <ArrowRight size={13} />
+                          </Link>
 
                           {/* Commercial Invoice PDF (Only available when an official invoice has been issued) */}
                           {Boolean(rental.invoiceNumber) && (
@@ -802,7 +901,7 @@ export default function MyRentalsPage() {
                               </strong>
                               {rental.extensions?.map((ext) => (
                                 <div key={ext.id} className={styles.extensionRow}>
-                                  <Clock size={12} style={{ color: 'var(--champagne)' }} />
+                                  <Clock size={12} className={styles.metaIcon} aria-hidden="true" />
                                   <span>
                                     Previous: {formatDateTime(ext.oldReturnAt)} → Extended Return:{' '}
                                     <strong>{formatDateTime(ext.newReturnAt)}</strong>
@@ -814,10 +913,10 @@ export default function MyRentalsPage() {
 
                           {/* Concierge Support Desk */}
                           <div className={styles.conciergeHotline}>
-                            <PhoneCall size={14} style={{ color: 'var(--champagne)' }} />
+                            <PhoneCall size={14} className={styles.metaIcon} aria-hidden="true" />
                             <span>
                               <strong>Private Client Concierge Desk:</strong> Direct support available via your account or via{' '}
-                              <a href="mailto:luxurycarsrentcars@gmail.com" style={{ color: 'var(--champagne)', textDecoration: 'underline' }}>
+                              <a href="mailto:luxurycarsrentcars@gmail.com" className={styles.conciergeLink}>
                                 luxurycarsrentcars@gmail.com
                               </a>
                             </span>

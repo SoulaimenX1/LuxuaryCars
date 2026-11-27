@@ -223,4 +223,112 @@ describe('PricingDemandIntelligenceService', () => {
       ),
     ).rejects.toThrow('safety guardrail');
   });
+
+  // 8. Real intelligence covers non-hardcoded fleet vehicles with 6 explainable telemetry signals
+  it('8. scores arbitrary fleet vehicles dynamically using telemetry signals and elasticity', async () => {
+    const customVehicles = [
+      {
+        id: 'v-custom-hot',
+        license_plate: 'CUSTOM-HOT-01',
+        daily_price: '1600.00',
+        status: 'active',
+        manufacture_year: 2025,
+        model_name: 'Custom Roadster',
+        brand_name: 'Bespoke',
+        category_id: 'cat-suv',
+        category_name: 'Luxury SUV',
+      },
+      {
+        id: 'v-custom-cold',
+        license_plate: 'CUSTOM-COLD-02',
+        daily_price: '2600.00',
+        status: 'active',
+        manufacture_year: 2025,
+        model_name: 'Custom Touring SUV',
+        brand_name: 'Bespoke',
+        category_id: 'cat-suv',
+        category_name: 'Luxury SUV',
+      },
+    ];
+
+    const customReservations = [
+      ...Array.from({ length: 4 }, (_, idx) => ({
+        id: `res-hot-${idx}`,
+        reservation_number: `RES-HOT-${idx}`,
+        vehicle_id: 'v-custom-hot',
+        pickup_at: new Date('2026-11-18T10:00:00Z'),
+        return_at: new Date('2026-11-21T10:00:00Z'),
+        rental_days: 3,
+        daily_price: '1600.00',
+        total_amount: '4800.00',
+        status: 'completed',
+        created_at: new Date('2026-11-10T10:00:00Z'),
+      })),
+      ...Array.from({ length: 3 }, (_, idx) => ({
+        id: `res-cold-${idx}`,
+        reservation_number: `RES-COLD-${idx}`,
+        vehicle_id: 'v-custom-cold',
+        pickup_at: new Date('2026-11-22T10:00:00Z'),
+        return_at: new Date('2026-11-25T10:00:00Z'),
+        rental_days: 3,
+        daily_price: '2600.00',
+        total_amount: '7800.00',
+        status: 'cancelled_unpaid',
+        created_at: new Date('2026-11-11T10:00:00Z'),
+      })),
+    ];
+
+    mockDataSource.query.mockImplementation((sql: string) => {
+      if (sql.includes('FROM vehicles')) return Promise.resolve(customVehicles);
+      if (sql.includes('FROM reservations')) return Promise.resolve(customReservations);
+      if (sql.includes('FROM rental_locations')) return Promise.resolve([{ cnt: 1 }]);
+      return Promise.resolve([]);
+    });
+
+    const overview = await pricingDemandService.getPricingDemandOverview();
+    const hotRec = overview.recommendations.find((r) => r.licensePlate === 'CUSTOM-HOT-01');
+    const coldRec = overview.recommendations.find((r) => r.licensePlate === 'CUSTOM-COLD-02');
+
+    expect(hotRec).toBeDefined();
+    expect(hotRec?.adjustmentType).toBe('increase');
+    expect(hotRec?.signals?.length).toBe(6);
+    expect(hotRec?.priorityScore).toBeGreaterThan(0);
+
+    expect(coldRec).toBeDefined();
+    expect(coldRec?.adjustmentType).toBe('decrease');
+    expect(coldRec?.telemetry?.confirmedCount).toBe(0);
+    expect(coldRec?.telemetry?.lostCount).toBe(3);
+
+    // Lost/unpaid reservations must NOT inflate confirmed revenue or valid bookingsCount
+    const suvCat = overview.categories.find((c) => c.categoryName === 'Luxury SUV');
+    expect(suvCat?.bookingsCount).toBe(4);
+    expect(suvCat?.lostBookingsCount).toBe(3);
+    expect(suvCat?.confirmedRevenue).toBe(19200);
+  });
+
+  // 9. Date-aware seasonality and elasticity simulation
+  it('9. computes dynamic calendar seasonality across seasons and includes elasticity in simulations', async () => {
+    const { buildSeasonalityInsight } = await import('./pricing-demand.analytics.js');
+    const summer = buildSeasonalityInsight(30, [], new Date('2026-07-20T10:00:00Z'));
+    const festive = buildSeasonalityInsight(30, [], new Date('2026-12-25T10:00:00Z'));
+    const autumn = buildSeasonalityInsight(30, [], new Date('2026-11-15T10:00:00Z'));
+
+    expect(summer.currentMonth).toBe('July');
+    expect(summer.seasonalDemandIndex).toBeGreaterThan(1.15);
+    expect(festive.currentMonth).toBe('December');
+    expect(festive.seasonalDemandIndex).toBeGreaterThan(1.15);
+    expect(autumn.seasonalDemandIndex).toBeLessThan(1.0);
+
+    const sim = await pricingDemandService.simulateRecommendation('REC-LUXBENTAYGA01', {
+      licensePlate: 'LUX-BENTAYGA-01',
+      simulatedDailyPrice: 1750,
+      rentalDays: 3,
+      startDate: '2026-07-17',
+    });
+
+    expect(sim.simulationStartDate).toBe('2026-07-17');
+    expect(sim.estimatedElasticity).toBeLessThan(0);
+    expect(sim.projectedDemandDeltaPercent).toBeGreaterThan(0);
+    expect(typeof sim.projectedMonthlyRevenueDelta).toBe('number');
+  });
 });

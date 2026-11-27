@@ -106,8 +106,10 @@ export interface NextAvailable {
 export interface AlternativeVehicle {
   vehicleId: string;
   modelId: string;
+  brandId?: string;
   brandName?: string;
   modelName?: string;
+  brandLogoUrl?: string | null;
   imageUrl?: string | null;
   dailyPrice?: number | null;
   available: boolean;
@@ -238,16 +240,13 @@ export class BookingApiError extends Error {
   }
 }
 
-function extractMessage(payload: unknown): string {
-  if (payload && typeof payload === 'object') {
-    const message = (payload as { message?: unknown }).message;
-    if (typeof message === 'string' && message.trim()) return message;
-    if (Array.isArray(message)) {
-      const parts = message.filter((item): item is string => typeof item === 'string');
-      if (parts.length) return parts.join(' ');
-    }
-  }
-  return 'The server rejected this request.';
+import { extractErrorMessage } from './error-messages';
+
+export function extractMessage(payload: unknown, status?: number): string {
+  return extractErrorMessage(payload, {
+    status,
+    fallback: 'Unable to process your booking request. Please try again.',
+  });
 }
 
 async function readJson<T>(response: Response): Promise<T> {
@@ -266,7 +265,7 @@ async function readJson<T>(response: Response): Promise<T> {
       payload && typeof payload === 'object' && typeof (payload as { email?: unknown }).email === 'string'
         ? (payload as { email: string }).email
         : undefined;
-    throw new BookingApiError(extractMessage(payload), response.status, code, email);
+    throw new BookingApiError(extractMessage(payload, response.status), response.status, code, email);
   }
   return payload as T;
 }

@@ -1,0 +1,280 @@
+.actionContextBox {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+    border: 1px solid var(--champagne-line);
+    border-left: 3px solid var(--champagne);
+    border-radius: var(--radius-control, 4px);
+    background: var(--champagne-soft);
+}
+
+.actionContextLabel {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--gold-text);
+}
+
+.actionContextValue {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.4;
+}
+
+.actionsStack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.methodHint {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted-text);
+    line-height: 1.45;
+}
+
+.form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.codeInput {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 46px;
+    padding: 10px 14px;
+    background: var(--white);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-control, 4px);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 15.5px;
+    letter-spacing: 0.15em;
+    text-align: center;
+    text-transform: uppercase;
+    transition: border-color var(--dur-micro, 150ms) ease, box-shadow var(--dur-micro, 150ms) ease;
+}
+
+.codeInput:focus {
+    outline: none;
+    border-color: var(--champagne);
+    box-shadow: 0 0 0 3px var(--champagne-soft);
+}
+
+.modalCodeGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.modalCodeItem {
+    padding: 9px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control, 4px);
+    background: var(--ivory-2);
+    font-family: var(--mono);
+    font-size: 12.5px;
+    letter-spacing: 0.08em;
+    text-align: center;
+    color: var(--ink);
+}
+
+.elevationControl {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+    max-width: 100%;
+}
+
+.statusPillBar {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    height: 40px;
+    padding: 0 12px;
+    box-sizing: border-box;
+    border-radius: var(--radius-badge, 4px);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    line-height: 1;
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-variant-numeric: lining-nums tabular-nums;
+    font-feature-settings: "lnum" 1, "tnum" 1;
+    border: 1px solid var(--admin-success-border, var(--success-line));
+    background: var(--admin-success-bg, var(--success-bg));
+    color: var(--admin-success-ink, var(--success-text));
+}
+
+.statusIcon {
+    flex-shrink: 0;
+}
+
+.statusText {
+    display: inline-flex;
+    align-items: center;
+    line-height: 1;
+}
+
+.statusPillLocked {
+    border-color: var(--admin-warning-border, var(--warning-line));
+    background: var(--admin-warning-bg, var(--warning-bg));
+    color: var(--admin-warning-ink, var(--warning-text));
+}
+
+.pillActionBtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    height: 40px;
+    min-width: 62px;
+    margin: 0;
+    padding: 0 12px;
+    box-sizing: border-box;
+    background: transparent;
+    border: 1px solid currentColor;
+    border-radius: var(--radius-badge, 4px);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    line-height: 1;
+    text-transform: uppercase;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition:
+        opacity var(--dur-micro, 150ms) ease,
+        background-color var(--dur-micro, 150ms) ease,
+        border-color var(--dur-micro, 150ms) ease;
+}
+
+.pillActionVerified {
+    color: var(--admin-success-ink, var(--success-text));
+}
+
+.pillActionVerified:hover {
+    background: var(--admin-success-bg, var(--success-bg));
+    opacity: 0.9;
+}
+
+.pillActionLocked {
+    color: var(--admin-warning-ink, var(--warning-text));
+}
+
+.pillActionLocked:hover {
+    background: var(--admin-warning-bg, var(--warning-bg));
+    opacity: 0.9;
+}
+
+.pillActionBtn:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+    .elevationControl {
+        flex-wrap: wrap;
+        gap: 8px 12px;
+    }
+
+    .statusPillBar {
+        gap: 6px;
+        padding: 0 10px;
+        font-size: 10.5px;
+        letter-spacing: 0.03em;
+    }
+
+    .pillActionBtn {
+        min-width: 54px;
+        padding: 0 10px;
+        font-size: 10.5px;
+    }
+}
+
+@media (pointer: coarse) {
+    .statusPillBar,
+    .pillActionBtn {
+        height: auto;
+        min-height: 44px;
+    }
+}
+
+.readOnlyBanner,
+.setupBanner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 18px;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--admin-warning-border, var(--warning-line));
+    background: var(--admin-warning-bg, var(--warning-bg));
+    color: var(--ink);
+}
+
+.setupBanner {
+    border-bottom-color: var(--admin-danger-border, var(--danger-line));
+    background: var(--admin-danger-bg, var(--danger-bg));
+}
+
+.bannerCopy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.bannerCopy strong {
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--admin-warning-ink, var(--warning-text));
+}
+
+.setupBanner .bannerCopy strong {
+    color: var(--admin-danger-ink, var(--danger-text));
+}
+
+.bannerActions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.bannerLinkBtn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-button, 4px);
+    background: var(--white);
+    color: var(--ink);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-decoration: none;
+    transition: border-color var(--dur-micro, 150ms) ease, color var(--dur-micro, 150ms) ease;
+}
+
+.bannerLinkBtn:hover {
+    border-color: var(--champagne);
+    color: var(--gold-text);
+}
+
+.bannerLinkBtn:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}

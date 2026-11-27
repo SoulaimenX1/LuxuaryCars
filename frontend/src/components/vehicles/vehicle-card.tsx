@@ -1,37 +1,36 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
 import {
-  Settings,
-  Fuel,
-  Users,
   Zap,
-  Palette,
-  CalendarDays,
   Cog,
+  Timer,
   Gauge,
-  ChartNoAxesColumn,
   Euro,
+  ChartNoAxesColumn,
+  Eye,
   Heart,
 } from 'lucide-react';
 import type { VehicleItem } from '@/lib/catalog-types';
 import { formatLabel } from '@/lib/format';
 import { Price } from '@/components/currency-provider';
+import { VehicleBrandLogo } from '@/components/vehicles/VehicleBrandLogo';
+import { VehicleThumbnail } from '@/components/vehicles/VehicleThumbnail';
 
 import styles from './vehicle-card.module.css';
 
 // ==========================================================
 // LUXUAR — CARTE VÉHICULE HAUTE HORLOGERIE & COACHBUILDING
-// Typographie : Inter (specs, prix, labels, CTA) +
-// Playfair Display (nom du modèle).
-// Icônes Lucide : 20px, or champagne subtil, stroke 1.5.
+// Typographie : Plus Jakarta Sans (specs, prix, labels, CTA) +
+// Playfair Display avec chiffres alignés (nom du modèle).
 // ==========================================================
 
 interface VehicleCardProps {
   vehicle: VehicleItem;
   index: number;
+  detailHref?: string;
   availableLabel?: string;
+  onQuickView?: () => void;
   premiumActions?: {
     compared: boolean;
     favorite: boolean;
@@ -53,12 +52,20 @@ function formatVehicleSpec(value: string): string {
 
 export default function VehicleCard({
   vehicle,
+  index,
+  detailHref,
   availableLabel,
+  onQuickView,
   cta,
   premiumActions,
 }: VehicleCardProps) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const hasImage = Boolean(vehicle.imageUrl) && !imageFailed;
+  const resolvedDetailHref =
+    detailHref ?? `/vehicles/${encodeURIComponent(vehicle.id)}`;
+
+  const seatLabel = `${vehicle.seats} ${vehicle.seats === 1 ? 'Seat' : 'Seats'}`;
+  const specSubtitle = vehicle.engine?.trim()
+    ? `${seatLabel} · ${vehicle.engine.trim()}`
+    : `${seatLabel} · ${formatLabel(vehicle.color)}`;
 
   return (
     <article className={styles.vehicleCard}>
@@ -66,25 +73,21 @@ export default function VehicleCard({
       {/* VISUEL CINÉMATIQUE / SHOWROOM                    */}
       {/* ================================================ */}
       <Link
-        href={`/vehicles/${encodeURIComponent(vehicle.id)}`}
+        href={resolvedDetailHref}
         className={styles.visualLink}
         aria-label={`${vehicle.brandName} ${vehicle.modelName}`}
       >
         <div className={styles.vehicleVisual}>
-          {hasImage ? (
-            <img
-              className={styles.vehicleImage}
-              src={vehicle.imageUrl ?? ''}
-              alt={`${vehicle.brandName} ${vehicle.modelName}`}
-              loading="lazy"
-              onError={() => setImageFailed(true)}
+          <div className={styles.visualStageMedia}>
+            <VehicleThumbnail
+              imageUrl={vehicle.imageUrl}
+              brandName={vehicle.brandName}
+              modelName={vehicle.modelName}
+              variant="card"
+              priority={index < 6}
+              fillContainer
             />
-          ) : (
-            <div
-              className={styles.vehicleImageEmpty}
-              aria-label="Vehicle photograph unavailable"
-            />
-          )}
+          </div>
 
           <div className={styles.visualScrim} />
           <div className={styles.visualShine} />
@@ -98,29 +101,31 @@ export default function VehicleCard({
             </span>
           </div>
 
-          {(vehicle.isLimited || vehicle.isSpecial) && (
-            <div className={styles.editionFlag}>
-              <span
-                className={
-                  vehicle.isLimited
-                    ? styles.flagLimited
-                    : styles.flagSpecial
-                }
-              >
-                {vehicle.isLimited
-                  ? vehicle.editionSize
-                    ? `Limited · ${vehicle.editionSize} units`
-                    : 'Limited edition'
-                  : 'Special edition'}
-              </span>
-            </div>
-          )}
+          <div className={styles.visualBottom}>
+            {(vehicle.isLimited || vehicle.isSpecial) && (
+              <div className={styles.editionFlag}>
+                <span
+                  className={
+                    vehicle.isLimited
+                      ? styles.flagLimited
+                      : styles.flagSpecial
+                  }
+                >
+                  {vehicle.isLimited
+                    ? vehicle.editionSize
+                      ? `Limited · ${vehicle.editionSize} units`
+                      : 'Limited edition'
+                    : 'Special edition'}
+                </span>
+              </div>
+            )}
 
-          {availableLabel && (
-            <div className={styles.availableLabel}>
-              {availableLabel}
-            </div>
-          )}
+            {availableLabel && (
+              <div className={styles.availableLabel}>
+                {availableLabel}
+              </div>
+            )}
+          </div>
         </div>
       </Link>
 
@@ -128,187 +133,115 @@ export default function VehicleCard({
       {/* INFORMATIONS & TYPOGRAPHIE LUXE                 */}
       {/* ================================================ */}
       <div className={styles.vehicleBody}>
-        {/* Marque : Inter 11px uppercase, champagne */}
         <span className={styles.vehicleBrand}>
-          {vehicle.brandName}
+          <VehicleBrandLogo
+            brandName={vehicle.brandName}
+            brandLogoUrl={vehicle.brandLogoUrl}
+            size={20}
+          />
+          <span>{vehicle.brandName}</span>
         </span>
 
-        {/* Modèle : Cormorant Garamond */}
         <h3 className={styles.vehicleTitle}>
           <Link
-            href={`/vehicles/${encodeURIComponent(vehicle.id)}`}
+            href={resolvedDetailHref}
             className={styles.titleLink}
           >
             {vehicle.modelName}
           </Link>
         </h3>
 
-        {/* Description : Inter crisp, lisibilité optimale */}
-        <p className={styles.description}>
-          {vehicle.description || 'Precision-crafted luxury vehicle with bespoke appointments.'}
+        <p className={styles.vehicleMetaLine} title={specSubtitle}>
+          {specSubtitle}
         </p>
 
-        {/* ================================================ */}
-        {/* GRILLE DE SPÉCIFICATIONS — 9 ICÔNES LUCIDE       */}
-        {/* Grille 3x3 structurée avec séparateurs subtils   */}
-        {/* ================================================ */}
+        {/* Telemetry Grid — 4 Concise Performance Markers */}
         <div
           className={styles.specGrid}
           role="list"
           aria-label="Vehicle specifications"
         >
-          {/* 1. Transmission → Settings */}
-          <div className={styles.specCell} role="listitem">
-            <div className={styles.specIconWrap}>
-              <Settings
-                size={20}
-                strokeWidth={1.5}
-                className={styles.specIcon}
-                aria-hidden="true"
-              />
-            </div>
-            <span className={styles.specLabel}>Transmission</span>
-            <strong className={styles.specValue}>
-              {formatVehicleSpec(vehicle.transmission)}
-            </strong>
-          </div>
-
-          {/* 2. Fuel → Fuel */}
-          <div className={styles.specCell} role="listitem">
-            <div className={styles.specIconWrap}>
-              <Fuel
-                size={20}
-                strokeWidth={1.5}
-                className={styles.specIcon}
-                aria-hidden="true"
-              />
-            </div>
-            <span className={styles.specLabel}>Fuel</span>
-            <strong className={styles.specValue}>
-              {formatVehicleSpec(vehicle.fuelType)}
-            </strong>
-          </div>
-
-          {/* 3. Seats → Users */}
-          <div className={styles.specCell} role="listitem">
-            <div className={styles.specIconWrap}>
-              <Users
-                size={20}
-                strokeWidth={1.5}
-                className={styles.specIcon}
-                aria-hidden="true"
-              />
-            </div>
-            <span className={styles.specLabel}>Seats</span>
-            <strong className={styles.specValue}>
-              {vehicle.seats} Seats
-            </strong>
-          </div>
-
-          {/* 4. Power → Zap */}
           <div className={styles.specCell} role="listitem">
             <div className={styles.specIconWrap}>
               <Zap
-                size={20}
-                strokeWidth={1.5}
+                size={18}
+                strokeWidth={1.6}
                 className={styles.specIcon}
                 aria-hidden="true"
               />
             </div>
-            <span className={styles.specLabel}>Power</span>
-            <strong className={styles.specValue}>
-              {vehicle.powerHp} HP
-            </strong>
+            <div className={styles.specText}>
+              <span className={styles.specLabel}>Power</span>
+              <strong className={styles.specValue}>
+                {vehicle.powerHp} HP
+              </strong>
+            </div>
           </div>
 
-          {/* 5. Colour → Palette */}
           <div className={styles.specCell} role="listitem">
             <div className={styles.specIconWrap}>
-              <Palette
-                size={20}
-                strokeWidth={1.5}
+              <Timer
+                size={18}
+                strokeWidth={1.6}
                 className={styles.specIcon}
                 aria-hidden="true"
               />
             </div>
-            <span className={styles.specLabel}>Colour</span>
-            <strong className={styles.specValue}>
-              {formatVehicleSpec(vehicle.color)}
-            </strong>
+            <div className={styles.specText}>
+              <span className={styles.specLabel}>0–100</span>
+              <strong className={styles.specValue}>
+                {vehicle.acceleration0To100 != null
+                  ? `${Number(vehicle.acceleration0To100).toFixed(1)}s`
+                  : '—'}
+              </strong>
+            </div>
           </div>
 
-          {/* 6. Year → CalendarDays */}
           <div className={styles.specCell} role="listitem">
             <div className={styles.specIconWrap}>
-              <CalendarDays
-                size={20}
-                strokeWidth={1.5}
+              <Gauge
+                size={18}
+                strokeWidth={1.6}
                 className={styles.specIcon}
                 aria-hidden="true"
               />
             </div>
-            <span className={styles.specLabel}>Year</span>
-            <strong className={styles.specValue}>
-              {vehicle.manufactureYear}
-            </strong>
+            <div className={styles.specText}>
+              <span className={styles.specLabel}>Top Speed</span>
+              <strong className={styles.specValue}>
+                {vehicle.topSpeedKmh != null
+                  ? `${vehicle.topSpeedKmh} km/h`
+                  : '—'}
+              </strong>
+            </div>
           </div>
 
-          {/* 7. Engine → Cog */}
           <div className={styles.specCell} role="listitem">
             <div className={styles.specIconWrap}>
               <Cog
-                size={20}
-                strokeWidth={1.5}
+                size={18}
+                strokeWidth={1.6}
                 className={styles.specIcon}
                 aria-hidden="true"
               />
             </div>
-            <span className={styles.specLabel}>Engine</span>
-            <strong className={styles.specValue}>
-              {vehicle.engine || '—'}
-            </strong>
-          </div>
-
-          {/* 8. Acceleration → Gauge */}
-          <div className={styles.specCell} role="listitem">
-            <div className={styles.specIconWrap}>
-              <Gauge
-                size={20}
-                strokeWidth={1.5}
-                className={styles.specIcon}
-                aria-hidden="true"
-              />
+            <div className={styles.specText}>
+              <span className={styles.specLabel}>Powertrain</span>
+              <strong className={styles.specValue}>
+                <span className={styles.specNoBreak}>
+                  {formatVehicleSpec(vehicle.transmission)}
+                </span>{' '}
+                <span aria-hidden="true">·</span>{' '}
+                <span className={styles.specNoBreak}>
+                  {formatVehicleSpec(vehicle.fuelType)}
+                </span>
+              </strong>
             </div>
-            <span className={styles.specLabel}>0–100 km/h</span>
-            <strong className={styles.specValue}>
-              {vehicle.acceleration0To100 != null
-                ? `${Number(vehicle.acceleration0To100).toFixed(1)}s`
-                : '—'}
-            </strong>
-          </div>
-
-          {/* 9. Top Speed → Gauge */}
-          <div className={styles.specCell} role="listitem">
-            <div className={styles.specIconWrap}>
-              <Gauge
-                size={20}
-                strokeWidth={1.5}
-                className={styles.specIcon}
-                aria-hidden="true"
-              />
-            </div>
-            <span className={styles.specLabel}>Top speed</span>
-            <strong className={styles.specValue}>
-              {vehicle.topSpeedKmh != null
-                ? `${vehicle.topSpeedKmh} km/h`
-                : '—'}
-            </strong>
           </div>
         </div>
 
         {/* ================================================ */}
         {/* TARIFS & DÉTAILS FINANCIERS                     */}
-        {/* Typographie Inter, icône Euro 20px champagne     */}
         {/* ================================================ */}
         <div className={styles.pricing}>
           <div className={styles.dailyRate}>
@@ -347,29 +280,46 @@ export default function VehicleCard({
         </div>
 
         {/* ================================================ */}
-        {/* ACTIONS PREMIUM : COMPARER & SAUVEGARDER        */}
-        {/* Compare → ChartNoAxesColumn, Save → Heart       */}
+        {/* ACTIONS PREMIUM : COMPARER, APERÇU, SAUVEGARDER */}
         {/* ================================================ */}
-        {premiumActions && (
+        {(premiumActions || onQuickView) && (
           <div className={styles.premiumActions}>
-            <button
-              type="button"
-              aria-pressed={premiumActions.compared}
-              className={`${styles.actionButton} ${
-                premiumActions.compared ? styles.actionActive : ''
-              }`}
-              onClick={premiumActions.onCompare}
-            >
-              <ChartNoAxesColumn
-                size={18}
-                strokeWidth={1.5}
-                className={styles.actionIcon}
-                aria-hidden="true"
-              />
-              <span>{premiumActions.compared ? 'Comparing' : 'Compare'}</span>
-            </button>
+            {premiumActions && (
+              <button
+                type="button"
+                aria-pressed={premiumActions.compared}
+                className={`${styles.actionButton} ${
+                  premiumActions.compared ? styles.actionActive : ''
+                }`}
+                onClick={premiumActions.onCompare}
+              >
+                <ChartNoAxesColumn
+                  size={16}
+                  strokeWidth={1.6}
+                  className={styles.actionIcon}
+                  aria-hidden="true"
+                />
+                <span>{premiumActions.compared ? 'Comparing' : 'Compare'}</span>
+              </button>
+            )}
 
-            {premiumActions.canFavorite && (
+            {onQuickView && (
+              <button
+                type="button"
+                className={styles.actionButton}
+                onClick={onQuickView}
+              >
+                <Eye
+                  size={16}
+                  strokeWidth={1.6}
+                  className={styles.actionIcon}
+                  aria-hidden="true"
+                />
+                <span>Quick view</span>
+              </button>
+            )}
+
+            {premiumActions?.canFavorite && (
               <button
                 type="button"
                 aria-pressed={premiumActions.favorite}
@@ -379,8 +329,8 @@ export default function VehicleCard({
                 onClick={premiumActions.onFavorite}
               >
                 <Heart
-                  size={18}
-                  strokeWidth={1.5}
+                  size={16}
+                  strokeWidth={1.6}
                   className={styles.actionIcon}
                   fill={premiumActions.favorite ? 'currentColor' : 'none'}
                   aria-hidden="true"
@@ -393,7 +343,6 @@ export default function VehicleCard({
 
         {/* ================================================ */}
         {/* BOUTON D'ACTION PRINCIPALE (CTA)                */}
-        {/* Rectangulaire (2px), Inter SemiBold, Luxe       */}
         {/* ================================================ */}
         {cta.href ? (
           <Link href={cta.href} className={styles.reserveButton}>

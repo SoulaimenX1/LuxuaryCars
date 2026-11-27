@@ -8,7 +8,9 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { MfaGuard } from '../auth/guards/mfa.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
+import { RequireMfa } from '../auth/decorators/require-mfa.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { UserRole } from '../users/entities/user.entity.js';
 import { LocationsService } from './locations.service.js';
@@ -29,7 +31,7 @@ export class LocationsController {
 
 // Routes administratives : gestion des affectations véhicule <-> lieu.
 @Controller('locations/admin')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
 @Roles(UserRole.ADMIN)
 export class LocationsAdminController {
   constructor(private readonly locations: LocationsService) {}
@@ -45,6 +47,7 @@ export class LocationsAdminController {
   }
 
   @Post(':locationId/vehicles')
+  @RequireMfa()
   assign(
     @Param('locationId', new ParseUUIDPipe({ version: '4' })) locationId: string,
     @Body() body: AssignVehiclesDto,

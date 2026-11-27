@@ -870,7 +870,7 @@ export class ReturnsService {
                     'Documented damage requires completed maintenance before release',
                 );
             }
-            if (state.vehicleStatus !== 'maintenance') {
+            if (state.vehicleStatus !== 'maintenance' && state.vehicleStatus !== 'inactive') {
                 throw new ConflictException(
                     'Vehicle status changed unexpectedly; review fleet availability before release',
                 );
@@ -923,7 +923,7 @@ export class ReturnsService {
             );
             await manager.query(
                 `UPDATE vehicles SET status = 'active'
-                 WHERE id = $1::uuid AND status = 'maintenance'`,
+                 WHERE id = $1::uuid AND status IN ('maintenance', 'inactive')`,
                 [state.vehicleId],
             );
             await manager.query(

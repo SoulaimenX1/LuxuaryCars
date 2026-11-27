@@ -11,7 +11,7 @@ import {
     Req,
     UseGuards,
 } from '@nestjs/common';
-import { RequireMfa } from '../auth/decorators/require-mfa.decorator.js';
+import { RequireFreshStepUp, RequireMfa } from '../auth/decorators/require-mfa.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { MfaGuard } from '../auth/guards/mfa.guard.js';
@@ -36,7 +36,6 @@ interface AuthenticatedRequest {
 @Controller('admin/pricing')
 @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
 @Roles(UserRole.ADMIN)
-@RequireMfa()
 export class AdminPricingController {
     constructor(private readonly dynamicPricing: DynamicPricingService) {}
 
@@ -46,6 +45,8 @@ export class AdminPricingController {
     }
 
     @Patch('toggle')
+    @RequireMfa()
+    @RequireFreshStepUp({ maxAgeSeconds: 120 })
     async toggle(
         @Body() body: { enabled: boolean },
         @Req() req: AuthenticatedRequest,
@@ -64,6 +65,8 @@ export class AdminPricingController {
 
     @Post('rules/apply')
     @HttpCode(HttpStatus.OK)
+    @RequireMfa()
+    @RequireFreshStepUp({ maxAgeSeconds: 120 })
     async applyRule(
         @Body() body: ApplyPricingRecommendationDto & { recommendationId?: string },
         @Req() req: AuthenticatedRequest,
@@ -73,6 +76,8 @@ export class AdminPricingController {
 
     @Post('rules/:id/rollback')
     @HttpCode(HttpStatus.OK)
+    @RequireMfa()
+    @RequireFreshStepUp({ maxAgeSeconds: 120 })
     async rollbackRule(
         @Param('id') ruleId: string,
         @Body() body: RollbackPricingRuleDto,

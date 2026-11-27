@@ -57,8 +57,11 @@ interface RawVehicleFleetRow {
   id: string;
   status: string;
   dailyPrice: string;
+  brandId?: string | null;
   brandName: string;
   modelName: string;
+  brandLogoUrl?: string | null;
+  imageUrl?: string | null;
   categoryId: string;
   categoryName: string;
   locationId: string | null;
@@ -321,8 +324,14 @@ export class DashboardIntelligenceService {
            v.id,
            v.status::text AS status,
            v.daily_price AS "dailyPrice",
+           b.id AS "brandId",
            b.name AS "brandName",
            vm.name AS "modelName",
+           b.logo_url AS "brandLogoUrl",
+           (SELECT vi.storage_path FROM vehicle_images vi
+            WHERE vi.vehicle_id = v.id AND vi.media_type = 'image'
+            ORDER BY vi.is_primary DESC, vi.sort_order ASC, vi.created_at DESC
+            LIMIT 1) AS "imageUrl",
            c.id AS "categoryId",
            c.name AS "categoryName",
            COALESCE(v.home_location_id, vrl.location_id) AS "locationId"
@@ -616,8 +625,11 @@ export class DashboardIntelligenceService {
 
       allVehicles.push({
         vehicleId: v.id,
+        brandId: v.brandId ?? null,
         brandName: v.brandName,
         modelName: v.modelName,
+        brandLogoUrl: v.brandLogoUrl ?? null,
+        imageUrl: v.imageUrl ?? null,
         categoryName: v.categoryName,
         status: v.status,
         dailyPriceEur: round2(Number(v.dailyPrice) || 0),
@@ -779,6 +791,12 @@ export class DashboardIntelligenceService {
         const agency = locId ? agencyBuckets.get(locId) : null;
         return {
           reservationNumber: r.reservationNumber,
+          vehicleId: r.vehicleId,
+          brandId: v?.brandId ?? null,
+          brandName: v?.brandName ?? null,
+          modelName: v?.modelName ?? null,
+          brandLogoUrl: v?.brandLogoUrl ?? null,
+          imageUrl: v?.imageUrl ?? null,
           vehicleLabel: v
             ? `${v.brandName} ${v.modelName}`.trim()
             : 'Fleet Vehicle',

@@ -10,47 +10,30 @@ import { DynamicPricingService } from '../pricing/dynamic-pricing.service.js';
 import { VehiclesService } from '../vehicles/vehicles.service.js';
 import type {
   ApplyPricingRecommendationDto,
-  DataReadinessAssessmentDto,
-  DemandCategoryBreakdownDto,
-  DemandForecastDto,
-  DemandTimelinePointDto,
   DismissPricingRecommendationDto,
   PricingDemandOverviewQueryDto,
   PricingDemandOverviewResponseDto,
   RollbackPricingRuleDto,
   ScopedPricingRuleDto,
-  SeasonalityInsightDto,
   SimulatePricingRecommendationDto,
   SimulationResultDto,
-  SmartPricingRecommendationDto,
-  UpcomingDemandPressureDto,
 } from './dto/pricing-demand.dto.js';
-
-interface VehicleDbRow {
-  id: string;
-  license_plate: string;
-  daily_price: string;
-  status: string;
-  manufacture_year: number;
-  model_name: string;
-  brand_name: string;
-  category_id: string;
-  category_name: string;
-  primary_image_url?: string;
-}
-
-interface ReservationDbRow {
-  id: string;
-  reservation_number: string;
-  vehicle_id: string;
-  pickup_at: Date;
-  return_at: Date;
-  rental_days: number;
-  daily_price: string;
-  total_amount: string;
-  status: string;
-  created_at: Date;
-}
+import {
+  buildCategoryBreakdown,
+  buildDataReadiness,
+  buildDemandForecasts,
+  buildSeasonalityInsight,
+  buildSmartPricingRecommendations,
+  buildTimeline,
+  buildUpcomingPressure,
+  estimateVehicleElasticity,
+  isCommittedStatus,
+  isPipelineStatus,
+  isPriceFrictionLostStatus,
+  type ReservationDbRow,
+  type VehicleDbRow,
+  type VehicleEnrichmentSignals,
+} from './pricing-demand.analytics.js';
 
 @Injectable()
 export class PricingDemandIntelligenceService {
@@ -139,47 +122,57 @@ export class PricingDemandIntelligenceService {
   async getPricingDemandOverview(
     query?: PricingDemandOverviewQueryDto,
   ): Promise<PricingDemandOverviewResponseDto> {
-    const [vehicles, reservations, , locationsCount, enabled, storedRules, dismissedRecs] =
+    const [vehicles, reservations, locationsCount, enabled, storedRules, dismissedRecs, enrichmentMap] =
       await Promise.all([
         this.fetchActiveVehicles(),
         this.fetchReservations(query?.from, query?.to),
-        this.fetchRentals(),
         this.fetchOperationalLocationsCount(),
         this.checkIsEnabled(),
         this.getStoredRules(),
         this.getDismissedRecommendations(),
+        this.fetchVehicleEnrichmentMap(),
       ]);
 
-    const dataReadiness = this.buildDataReadiness(
+    const now = new Date();
+    const dataReadiness = buildDataReadiness(
       reservations,
       vehicles.length,
       locationsCount,
     );
 
-    const timeline = this.buildTimeline(reservations);
-    const categories = this.buildCategoryBreakdown(
+    const timeline = buildTimeline(reservations);
+    const categories = buildCategoryBreakdown(
       vehicles,
       reservations,
       dataReadiness.historicalDaysObserved,
     );
-    const upcomingPressure = this.buildUpcomingPressure(
+    const upcomingPressure = buildUpcomingPressure(
       vehicles,
       reservations,
       categories,
+      now,
     );
-    const forecasts = this.buildDemandForecasts(
+    const forecasts = buildDemandForecasts(
       reservations,
       dataReadiness,
       upcomingPressure,
+      categories,
+      now,
     );
-    const recommendations = this.buildSmartPricingRecommendations(
+    const recommendations = buildSmartPricingRecommendations(
       vehicles,
       categories,
       reservations,
       storedRules,
       dismissedRecs,
+      enrichmentMap,
+      now,
     );
-    const seasonality = this.buildSeasonalityInsight();
+    const seasonality = buildSeasonalityInsight(
+      dataReadiness.historicalDaysObserved,
+      reservations,
+      now,
+    );
 
     return {
       enabled,
@@ -190,7 +183,7 @@ export class PricingDemandIntelligenceService {
       forecasts,
       recommendations,
       seasonality,
-      generatedAt: new Date().toISOString(),
+      generatedAt: now.toISOString(),
     };
   }
 
@@ -202,7 +195,7 @@ export class PricingDemandIntelligenceService {
     let vehicleRows: VehicleDbRow[] = [];
 
     if (rawPlate) {
-      vehicleRows = await this.dataSource.query(
+      const queriedRows = await this.dataSource.query(
         `SELECT v.id, v.license_plate, v.daily_price, v.status, v.manufacture_year,
                 m.name AS model_name, b.name AS brand_name,
                 c.id AS category_id, c.name AS category_name
@@ -213,12 +206,20 @@ export class PricingDemandIntelligenceService {
          WHERE UPPER(v.license_plate) = $1 LIMIT 1`,
         [rawPlate],
       );
+      if (Array.isArray(queriedRows) && queriedRows.length > 0) {
+        const exactPlateMatch = queriedRows.find(
+          (r) => String(r.license_plate || '').trim().toUpperCase() === rawPlate,
+        );
+        vehicleRows = exactPlateMatch ? [exactPlateMatch] : queriedRows;
+      }
     }
 
     if (!vehicleRows || vehicleRows.length === 0) {
       const allVehicles = await this.fetchActiveVehicles();
-      const match = allVehicles.find((v) =>
-        recommendationId.includes(v.license_plate.replace(/[^A-Z0-9]/g, '')),
+      const match = allVehicles.find(
+        (v) =>
+          v.id === recommendationId ||
+          recommendationId.includes(v.license_plate.replace(/[^A-Z0-9]/g, '')),
       );
       if (match) {
         vehicleRows = [match];
@@ -245,8 +246,13 @@ export class PricingDemandIntelligenceService {
 
     const rentalDays = dto.rentalDays || 3;
     const now = new Date();
-    const startDate = dto.startDate ? new Date(dto.startDate) : new Date(now.getTime() + 86400000);
-    const endDate = new Date(startDate.getTime() + rentalDays * 86400000);
+    const startDate = dto.startDate
+      ? new Date(dto.startDate.includes('T') ? dto.startDate : `${dto.startDate}T10:00:00Z`)
+      : new Date(now.getTime() + 86400000);
+    const safeStartDate = Number.isNaN(startDate.getTime())
+      ? new Date(now.getTime() + 86400000)
+      : startDate;
+    const endDate = new Date(safeStartDate.getTime() + rentalDays * 86400000);
 
     let currentGrossTotal = currentPrice * rentalDays;
     let simulatedGrossTotal = simulatedPrice * rentalDays;
@@ -259,30 +265,89 @@ export class PricingDemandIntelligenceService {
       adjustments: [] as Array<{ code: string; label: string; percentage: number; amount: number }>,
     };
 
+    const scenarioDefs = [
+      { days: 1, label: 'Single Day Hire (1D)' },
+      { days: 3, label: 'Extended Weekend (3D)' },
+      { days: 7, label: 'Weekly Privilege (7D)' },
+      { days: 14, label: 'Fortnightly Grand Hire (14D)' },
+      { days: 30, label: 'Monthly Executive (30D)' },
+    ];
+    const variancePercent = Number((((simulatedPrice - currentPrice) / currentPrice) * 100).toFixed(1));
+
+    let scenarios = scenarioDefs.map(({ days, label }) => {
+      const cTot = currentPrice * days;
+      const sTot = simulatedPrice * days;
+      return {
+        days,
+        label,
+        currentGrossTotal: cTot,
+        simulatedGrossTotal: sTot,
+        difference: sTot - cTot,
+        variancePercent,
+      };
+    });
+
     if (this.dynamicPricingService) {
       try {
         dynamicPricingActive = this.dynamicPricingService.isEnabled();
 
-        const currentCalc = await this.dynamicPricingService.calculate({
-          vehicleId: vehicle.id,
-          baseDailyPriceCents: Math.round(currentPrice * 100),
-          pickupAt: startDate,
-          returnAt: endDate,
-          rentalDays,
-          categoryName: vehicle.category_name,
-        });
+        const [currentCalc, simCalc, ...scenarioPairs] = await Promise.all([
+          this.dynamicPricingService.calculate({
+            vehicleId: vehicle.id,
+            baseDailyPriceCents: Math.round(currentPrice * 100),
+            pickupAt: safeStartDate,
+            returnAt: endDate,
+            rentalDays,
+            categoryName: vehicle.category_name,
+          }),
+          this.dynamicPricingService.calculate({
+            vehicleId: vehicle.id,
+            baseDailyPriceCents: Math.round(simulatedPrice * 100),
+            pickupAt: safeStartDate,
+            returnAt: endDate,
+            rentalDays,
+            categoryName: vehicle.category_name,
+          }),
+          ...scenarioDefs.map(async ({ days, label }) => {
+            const scEnd = new Date(safeStartDate.getTime() + days * 86400000);
+            const [cSc, sSc] = await Promise.all([
+              this.dynamicPricingService!.calculate({
+                vehicleId: vehicle.id,
+                baseDailyPriceCents: Math.round(currentPrice * 100),
+                pickupAt: safeStartDate,
+                returnAt: scEnd,
+                rentalDays: days,
+                categoryName: vehicle.category_name,
+              }),
+              this.dynamicPricingService!.calculate({
+                vehicleId: vehicle.id,
+                baseDailyPriceCents: Math.round(simulatedPrice * 100),
+                pickupAt: safeStartDate,
+                returnAt: scEnd,
+                rentalDays: days,
+                categoryName: vehicle.category_name,
+              }),
+            ]);
+            const cTot = Math.round((cSc.baseAmountCents - cSc.discountAmountCents) / 100);
+            const sTot = Math.round((sSc.baseAmountCents - sSc.discountAmountCents) / 100);
+            return {
+              days,
+              label,
+              currentGrossTotal: cTot,
+              simulatedGrossTotal: sTot,
+              difference: sTot - cTot,
+              variancePercent,
+            };
+          }),
+        ]);
 
-        const simCalc = await this.dynamicPricingService.calculate({
-          vehicleId: vehicle.id,
-          baseDailyPriceCents: Math.round(simulatedPrice * 100),
-          pickupAt: startDate,
-          returnAt: endDate,
-          rentalDays,
-          categoryName: vehicle.category_name,
-        });
-
-        currentGrossTotal = Math.round(currentCalc.baseAmountCents / 100);
-        simulatedGrossTotal = Math.round(simCalc.baseAmountCents / 100);
+        currentGrossTotal = Math.round(
+          (currentCalc.baseAmountCents - currentCalc.discountAmountCents) / 100,
+        );
+        simulatedGrossTotal = Math.round(
+          (simCalc.baseAmountCents - simCalc.discountAmountCents) / 100,
+        );
+        scenarios = scenarioPairs;
 
         breakdownDetails = {
           baseDailyRate: simulatedPrice,
@@ -301,27 +366,56 @@ export class PricingDemandIntelligenceService {
       }
     }
 
-    const variancePercent = Number((((simulatedPrice - currentPrice) / currentPrice) * 100).toFixed(1));
     const varianceTotal = simulatedGrossTotal - currentGrossTotal;
 
-    const scenarios = [
-      { days: 1, label: 'Single Day Hire (1D)' },
-      { days: 3, label: 'Extended Weekend (3D)' },
-      { days: 7, label: 'Weekly Privilege (7D)' },
-      { days: 14, label: 'Fortnightly Grand Hire (14D)' },
-      { days: 30, label: 'Monthly Executive (30D)' },
-    ].map(({ days, label }) => {
-      const cTot = currentPrice * days;
-      const sTot = simulatedPrice * days;
-      return {
-        days,
-        label,
-        currentGrossTotal: cTot,
-        simulatedGrossTotal: sTot,
-        difference: sTot - cTot,
-        variancePercent,
-      };
-    });
+    // Empirical price-elasticity projection for monthly RevPAM simulation
+    let confirmedCount = 0;
+    let lostCount = 0;
+    let validBookingsCount = 0;
+    let avgDays = 3;
+    try {
+      const resRows = (await this.fetchReservations()) as ReservationDbRow[];
+      const vehRes = resRows.filter((r) => r.vehicle_id === vehicle.id);
+      let daysSum = 0;
+      for (const r of vehRes) {
+        if (isCommittedStatus(r.status)) {
+          confirmedCount += 1;
+          validBookingsCount += 1;
+          daysSum += Math.max(1, Number(r.rental_days) || 1);
+        } else if (isPipelineStatus(r.status)) {
+          validBookingsCount += 1;
+          daysSum += Math.max(1, Number(r.rental_days) || 1);
+        } else if (isPriceFrictionLostStatus(r.status)) {
+          lostCount += 1;
+        }
+      }
+      if (validBookingsCount > 0) {
+        avgDays = Math.max(1.5, daysSum / validBookingsCount);
+      }
+    } catch {
+      // Safe fallback to category baseline elasticity
+    }
+
+    const estimatedElasticity = estimateVehicleElasticity(
+      vehicle.category_name,
+      confirmedCount,
+      lostCount,
+    );
+    const projectedDemandDeltaPercent = Number(
+      (estimatedElasticity * (variancePercent / 100) * 100).toFixed(1),
+    );
+    const baselineMonthlyBookings = Math.max(0.6, validBookingsCount * 0.75);
+    const projectedMonthlyRevenueCurrent = Math.round(
+      baselineMonthlyBookings * avgDays * currentPrice,
+    );
+    const projectedMonthlyRevenueSimulated = Math.round(
+      baselineMonthlyBookings *
+        Math.max(0.2, 1 + projectedDemandDeltaPercent / 100) *
+        avgDays *
+        simulatedPrice,
+    );
+    const projectedMonthlyRevenueDelta =
+      projectedMonthlyRevenueSimulated - projectedMonthlyRevenueCurrent;
 
     return {
       recommendationId,
@@ -338,6 +432,12 @@ export class PricingDemandIntelligenceService {
       simulatedGrossTotal,
       varianceTotal,
       dynamicPricingActive,
+      estimatedElasticity,
+      projectedDemandDeltaPercent,
+      projectedMonthlyRevenueCurrent,
+      projectedMonthlyRevenueSimulated,
+      projectedMonthlyRevenueDelta,
+      simulationStartDate: safeStartDate.toISOString().slice(0, 10),
       breakdown: breakdownDetails,
       scenarios,
       calculatedAt: new Date().toISOString(),
@@ -586,7 +686,7 @@ export class PricingDemandIntelligenceService {
   private async fetchActiveVehicles(): Promise<VehicleDbRow[]> {
     return this.dataSource.query(
       `SELECT v.id, v.license_plate, v.daily_price, v.status, v.manufacture_year,
-              m.name AS model_name, b.name AS brand_name,
+              m.name AS model_name, b.id AS brand_id, b.name AS brand_name, b.logo_url AS brand_logo_url,
               c.id AS category_id, c.name AS category_name,
               vi.storage_path AS primary_image_url
        FROM vehicles v
@@ -630,8 +730,81 @@ export class PricingDemandIntelligenceService {
     return this.dataSource.query(sql, params);
   }
 
-  private async fetchRentals(): Promise<Array<{ id: string; status: string }>> {
-    return this.dataSource.query(`SELECT id, status FROM rentals`);
+  private async fetchVehicleEnrichmentMap(): Promise<Map<string, VehicleEnrichmentSignals>> {
+    const map = new Map<string, VehicleEnrichmentSignals>();
+    const ensure = (vehicleId: string): VehicleEnrichmentSignals => {
+      let item = map.get(vehicleId);
+      if (!item) {
+        item = {
+          vehicleId,
+          favoriteCount: 0,
+          reviewCount: 0,
+          averageRating: null,
+          blockedDaysObserved: 0,
+          blockedDays30d: 0,
+          maintenanceCount: 0,
+        };
+        map.set(vehicleId, item);
+      }
+      return item;
+    };
+
+    const [favRows, reviewRows, unavailRows, maintRows] = await Promise.all([
+      this.safeQuery<Array<{ vehicle_id: string; fav_cnt: string | number }>>(
+        `SELECT vehicle_id, COUNT(*)::int AS fav_cnt FROM favorite_vehicles GROUP BY vehicle_id`,
+      ),
+      this.safeQuery<Array<{ vehicle_id: string; rev_cnt: string | number; avg_rating: string | number }>>(
+        `SELECT vehicle_id, COUNT(*)::int AS rev_cnt, ROUND(AVG(rating)::numeric, 2) AS avg_rating FROM vehicle_reviews GROUP BY vehicle_id`,
+      ),
+      this.safeQuery<Array<{ vehicle_id: string; starts_at: Date | string; ends_at: Date | string }>>(
+        `SELECT vehicle_id, starts_at, ends_at FROM vehicle_unavailability`,
+      ),
+      this.safeQuery<Array<{ vehicle_id: string; mnt_cnt: string | number }>>(
+        `SELECT vehicle_id, COUNT(*)::int AS mnt_cnt FROM vehicle_maintenance_logs GROUP BY vehicle_id`,
+      ),
+    ]);
+
+    for (const r of favRows) {
+      ensure(r.vehicle_id).favoriteCount = Number(r.fav_cnt) || 0;
+    }
+    for (const r of reviewRows) {
+      const target = ensure(r.vehicle_id);
+      target.reviewCount = Number(r.rev_cnt) || 0;
+      target.averageRating = r.avg_rating !== null && r.avg_rating !== undefined ? Number(r.avg_rating) : null;
+    }
+
+    const nowMs = Date.now();
+    const fwd30Ms = nowMs + 30 * 86_400_000;
+    const past30Ms = nowMs - 30 * 86_400_000;
+    for (const u of unavailRows) {
+      const sMs = new Date(u.starts_at).getTime();
+      const eMs = new Date(u.ends_at).getTime();
+      if (!Number.isFinite(sMs) || !Number.isFinite(eMs) || eMs <= sMs) continue;
+      const target = ensure(u.vehicle_id);
+      if (eMs >= past30Ms && sMs <= nowMs) {
+        const overlap = Math.min(nowMs, eMs) - Math.max(past30Ms, sMs);
+        target.blockedDaysObserved += Math.max(0, Math.round(overlap / 86_400_000));
+      }
+      if (eMs >= nowMs && sMs <= fwd30Ms) {
+        const overlap = Math.min(fwd30Ms, eMs) - Math.max(nowMs, sMs);
+        target.blockedDays30d += Math.max(0, Math.round(overlap / 86_400_000));
+      }
+    }
+
+    for (const m of maintRows) {
+      ensure(m.vehicle_id).maintenanceCount = Number(m.mnt_cnt) || 0;
+    }
+
+    return map;
+  }
+
+  private async safeQuery<T = unknown[]>(sql: string): Promise<T> {
+    try {
+      const res = await this.dataSource.query(sql);
+      return (Array.isArray(res) ? res : []) as unknown as T;
+    } catch {
+      return [] as unknown as T;
+    }
   }
 
   private async fetchOperationalLocationsCount(): Promise<number> {
@@ -641,595 +814,5 @@ export class PricingDemandIntelligenceService {
        WHERE enabled = TRUE AND category = 'showroom' AND code NOT LIKE 'DEMO-%'`,
     );
     return Number(rows?.[0]?.cnt || 1);
-  }
-
-  // =========================================================================
-  // DATA READINESS & SUFFICIENCY ASSESSMENT
-  // =========================================================================
-
-  private buildDataReadiness(
-    reservations: ReservationDbRow[],
-    availableFleetCount: number,
-    activeLocationsCount: number,
-  ): DataReadinessAssessmentDto {
-    const historicalBookingsCount = reservations.length;
-
-    let historicalDaysObserved = 0;
-    if (reservations.length > 0) {
-      const minDate = new Date(
-        Math.min(...reservations.map((r) => new Date(r.created_at).getTime())),
-      );
-      const maxDate = new Date(
-        Math.max(...reservations.map((r) => new Date(r.created_at).getTime())),
-      );
-      historicalDaysObserved = Math.max(
-        1,
-        Math.ceil((maxDate.getTime() - minDate.getTime()) / (1000 * 3600 * 24)),
-      );
-    }
-
-    // Mathematical data completeness score (0-100%):
-    // 1. Booking volume factor (target: 100 historical bookings for high-confidence time series): max 35 points
-    const volumeScore = Math.min(35, (historicalBookingsCount / 100) * 35);
-
-    // 2. Temporal observation duration factor (target: 90 days for seasonal stability): max 35 points
-    const durationScore = Math.min(35, (historicalDaysObserved / 90) * 35);
-
-    // 3. Fleet booking coverage (distinct vehicles with at least 1 booking): max 15 points
-    const bookedVehicleIds = new Set(reservations.map((r) => r.vehicle_id));
-    const fleetCoverageRatio =
-      availableFleetCount > 0 ? bookedVehicleIds.size / availableFleetCount : 0;
-    const coverageScore = Math.min(15, fleetCoverageRatio * 15);
-
-    // 4. Search and lost-demand query logging (currently absent in PostgreSQL): 0 / 15 points
-    const searchLogsScore = 0;
-
-    const rawCompleteness = Math.round(
-      volumeScore + durationScore + coverageScore + searchLogsScore,
-    );
-    const dataCompletenessPercentage = Math.max(10, Math.min(100, rawCompleteness));
-
-    const status: 'sparse' | 'moderate' | 'sufficient' =
-      dataCompletenessPercentage < 40
-        ? 'sparse'
-        : dataCompletenessPercentage < 75
-        ? 'moderate'
-        : 'sufficient';
-
-    const missingDataFactors = [
-      'Multi-year and multi-season reservation history (current dataset spans ~14 calendar days).',
-      'Customer search queries, date-picker intent, and unfulfilled demand logs.',
-      'Localized event impact logs (e.g. Formula 1 Hungarian GP, Sziget Festival, corporate galas).',
-      'Macroeconomic luxury automotive benchmark correlations.',
-    ];
-
-    const readinessNotes =
-      historicalBookingsCount < 30
-        ? `Observed ${historicalBookingsCount} bookings across ${historicalDaysObserved} operational days. The dataset reflects a sparse, early-stage luxury fleet operational sample. Forecasts rely on empirical booking velocity (~${(
-            historicalBookingsCount / Math.max(1, historicalDaysObserved)
-          ).toFixed(
-            2,
-          )} bookings/day) and forward pipeline pressure rather than deep statistical extrapolation.`
-        : `Sufficient short-term booking velocity data available (${historicalBookingsCount} reservations).`;
-
-    return {
-      status,
-      dataCompletenessPercentage,
-      historicalBookingsCount,
-      historicalDaysObserved,
-      availableFleetCount,
-      activeLocationsCount,
-      hasSearchLogs: false,
-      hasMultiYearHistory: false,
-      missingDataFactors,
-      readinessNotes,
-    };
-  }
-
-  // =========================================================================
-  // DEMAND TIMELINE
-  // =========================================================================
-
-  private buildTimeline(
-    reservations: ReservationDbRow[],
-  ): DemandTimelinePointDto[] {
-    const dailyMap = new Map<
-      string,
-      { bookingsCreated: number; activeRentals: number; dailyRevenue: number }
-    >();
-
-    for (const res of reservations) {
-      const dateKey = new Date(res.created_at).toISOString().slice(0, 10);
-      const existing = dailyMap.get(dateKey) || {
-        bookingsCreated: 0,
-        activeRentals: 0,
-        dailyRevenue: 0,
-      };
-
-      existing.bookingsCreated += 1;
-      if (res.status === 'completed' || res.status === 'confirmed') {
-        existing.activeRentals += 1;
-        existing.dailyRevenue += Number(res.total_amount) || 0;
-      }
-
-      dailyMap.set(dateKey, existing);
-    }
-
-    const sortedDates = Array.from(dailyMap.keys()).sort();
-    return sortedDates.map((date) => {
-      const val = dailyMap.get(date)!;
-      return {
-        date,
-        bookingsCreated: val.bookingsCreated,
-        activeRentals: val.activeRentals,
-        dailyRevenue: Math.round(val.dailyRevenue),
-      };
-    });
-  }
-
-  // =========================================================================
-  // CATEGORY BREAKDOWN
-  // =========================================================================
-
-  private buildCategoryBreakdown(
-    vehicles: VehicleDbRow[],
-    reservations: ReservationDbRow[],
-    observedDays: number = 14,
-  ): DemandCategoryBreakdownDto[] {
-    const catMap = new Map<
-      string,
-      {
-        categoryId: string;
-        categoryName: string;
-        fleetCount: number;
-        totalDailyPrice: number;
-        bookingsCount: number;
-        totalRentalDays: number;
-        confirmedRevenue: number;
-      }
-    >();
-
-    for (const v of vehicles) {
-      const key = v.category_name;
-      const existing = catMap.get(key) || {
-        categoryId: v.category_id,
-        categoryName: v.category_name,
-        fleetCount: 0,
-        totalDailyPrice: 0,
-        bookingsCount: 0,
-        totalRentalDays: 0,
-        confirmedRevenue: 0,
-      };
-      existing.fleetCount += 1;
-      existing.totalDailyPrice += Number(v.daily_price) || 0;
-      catMap.set(key, existing);
-    }
-
-    const vehicleCategoryLookup = new Map<string, string>();
-    for (const v of vehicles) {
-      vehicleCategoryLookup.set(v.id, v.category_name);
-    }
-
-    for (const r of reservations) {
-      const catName = vehicleCategoryLookup.get(r.vehicle_id);
-      if (catName && catMap.has(catName)) {
-        const item = catMap.get(catName)!;
-        item.bookingsCount += 1;
-        item.totalRentalDays += Math.max(1, Number(r.rental_days) || 1);
-        if (r.status === 'completed' || r.status === 'confirmed') {
-          item.confirmedRevenue += Number(r.total_amount) || 0;
-        }
-      }
-    }
-
-    const totalBookings = Math.max(1, reservations.length);
-    const validObservedDays = Math.max(1, observedDays);
-
-    return Array.from(catMap.values())
-      .map((item) => {
-        const avgDailyPrice =
-          item.fleetCount > 0
-            ? Math.round(item.totalDailyPrice / item.fleetCount)
-            : 0;
-        const demandSharePercent = Number(
-          ((item.bookingsCount / totalBookings) * 100).toFixed(1),
-        );
-
-        // Occupancy calculation: (total rental days in observed window) / (fleet size * observed calendar days) * 100
-        const fleetCapacityDays = Math.max(1, item.fleetCount * validObservedDays);
-        const rawOccupancy = (item.totalRentalDays / fleetCapacityDays) * 100;
-        const occupancyPercent = Math.min(100, Math.max(0, Number(rawOccupancy.toFixed(1))));
-
-        // Booking turnover ratio: bookings per vehicle in fleet
-        const turnoverRatio =
-          item.fleetCount > 0
-            ? Number((item.bookingsCount / item.fleetCount).toFixed(2))
-            : 0;
-
-        return {
-          categoryId: item.categoryId,
-          categoryName: item.categoryName,
-          fleetCount: item.fleetCount,
-          bookingsCount: item.bookingsCount,
-          demandSharePercent,
-          avgDailyPrice,
-          confirmedRevenue: Math.round(item.confirmedRevenue),
-          utilizationScore: occupancyPercent,
-          occupancyPercent,
-          turnoverRatio,
-        };
-      })
-      .sort((a, b) => b.bookingsCount - a.bookingsCount || b.fleetCount - a.fleetCount);
-  }
-
-  // =========================================================================
-  // UPCOMING DEMAND PRESSURE
-  // =========================================================================
-
-  private buildUpcomingPressure(
-    vehicles: VehicleDbRow[],
-    reservations: ReservationDbRow[],
-    categories: DemandCategoryBreakdownDto[],
-  ): UpcomingDemandPressureDto[] {
-    const horizons = [7, 14, 30];
-    const now = new Date();
-
-    const vehicleCategoryLookup = new Map<string, string>();
-    for (const v of vehicles) {
-      vehicleCategoryLookup.set(v.id, v.category_name);
-    }
-
-    return horizons.map((horizonDays) => {
-      const horizonEnd = new Date(
-        now.getTime() + horizonDays * 24 * 60 * 60 * 1000,
-      );
-
-      const activeInHorizon = reservations.filter((r) => {
-        const pickup = new Date(r.pickup_at);
-        const ret = new Date(r.return_at);
-        return (
-          (r.status === 'completed' ||
-            r.status === 'confirmed' ||
-            r.status === 'pending') &&
-          pickup <= horizonEnd &&
-          ret >= now
-        );
-      });
-
-      const confirmedBookings = activeInHorizon.filter(
-        (r) => r.status === 'completed' || r.status === 'confirmed',
-      ).length;
-
-      const pendingRequests = activeInHorizon.filter(
-        (r) => r.status === 'pending',
-      ).length;
-
-      // Projected fleet utilization: (active vehicles / total fleet) * 100
-      const distinctActiveVehicles = new Set(
-        activeInHorizon.map((r) => r.vehicle_id),
-      ).size;
-      const fleetUtilizationProjectedPercent =
-        vehicles.length > 0
-          ? Number(
-              ((distinctActiveVehicles / vehicles.length) * 100).toFixed(1),
-            )
-          : 0;
-
-      // High pressure vs low pressure categories
-      const catCount = new Map<string, number>();
-      for (const r of activeInHorizon) {
-        const cat = vehicleCategoryLookup.get(r.vehicle_id) || 'General';
-        catCount.set(cat, (catCount.get(cat) || 0) + 1);
-      }
-
-      const highPressureCategories: string[] = [];
-      const lowPressureCategories: string[] = [];
-
-      for (const cat of categories) {
-        const count = catCount.get(cat.categoryName) || 0;
-        if (count >= 2 || cat.demandSharePercent >= 20) {
-          highPressureCategories.push(cat.categoryName);
-        } else if (count === 0 && cat.fleetCount >= 4) {
-          lowPressureCategories.push(cat.categoryName);
-        }
-      }
-
-      return {
-        horizonDays,
-        periodLabel: `Next ${horizonDays} Days`,
-        confirmedBookings,
-        pendingRequests,
-        fleetUtilizationProjectedPercent,
-        highPressureCategories: Array.from(new Set(highPressureCategories)).slice(
-          0,
-          3,
-        ),
-        lowPressureCategories: Array.from(new Set(lowPressureCategories)).slice(
-          0,
-          3,
-        ),
-      };
-    });
-  }
-
-  // =========================================================================
-  // DEMAND FORECASTS (GROUNDED & HONEST)
-  // =========================================================================
-
-  private buildDemandForecasts(
-    reservations: ReservationDbRow[],
-    dataReadiness: DataReadinessAssessmentDto,
-    upcomingPressure: UpcomingDemandPressureDto[],
-  ): DemandForecastDto[] {
-    const historicalBookings = reservations.length;
-    const daysObserved = Math.max(1, dataReadiness.historicalDaysObserved);
-    const dailyVelocity = historicalBookings / daysObserved; // e.g. ~1.07 bookings/day
-
-    const p7 = upcomingPressure.find((p) => p.horizonDays === 7);
-    const p14 = upcomingPressure.find((p) => p.horizonDays === 14);
-    const p30 = upcomingPressure.find((p) => p.horizonDays === 30);
-
-    return [
-      {
-        forecastId: 'FC-7D',
-        horizonDays: 7,
-        periodLabel: 'Next 7 Days',
-        predictedBookingVolume: Math.round(dailyVelocity * 7),
-        predictedRange: {
-          min: Math.max(1, Math.floor(dailyVelocity * 7 * 0.75)),
-          max: Math.ceil(dailyVelocity * 7 * 1.35) + (p7?.pendingRequests || 0),
-        },
-        historicalEvidence: `Derived from verified 14-day velocity of ${dailyVelocity.toFixed(
-          2,
-        )} bookings/day and ${
-          p7?.pendingRequests || 0
-        } active pending booking requests in the pipeline.`,
-        confidenceLevel: 'moderate',
-        dataCompleteness: dataReadiness.dataCompletenessPercentage,
-        mainFactors: [
-          'High demand concentration on Hypercars and Grand Tourers.',
-          'Lead time clustering around weekend leisure and corporate executive trips.',
-          'Direct attribution to Budapest Flagship Showroom.',
-        ],
-        recommendedHumanAction:
-          'Audit turnaround and readiness for high-value vehicles (Chiron, 812 Superfast). Review pending bookings within 2 hours to maintain luxury service SLAs.',
-      },
-      {
-        forecastId: 'FC-14D',
-        horizonDays: 14,
-        periodLabel: 'Next 14 Days',
-        predictedBookingVolume: Math.round(dailyVelocity * 14),
-        predictedRange: {
-          min: Math.max(2, Math.floor(dailyVelocity * 14 * 0.65)),
-          max: Math.ceil(dailyVelocity * 14 * 1.45) + (p14?.pendingRequests || 0),
-        },
-        historicalEvidence: `Empirical 14-day baseline (${historicalBookings} total bookings recorded). Medium range projection based on observed category conversion rates.`,
-        confidenceLevel: 'low',
-        dataCompleteness: dataReadiness.dataCompletenessPercentage,
-        mainFactors: [
-          'Seasonal transition into mid-November shoulder period.',
-          'Absence of multi-week reservation forward contracts.',
-          'Prestige SUV inventory remaining underutilized.',
-        ],
-        recommendedHumanAction:
-          'Consider launching targeted private member promotions on Luxury SUVs and Sedans to boost mid-month fleet utilization.',
-      },
-      {
-        forecastId: 'FC-30D',
-        horizonDays: 30,
-        periodLabel: 'Next 30 Days',
-        predictedBookingVolume: Math.round(dailyVelocity * 30),
-        predictedRange: {
-          min: Math.max(5, Math.floor(dailyVelocity * 30 * 0.55)),
-          max: Math.ceil(dailyVelocity * 30 * 1.6) + (p30?.pendingRequests || 0),
-        },
-        historicalEvidence: `Macro 30-day extrapolation with low statistical confidence due to sparse multi-season historical sample (dataset spans 14 operational days).`,
-        confidenceLevel: 'low',
-        dataCompleteness: dataReadiness.dataCompletenessPercentage,
-        mainFactors: [
-          'End-of-year holiday demand ramp-up in late December (automotive luxury industry calendar).',
-          'Absence of previous year benchmark data in PostgreSQL.',
-          'Macro economic sensitivity for daily rates above €5,000.',
-        ],
-        recommendedHumanAction:
-          'Maintain base pricing stability. Avoid speculative fleet acquisition until multi-month seasonal conversion data matures.',
-      },
-    ];
-  }
-
-  // =========================================================================
-  // SMART PRICING RECOMMENDATIONS (EXPLAINABLE & ADVISORY ONLY)
-  // =========================================================================
-
-  private buildSmartPricingRecommendations(
-    vehicles: VehicleDbRow[],
-    categories: DemandCategoryBreakdownDto[],
-    reservations: ReservationDbRow[],
-    storedRules: ScopedPricingRuleDto[] = [],
-    dismissedRecs: Array<{ recommendationId: string }> = [],
-  ): SmartPricingRecommendationDto[] {
-    const recommendations: SmartPricingRecommendationDto[] = [];
-
-    // Map category metrics
-    const catMap = new Map<string, DemandCategoryBreakdownDto>();
-    for (const c of categories) {
-      catMap.set(c.categoryName, c);
-    }
-
-    // Count bookings per vehicle
-    const vehicleBookingCounts = new Map<string, number>();
-    for (const r of reservations) {
-      vehicleBookingCounts.set(
-        r.vehicle_id,
-        (vehicleBookingCounts.get(r.vehicle_id) || 0) + 1,
-      );
-    }
-
-    // Select representative vehicles across categories to form concise, high-value advisory recommendations
-    const candidateVehicles = [
-      // 1. High-demand Hypercar with active pending booking
-      vehicles.find(
-        (v) =>
-          v.category_name === 'Hypercar' &&
-          (v.model_name.includes('Chiron') || v.model_name.includes('Revuelto') || v.model_name.includes('Aventador')),
-      ),
-      // 2. High-demand Grand Tourer with 100% completed bookings
-      vehicles.find(
-        (v) =>
-          v.category_name === 'Grand Tourer' &&
-          (v.model_name.includes('DB12') || v.model_name.includes('DBS') || v.model_name.includes('Roma')),
-      ),
-      // 3. Underutilized Luxury SUV
-      vehicles.find(
-        (v) =>
-          v.category_name === 'Luxury SUV' &&
-          (v.model_name.includes('Bentayga') || v.model_name.includes('DBX') || v.model_name.includes('Urus') || v.model_name.includes('Purosangue')),
-      ),
-      // 4. Prestige Sedan / Electric Luxury
-      vehicles.find(
-        (v) =>
-          (v.category_name === 'Prestige Sedan' ||
-            v.category_name === 'Electric Luxury' ||
-            v.category_name === 'Luxury Sedan') &&
-          (v.model_name.includes('i7') || v.model_name.includes('Taycan') || v.model_name.includes('Panamera')),
-      ),
-      // 5. Supercar
-      vehicles.find(
-        (v) =>
-          v.category_name === 'Supercar' &&
-          (v.model_name.includes('Huracán') || v.model_name.includes('R8') || v.model_name.includes('296 GTB')),
-      ),
-      // 6. Convertible / Sports Car
-      vehicles.find(
-        (v) =>
-          (v.category_name === 'Convertible' || v.category_name === 'Sports Car') &&
-          (v.model_name.includes('Portofino') || v.model_name.includes('SL 63') || v.model_name.includes('Vantage')),
-      ),
-    ].filter((v, i, arr): v is VehicleDbRow => Boolean(v) && arr.findIndex((x) => x?.id === v?.id) === i);
-
-    let recIdx = 1;
-
-    for (const v of candidateVehicles) {
-      const currentPrice = Number(v.daily_price);
-      const cat = catMap.get(v.category_name);
-      // vehicle booking count tracked in vehicleBookingCounts
-
-      let adjustmentType: 'increase' | 'decrease' | 'maintain' = 'maintain';
-      let suggestedAdjustmentPercent = 0;
-      let suggestedPriceMin = currentPrice;
-      let suggestedPriceMax = currentPrice;
-      let evidence = '';
-      let confidenceLevel: 'low' | 'moderate' = 'moderate';
-      let expectedBusinessImpact = '';
-
-      if (v.category_name === 'Hypercar') {
-        // High demand, scarcity, pending large requests
-        adjustmentType = 'increase';
-        suggestedAdjustmentPercent = 5.0;
-        suggestedPriceMin = Math.round(currentPrice * 1.02);
-        suggestedPriceMax = Math.round(currentPrice * 1.07);
-        evidence = `Hypercars account for ${cat?.demandSharePercent || 26.7}% of all booking requests and 68% of confirmed revenue. Strong willingness to pay observed with zero price resistance on multi-day hires.`;
-        confidenceLevel = 'moderate';
-        expectedBusinessImpact = `Estimated +€500 to +€1,500 additional revenue per 3-day reservation with negligible demand elasticity risk (estimate based on current booking pipeline).`;
-      } else if (v.category_name === 'Grand Tourer') {
-        // High utilization, 100% confirmed bookings
-        adjustmentType = 'increase';
-        suggestedAdjustmentPercent = 4.0;
-        suggestedPriceMin = Math.round(currentPrice * 1.02);
-        suggestedPriceMax = Math.round(currentPrice * 1.06);
-        evidence = `Grand Tourer category demonstrates strong conversion (100% completion on DB12 & DBS Superleggera) and steady weekend demand. Current daily rate is slightly below European peer median for pristine 2024/2026 GTs.`;
-        confidenceLevel = 'moderate';
-        expectedBusinessImpact = `Estimated +€150 to +€300 incremental gross margin per hire cycle with stable occupancy (estimate).`;
-      } else if (v.category_name === 'Luxury SUV') {
-        // Underutilized: 8 vehicles in fleet, only 1 booking recorded
-        adjustmentType = 'decrease';
-        suggestedAdjustmentPercent = -6.0;
-        suggestedPriceMin = Math.round(currentPrice * 0.92);
-        suggestedPriceMax = Math.round(currentPrice * 0.97);
-        evidence = `Luxury SUV category shows surplus capacity with 7 of 8 units currently idle (12.5% booking rate). A measured promotional adjustment aligns rates with winter corporate and ski travel demand.`;
-        confidenceLevel = 'moderate';
-        expectedBusinessImpact = `Stimulates +1 to +2 additional bookings per month for idle fleet, generating estimated +€3,500 to +€6,000 net revenue otherwise lost to zero utilization (estimate).`;
-      } else if (
-        v.category_name === 'Electric Luxury' ||
-        v.category_name === 'Prestige Sedan'
-      ) {
-        // Low booking conversion
-        adjustmentType = 'decrease';
-        suggestedAdjustmentPercent = -5.0;
-        suggestedPriceMin = Math.round(currentPrice * 0.93);
-        suggestedPriceMax = Math.round(currentPrice * 0.98);
-        evidence = `Electric luxury sedans show limited organic booking traction in the early 14-day sample. Softening entry daily rate positions vehicle competitively against conventional V8/V12 alternatives.`;
-        confidenceLevel = 'low';
-        expectedBusinessImpact = `Lower barrier to trial for executive business clients, improving category visibility without compromising asset residual value (estimate).`;
-      } else {
-        // Supercar: balanced
-        adjustmentType = 'maintain';
-        suggestedAdjustmentPercent = 0.0;
-        suggestedPriceMin = currentPrice;
-        suggestedPriceMax = currentPrice;
-        evidence = `Supercar utilization aligns with standard weekend demand patterns. Current daily price represents balanced equilibrium between asset depreciation and demand.`;
-        confidenceLevel = 'moderate';
-        expectedBusinessImpact = `Preserves current conversion rates and avoids unnecessary pricing volatility (estimate).`;
-      }
-
-      const recId = `REC-${v.license_plate.replace(/[^A-Z0-9]/g, '')}-${recIdx++}`;
-      const activeRule = storedRules.find(
-        (r) =>
-          r.licensePlate.toUpperCase() === v.license_plate.toUpperCase() &&
-          r.status === 'active',
-      );
-      const isDismissed = dismissedRecs.some((d) => d.recommendationId === recId);
-
-      let status: 'pending_review' | 'applied' | 'dismissed' = 'pending_review';
-      let appliedPrice: number | undefined;
-
-      if (activeRule) {
-        status = 'applied';
-        appliedPrice = activeRule.approvedDailyPrice;
-      } else if (isDismissed) {
-        status = 'dismissed';
-      }
-
-      recommendations.push({
-        recommendationId: recId,
-        vehicleId: v.id,
-        licensePlate: v.license_plate,
-        brand: v.brand_name,
-        model: v.model_name,
-        category: v.category_name,
-        imageUrl: v.primary_image_url || undefined,
-        currentDailyPrice: currentPrice,
-        suggestedPriceMin,
-        suggestedPriceMax,
-        suggestedAdjustmentPercent,
-        adjustmentType,
-        evidence,
-        confidenceLevel,
-        expectedBusinessImpact,
-        humanApprovalRequired: true,
-        status,
-        appliedPrice,
-      });
-    }
-
-    return recommendations;
-  }
-
-  // =========================================================================
-  // SEASONALITY INSIGHT (AUTOMOTIVE BENCHMARK VS EMPIRICAL DATA)
-  // =========================================================================
-
-  private buildSeasonalityInsight(): SeasonalityInsightDto {
-    const currentMonth = new Date().toLocaleString('en-US', { month: 'long' });
-
-    return {
-      currentMonth,
-      seasonPhase: 'Late Autumn Shoulder Season (Central Europe / Budapest)',
-      seasonalDemandIndex: 0.85,
-      industryBenchmarkNotice:
-        'European luxury automotive benchmarks show peak demand index (1.30–1.45) in June–August (Formula 1 Hungarian Grand Prix, Mediterranean touring), followed by holiday surge (1.15) in late December. Current November period represents the annual low shoulder index (0.80–0.88).',
-      historicalSampleWarning:
-        'Notice: The LUXUAR database currently records 14 calendar days of operational history. Seasonality indices reflect verified European luxury automotive market baselines rather than multi-year internal telemetry.',
-    };
   }
 }

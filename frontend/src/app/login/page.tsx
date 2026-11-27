@@ -10,7 +10,20 @@ import { useRouter } from 'next/navigation';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { notifyAuthChanged } from '@/components/site-chrome';
 import { useToast } from '@/components/toast';
+import { AppAlert, AppPasswordInput } from '@/components/ui';
+import { extractErrorMessage } from '@/lib/error-messages';
+import { defaultDashboardForRole, sanitizeRedirectPath } from '@/lib/deep-links';
 import styles from '../auth.module.css';
+
+function resolvePostLoginTarget(role?: string | null): string {
+    if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        const raw = params.get('redirect') || params.get('returnUrl');
+        const safe = sanitizeRedirectPath(raw, role);
+        if (safe) return safe;
+    }
+    return defaultDashboardForRole(role);
+}
 
 // ==========================================================
 // TYPE DE LA RÉPONSE LOGIN
@@ -111,25 +124,8 @@ export default function LoginPage() {
             notifyAuthChanged();
             toast.success('Signed in successfully with Windows Hello / Passkey.', 'Sign in');
 
-            if (data.user?.role === 'admin') {
-                router.replace('/admin');
-                router.refresh();
-                return;
-            }
-
-            if (data.user?.role === 'staff') {
-                router.replace('/admin/rentals');
-                router.refresh();
-                return;
-            }
-
-            if (data.user?.role === 'customer') {
-                router.replace('/account');
-                router.refresh();
-                return;
-            }
-
-            router.replace('/account');
+            const target = resolvePostLoginTarget(data.user?.role);
+            router.replace(target);
             router.refresh();
             return;
         } catch (err: unknown) {
@@ -150,85 +146,32 @@ export default function LoginPage() {
     // SOUMISSION DU LOGIN
     // ========================================================
 
-    async function handleSubmit(
-        event: FormEvent<HTMLFormElement>,
-    ) {
-        // Empêcher le rechargement classique de la page.
+    async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-
-        // Réinitialiser l'erreur précédente.
         setError('');
-
-        // Activer l'état de chargement.
         setLoading(true);
 
         try {
-            // ----------------------------------------------------
-            // APPELER NOTRE API NEXT.JS
-            // ----------------------------------------------------
+            const response = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    email,
+                    password,
+                }),
+            });
 
-            const response =
-                await fetch(
-                    '/api/auth/login',
-                    {
-                        method:
-                            'POST',
-
-                        headers: {
-                            'Content-Type':
-                                'application/json',
-                        },
-
-                        body:
-                            JSON.stringify({
-                                email,
-                                password,
-                            }),
-                    },
-                );
-
-            // ----------------------------------------------------
-            // LIRE LA RÉPONSE
-            // ----------------------------------------------------
-            //
-            // On utilise une déclaration typée directe.
-            //
-            // Cela évite l'erreur Turbopack rencontrée
-            // avec :
-            //
-            // await response.json() as LoginResponse
-            //
-            // ----------------------------------------------------
-
-            const data: LoginResponse =
-                await response.json();
-
-            // ----------------------------------------------------
-            // LOGIN REFUSÉ
-            // ----------------------------------------------------
+            const data: LoginResponse = await response.json();
 
             if (!response.ok) {
-                const message =
-                    Array.isArray(
-                        data.message,
-                    )
-                        ? data.message.join(
-                            ' ',
-                        )
-                        : data.message;
-
-                const failure =
-                    message ?? 'Unable to sign in.';
-
+                const failure = extractErrorMessage(data, {
+                    status: response.status,
+                    fallback: 'Invalid email address or password. Please try again.',
+                });
                 setError(failure);
                 toast.error(failure, 'Sign in');
-
                 return;
             }
-
-            // ==========================================================
-            // MFA REQUIRED (MANDATORY ADMIN / STAFF STEP)
-            // ==========================================================
 
             if (data.mfaRequired && data.preAuthToken) {
                 if (typeof window !== 'undefined') {
@@ -236,73 +179,44 @@ export default function LoginPage() {
                     if (data.user) {
                         sessionStorage.setItem('lux_mfa_user', JSON.stringify(data.user));
                     }
+                    const params = new URLSearchParams(window.location.search);
+                    const safeRedirect = sanitizeRedirectPath(
+                        params.get('redirect') || params.get('returnUrl'),
+                        data.user?.role,
+                    );
+                    if (safeRedirect) {
+                        sessionStorage.setItem('lux_post_login_redirect', safeRedirect);
+                    } else {
+                        sessionStorage.removeItem('lux_post_login_redirect');
+                    }
                 }
+
                 router.push('/mfa/verify');
                 return;
             }
 
-            // ----------------------------------------------------
-            // ADMIN
-            // ----------------------------------------------------
-            //
-            // Le dashboard admin sera développé plus tard.
-            //
-            // Pour le moment, un administrateur retourne
-            // simplement vers la page d'accueil.
-            // ----------------------------------------------------
-
-            // ==========================================================
-            // REDIRECTION SELON LE RÔLE
-            // ==========================================================
-
-            if (data.user?.role === 'admin') {
+            if (
+                data.user?.role === 'admin' ||
+                data.user?.role === 'staff' ||
+                data.user?.role === 'customer'
+            ) {
                 notifyAuthChanged();
-                router.replace('/admin');
+                const target = resolvePostLoginTarget(data.user.role);
+                router.replace(target);
                 router.refresh();
                 return;
             }
 
-            if (data.user?.role === 'staff') {
-                notifyAuthChanged();
-                router.replace('/admin/rentals');
-                router.refresh();
-                return;
-            }
-
-            if (data.user?.role === 'customer') {
-                notifyAuthChanged();
-                router.replace('/account');
-                router.refresh();
-                return;
-            }
-
-            // ----------------------------------------------------
-            // RÔLE NON SUPPORTÉ
-            // ----------------------------------------------------
-            //
-            // Aucune redirection : on affiche l'erreur
-            // et on laisse l'utilisateur sur la page.
-            // ----------------------------------------------------
-
-            const failure =
-                'This account role is not supported.';
+            const failure = 'This account role is not supported.';
             setError(failure);
             toast.error(failure, 'Sign in');
             return;
         } catch {
-            // ----------------------------------------------------
-            // ERREUR RÉSEAU OU SERVEUR
-            // ----------------------------------------------------
-
-            const failure =
-                'The authentication service is currently unavailable.';
+            const failure = 'The authentication service is currently unavailable.';
             setError(failure);
             toast.error(failure, 'Sign in');
         } finally {
-            // Désactiver l'état de chargement.
-            setLoading(
-                false,
-            );
+            setLoading(false);
         }
     }
 
@@ -326,67 +240,15 @@ export default function LoginPage() {
 
                 <div
                     className={
-                        styles.visualEyebrow
-                    }
-                >
-                    <span
-                        className={
-                            styles.visualEyebrowDot
-                        }
-                    />
-                    <span>
-                        CLIENT ACCESS
-                    </span>
-                </div>
-
-                <div
-                    className={
                         styles.visualContent
                     }
                 >
-
-                    <span
-                        className={
-                            styles.visualLabel
-                        }
-                    >
-                        EXCLUSIVE FLEET
-                    </span>
-
                     <h1>
                         Welcome{' '}
                         <span>
                             back
                         </span>
                     </h1>
-
-                    <p>
-                        Access your customer account,
-                        manage your reservations and
-                        continue your premium rental
-                        experience.
-                    </p>
-
-                </div>
-
-                <div
-                    className={
-                        styles.visualFooter
-                    }
-                >
-                    <span>
-                        SECURE ACCESS
-                    </span>
-                    <span
-                        className={
-                            styles.footerBullet
-                        }
-                    >
-                        ·
-                    </span>
-                    <span>
-                        ENCRYPTED AUTHENTICATION
-                    </span>
                 </div>
 
             </section>
@@ -436,28 +298,11 @@ export default function LoginPage() {
                                 Back to home
                             </span>
                         </Link>
-
-                        <span
-                            className={
-                                styles.formLabel
-                            }
-                        >
-                            SIGN IN
-                        </span>
                     </div>
 
                     <h2>
                         Access your account
                     </h2>
-
-                    <p
-                        className={
-                            styles.formSubtitle
-                        }
-                    >
-                        Enter your account credentials
-                        to continue.
-                    </p>
 
                     <form
                         className={
@@ -519,14 +364,15 @@ export default function LoginPage() {
                                 Password
                             </label>
 
-                            <input
+                            <AppPasswordInput
                                 id="password"
                                 name="password"
-                                type="password"
+                                className={styles.passwordInput}
                                 autoComplete="current-password"
                                 placeholder="Enter your password"
                                 required
                                 value={password}
+                                error={Boolean(error)}
                                 onChange={(
                                     event,
                                 ) =>
@@ -543,13 +389,9 @@ export default function LoginPage() {
                         {/* ======================================= */}
 
                         {error && (
-                            <div
-                                className={
-                                    styles.error
-                                }
-                            >
+                            <AppAlert tone="error" title="Sign in failed">
                                 {error}
-                            </div>
+                            </AppAlert>
                         )}
 
                         {/* ======================================= */}

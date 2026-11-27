@@ -66,24 +66,21 @@
   gap: 8px;
   padding: 6px 14px;
   align-self: flex-start;
-  border: 1px solid rgba(220, 193, 139, 0.26);
-  border-radius: 999px;
-  background: rgba(14, 14, 16, 0.6);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: var(--champagne-3);
-  font-size: 10px;
+  border: 1px solid rgba(220, 193, 139, 0.28);
+  border-radius: var(--radius-badge);
+  background: rgba(14, 14, 16, 0.85);
+  color: #dfc594;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
 }
 
 .visualEyebrowDot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: 1px;
   background: var(--champagne-2);
-  box-shadow: 0 0 8px var(--champagne);
 }
 
 /* Logo pour compatibilité (utilisé dans register) */
@@ -101,7 +98,7 @@
   height: 44px;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-field, 8px);
+  border-radius: var(--radius-control);
   background: linear-gradient(150deg, rgba(220, 193, 139, 0.2) 0%, rgba(220, 193, 139, 0.03) 100%);
   box-shadow: inset 0 0 0 1px rgba(220, 193, 139, 0.55), 0 12px 28px -18px rgba(0, 0, 0, 0.8);
   color: var(--champagne-3);
@@ -124,9 +121,9 @@
 }
 
 .logoText span {
-  color: rgba(247, 244, 237, 0.62);
-  font-size: 8px;
-  letter-spacing: 2.4px;
+  color: rgba(247, 244, 237, 0.72);
+  font-size: 11px;
+  letter-spacing: 0.16em;
 }
 
 /* Contenu textuel visuel */
@@ -143,9 +140,9 @@
   align-items: center;
   gap: 12px;
   color: var(--champagne-3);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.24em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
 }
 
@@ -171,25 +168,18 @@
   display: inline-block;
   margin-left: 8px;
   font-style: italic;
-  color: var(--champagne-3);
-}
-
-@supports ((-webkit-background-clip: text) or (background-clip: text)) {
-  .visualContent h1 span {
-    background-image: linear-gradient(105deg, var(--champagne-2) 0%, var(--champagne-3) 55%, var(--champagne) 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
+  color: #dfc594;
 }
 
 .visualContent p {
   max-width: 420px;
-  margin-top: 16px;
-  color: rgba(247, 244, 237, 0.78);
-  font-size: 14px;
-  line-height: 1.75;
-  letter-spacing: 0.01em;
+  margin-top: 14px;
+  color: rgba(247, 244, 237, 0.84);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .visualFooter {
@@ -198,10 +188,10 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  color: rgba(247, 244, 237, 0.55);
-  font-size: 10px;
+  color: rgba(247, 244, 237, 0.72);
+  font-size: 11.5px;
   font-weight: 500;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
@@ -235,8 +225,10 @@
   padding: clamp(30px, 3.4vw, 44px);
   overflow: hidden;
   border: 1px solid var(--panel-border, rgba(15, 15, 17, 0.12));
-  border-radius: var(--radius-card, 16px);
+  border-radius: var(--radius-panel);
   background: var(--panel-elevated, #fffefa);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   box-shadow: var(--shadow-luxe, 0 20px 48px -12px rgba(15, 15, 17, 0.08));
   color: var(--ink);
   animation: authRise 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
@@ -250,8 +242,8 @@
   right: 0;
   left: 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent 0%, var(--gold-text) 50%, transparent 100%);
-  opacity: 0.85;
+  background: var(--gold-rule-strong, linear-gradient(90deg, transparent 0%, var(--champagne) 50%, transparent 100%));
+  opacity: 0.95;
 }
 
 .formNav {
@@ -275,7 +267,7 @@
 }
 
 .backLink:hover {
-  color: var(--champagne);
+  color: var(--gold-text);
   transform: translateX(-2px);
 }
 
@@ -284,9 +276,9 @@
   align-items: center;
   gap: 10px;
   color: var(--gold-text);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
@@ -316,10 +308,13 @@
 }
 
 .formSubtitle {
-  margin-top: 12px;
-  color: var(--muted);
-  font-size: 13.5px;
-  line-height: 1.6;
+  margin-top: 10px;
+  color: var(--muted-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1.5;
 }
 
 .form {
@@ -343,9 +338,9 @@
 
 .field label {
   color: var(--gold-text);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
@@ -353,7 +348,7 @@
   min-height: 50px;
   padding: 0 16px;
   border: 1px solid var(--line-soft, rgba(168, 121, 55, 0.18));
-  border-radius: var(--radius-field, 8px);
+  border-radius: var(--radius-control);
   background: var(--ivory-2, #f4efe6);
   color: var(--ink);
   font-size: 14px;
@@ -380,6 +375,10 @@
   letter-spacing: 0.02em;
 }
 
+.passwordInput {
+  padding-right: 46px !important;
+}
+
 .passwordHint {
   color: var(--muted-text);
   font-size: 11px;
@@ -388,7 +387,7 @@
 .error,
 .success {
   padding: 12px 16px;
-  border-radius: var(--radius-field, 8px);
+  border-radius: var(--radius-control);
   font-size: 12.5px;
   line-height: 1.5;
   border-left-width: 3px;
@@ -413,7 +412,7 @@
   min-height: 50px;
   margin-top: 4px;
   border: 1px solid var(--champagne-2);
-  border-radius: var(--radius-button, 8px);
+  border-radius: var(--radius-control);
   background: linear-gradient(135deg, var(--champagne-3) 0%, var(--champagne) 52%, var(--champagne-2) 100%);
   color: var(--on-accent);
   font-size: 12px;
@@ -478,9 +477,9 @@
 
 .dividerText {
   color: var(--muted-2);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
@@ -493,7 +492,7 @@
   justify-content: center;
   gap: 10px;
   padding: 12px 18px;
-  border-radius: var(--radius-button, 8px);
+  border-radius: var(--radius-control);
   border: 1px solid var(--line, rgba(168, 121, 55, 0.22));
   background: var(--white, #ffffff);
   color: var(--ink);
@@ -502,7 +501,7 @@
   letter-spacing: 0.03em;
   cursor: pointer;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  transition: all 0.22s ease;
+  transition: border-color 0.22s ease, background-color 0.22s ease, color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
 }
 
 .passkeyButton:hover:not(:disabled) {

@@ -26,9 +26,39 @@
    SECTION HEADER
    ---------------------------------------------------------- */
 
+.headRow {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px 30px;
+  margin-bottom: clamp(28px, 4vw, 44px);
+}
+
 .head {
   max-width: 640px;
-  margin-bottom: clamp(28px, 4vw, 44px);
+}
+
+.headLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--champagne-line);
+  color: var(--gold-text);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.2s ease, gap 0.2s ease;
+}
+
+.headLink:hover {
+  color: var(--ink);
+  gap: 12px;
 }
 
 .label {
@@ -67,15 +97,6 @@
   font-style: italic;
 }
 
-@supports ((-webkit-background-clip: text) or (background-clip: text)) {
-  .head h2 em {
-    background-image: var(--gold-ink-strong);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
-}
-
 .lead {
   margin-top: 16px;
   max-width: 520px;
@@ -85,6 +106,8 @@
   font-weight: var(--fw-regular);
   line-height: var(--lh-relaxed);
   letter-spacing: 0.005em;
+  font-variant-numeric: lining-nums;
+  font-feature-settings: "lnum" 1;
 }
 
 /* ----------------------------------------------------------
@@ -165,8 +188,14 @@
   border-bottom: 1px solid var(--line-soft);
   background:
     radial-gradient(
+      92% 42% at 50% 94%,
+      rgba(176, 138, 72, 0.16) 0%,
+      rgba(176, 138, 72, 0.04) 55%,
+      transparent 82%
+    ),
+    radial-gradient(
       140% 120% at 50% 2%,
-      rgba(255, 255, 255, 0.5),
+      rgba(255, 255, 255, 0.56),
       rgba(255, 255, 255, 0) 58%
     ),
     var(--ivory-3);
@@ -175,8 +204,14 @@
 :global(html[data-theme="dark"]) .media {
   background:
     radial-gradient(
+      92% 44% at 50% 94%,
+      rgba(204, 177, 129, 0.14) 0%,
+      rgba(204, 177, 129, 0.03) 56%,
+      transparent 82%
+    ),
+    radial-gradient(
       130% 110% at 50% 5%,
-      rgba(204, 177, 129, 0.09) 0%,
+      rgba(204, 177, 129, 0.1) 0%,
       rgba(0, 0, 0, 0) 65%
     ),
     var(--ivory-3);
@@ -207,18 +242,39 @@
   top: 14px;
   left: 14px;
   padding: 5px 11px;
-  background: rgba(16, 13, 10, 0.82);
+  background: var(--white);
   border: 1px solid var(--champagne-line);
-  border-radius: var(--radius-field);
-  color: var(--champagne-3);
+  border-radius: var(--radius-badge);
+  color: var(--gold-text);
   font-family: var(--sans);
-  font-size: 10px;
+  font-size: 11.5px;
   font-weight: var(--fw-semibold);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   line-height: 1.2;
   text-transform: uppercase;
-  backdrop-filter: blur(6px);
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.6);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
+}
+
+.requestBadge {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1;
+  padding: 5px 11px;
+  background: rgba(14, 13, 12, 0.94);
+  border: 1px solid var(--champagne-line);
+  border-radius: var(--radius-badge);
+  color: #f3e4c3;
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  white-space: nowrap;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
 }
 
 /* ----------------------------------------------------------
@@ -236,9 +292,9 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  color: var(--champagne-2);
+  color: var(--gold-text);
   font-family: var(--sans);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: var(--fw-semibold);
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -265,6 +321,31 @@
   font-weight: var(--fw-semibold);
   letter-spacing: -0.02em;
   line-height: 1.2;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
+}
+
+.specChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  margin-bottom: 18px;
+}
+
+.specChips span {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border: 1px solid var(--champagne-line);
+  border-radius: var(--radius-badge);
+  background: var(--champagne-soft);
+  color: var(--gold-text);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .meta {
@@ -288,7 +369,8 @@
   letter-spacing: -0.02em;
   line-height: 1;
   white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
 }
 
 .price small {
@@ -317,7 +399,8 @@
 }
 
 .card:hover .arrow {
-  background: var(--champagne);
+  background-color: var(--champagne);
+  background-image: var(--gold-metal);
   border-color: var(--champagne);
   color: var(--noir);
 }

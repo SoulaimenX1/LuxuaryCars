@@ -1,7 +1,8 @@
 'use client';
 
 import { Price } from '@/components/currency-provider';
-import type { AvailabilityCheckResult, BookingQuote } from '@/lib/booking';
+import { VehicleIdentity } from '@/components/vehicles/VehicleIdentity';
+import type { AvailabilityCheckResult, BookingQuote, VehicleItem } from '@/lib/booking';
 import styles from './booking.module.css';
 
 // ==========================================================
@@ -13,6 +14,7 @@ import styles from './booking.module.css';
 // PostgreSQL. Aucun paiement n'est simulé.
 
 export default function BookingReview({
+  vehicle,
   vehicleLabel,
   // agencyLabel,
   pickupLabel,
@@ -25,6 +27,7 @@ export default function BookingReview({
   disabled,
   onConfirm,
 }: {
+  vehicle?: VehicleItem | null;
   vehicleLabel: string;
   agencyLabel: string;
   pickupLabel: string;
@@ -41,6 +44,20 @@ export default function BookingReview({
 
   return (
     <div>
+      {vehicle && (
+        <div style={{ marginBottom: 14 }}>
+          <VehicleIdentity
+            variant="compact"
+            size="sm"
+            vehicleId={vehicle.id}
+            brandName={vehicle.brandName}
+            modelName={vehicle.modelName}
+            brandLogoUrl={vehicle.brandLogoUrl}
+            imageUrl={vehicle.imageUrl}
+            year={vehicle.manufactureYear}
+          />
+        </div>
+      )}
       {error && (
         <div className={styles.errorBox} role="alert">
           {error}
@@ -100,10 +117,7 @@ export default function BookingReview({
       </button>
 
       <p className={styles.terms} style={{ listStyle: 'none', paddingLeft: 0 }}>
-        Your request is reviewed by our team first. No payment is taken now: once approved, you have 24
-        hours to pay securely online from My Payments, and the reservation is confirmed only after your
-        payment is verified. The security deposit is shown separately and is refundable according to the
-        rental terms.
+        Concierge review first · No charge today · 24h online settlement upon approval · Deposit refundable per terms.
       </p>
     </div>
   );

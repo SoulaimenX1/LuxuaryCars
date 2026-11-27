@@ -18,6 +18,7 @@ import {
 interface LoginRequestBody {
     email?: string;
     password?: string;
+    requireMfaChallenge?: boolean;
 }
 
 interface BackendLoginResponse {
@@ -30,6 +31,13 @@ interface BackendLoginResponse {
 
     mfaRequired?: boolean;
     preAuthToken?: string;
+    canSkip?: boolean;
+    adminState?: string;
+    hasPasskey?: boolean;
+    hasRecoveryCodes?: boolean;
+    unusedRecoveryCodesCount?: number;
+    setupRequired?: boolean;
+    availableMethods?: unknown;
 
     user?: {
         id?: string;
@@ -112,6 +120,10 @@ export async function POST(
 
                         password:
                             body.password,
+
+                        ...(body.requireMfaChallenge === true
+                            ? { requireMfaChallenge: true }
+                            : {}),
                     }),
 
                     // Toujours demander une réponse fraîche.
@@ -154,7 +166,14 @@ export async function POST(
                 {
                     mfaRequired: true,
                     preAuthToken: data.preAuthToken,
+                    canSkip: data.canSkip,
+                    adminState: data.adminState,
+                    hasPasskey: data.hasPasskey,
+                    hasRecoveryCodes: data.hasRecoveryCodes,
+                    unusedRecoveryCodesCount: data.unusedRecoveryCodesCount,
+                    setupRequired: data.setupRequired,
                     expiresIn: data.expiresIn,
+                    availableMethods: data.availableMethods,
                     user: data.user,
                 },
                 {
@@ -231,8 +250,7 @@ export async function POST(
                 path: '/',
 
                 maxAge:
-                    data.expiresIn ??
-                    30 * 24 * 60 * 60,
+                    data.expiresIn ?? 900,
             },
         );
 

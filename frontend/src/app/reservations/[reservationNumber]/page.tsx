@@ -7,6 +7,11 @@ import styles from './reservation.module.css';
 import { Price } from '@/components/currency-provider';
 import { useToast } from '@/components/toast';
 import { useConfirm } from '@/components/confirm-dialog';
+import { AppErrorState } from '@/components/ui';
+import { VehicleBrandLogo } from '@/components/vehicles/VehicleBrandLogo';
+import { VehicleThumbnail } from '@/components/vehicles/VehicleThumbnail';
+import { readApiError } from '@/lib/error-messages';
+import { loginUrl } from '@/lib/deep-links';
 
 interface ReservationData {
   id: string;
@@ -35,8 +40,11 @@ interface ReservationData {
   depositRetainedAmount?: string;
   depositRetentionReason?: string | null;
   vehicleName?: string;
+  brandId?: string | null;
   brandName?: string;
   modelName?: string;
+  brandLogoUrl?: string | null;
+  vehicleYear?: number | null;
   licensePlate?: string;
   imageUrl?: string | null;
   pickupLocation?: string | null;
@@ -65,13 +73,13 @@ export default function ReservationDetailPage() {
       });
 
       if (response.status === 401) {
-        router.push(`/login?redirect=/reservations/${resNumber}`);
+        router.push(loginUrl(`/reservations/${encodeURIComponent(resNumber)}`));
         return;
       }
 
       if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw new Error(body.message || `HTTP ${response.status}`);
+        const parsed = await readApiError(response, 'Unable to load reservation dossier right now.');
+        throw new Error(parsed.message);
       }
 
       const data = await response.json();
@@ -158,7 +166,7 @@ export default function ReservationDetailPage() {
       <main className={styles.page}>
         <div className={styles.container}>
           <div className={styles.loadingState}>
-            <p className={styles.eyebrow}>LUXUAR Concierge</p>
+            <p className={styles.eyebrow}>LUXURY CARS Concierge</p>
             <h2 className={styles.title}>Loading reservation dossier...</h2>
           </div>
         </div>
@@ -170,13 +178,20 @@ export default function ReservationDetailPage() {
     return (
       <main className={styles.page}>
         <div className={styles.container}>
-          <div className={styles.errorState}>
-            <p className={styles.eyebrow}>Notice</p>
-            <h2 className={styles.title}>{error || 'Reservation not found'}</h2>
-            <Link href="/account/reservations" className={styles.backLink}>
-              ← Back to My Reservations
-            </Link>
-          </div>
+          <AppErrorState
+            title={error ? 'Unable to load reservation' : 'Reservation not found'}
+            message={
+              error ||
+              'This reservation could not be located in your private portfolio.'
+            }
+            onRetry={error ? () => void loadData() : undefined}
+            retrying={loading}
+            action={
+              <Link href="/account/reservations" className={styles.backLink}>
+                ← Back to My Reservations
+              </Link>
+            }
+          />
         </div>
       </main>
     );
@@ -203,7 +218,7 @@ export default function ReservationDetailPage() {
 
         {/* Header Block */}
         <div className={styles.headerBlock}>
-          <span className={styles.eyebrow}>LUXUAR · Reservation Dossier</span>
+          <span className={styles.eyebrow}>LUXURY CARS · Reservation Dossier</span>
           <div className={styles.titleRow}>
             <h1 className={styles.title}>{vName}</h1>
             <span className={styles.resNumberPill}>
@@ -262,14 +277,15 @@ export default function ReservationDetailPage() {
             {/* Status Hero */}
             {reservation.status === 'pending' && (
               <div className={`${styles.statusHero} ${styles.statusPending}`}>
-                <span className={styles.statusTag} style={{ background: 'var(--champagne-line)', color: 'var(--noir)' }}>
+                <span className={`${styles.statusTag} ${styles.statusTagPending}`}>
                   Awaiting Review
                 </span>
                 <p className={styles.statusDesc}>
-                  Your reservation request has been received and is currently being reviewed by the LUXUAR Concierge. Once approved, you will receive an invitation to settle your payment within a 24-hour payment window.
+                  Your reservation request has been received and is currently being reviewed by the LUXURY CARS Concierge. Once approved, you will receive an invitation to settle your payment within a 24-hour payment window.
                 </p>
-                <div style={{ marginTop: '8px' }}>
+                <div className={styles.actionRow}>
                   <button
+                    type="button"
                     onClick={handleCancel}
                     disabled={processing}
                     className={styles.cancelButton}
@@ -282,12 +298,12 @@ export default function ReservationDetailPage() {
 
             {reservation.status === 'awaiting_payment' && (
               <div className={`${styles.statusHero} ${styles.statusAwaitingPayment}`}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                  <span className={styles.statusTag} style={{ background: '#d48806', color: '#fff' }}>
+                <div className={styles.statusHeroTop}>
+                  <span className={`${styles.statusTag} ${styles.statusTagWarning}`}>
                     Payment Required
                   </span>
                   {timeLeft && !timeLeft.expired && (
-                    <span style={{ fontSize: '12px', fontWeight: 700, color: '#d48806' }}>
+                    <span className={styles.statusDeadline}>
                       24h Payment Window
                     </span>
                   )}
@@ -302,7 +318,7 @@ export default function ReservationDetailPage() {
                     <span className={styles.timerLabel}>Time Remaining:</span>
                     <span className={styles.timerValue}>
                       {timeLeft.expired ? (
-                        <span style={{ color: 'var(--danger)' }}>EXPIRED</span>
+                        <span className={styles.timerExpired}>EXPIRED</span>
                       ) : (
                         `${String(timeLeft.hours).padStart(2, '0')}:${String(timeLeft.minutes).padStart(2, '0')}:${String(timeLeft.seconds).padStart(2, '0')}`
                       )}
@@ -310,11 +326,10 @@ export default function ReservationDetailPage() {
                   </div>
                 )}
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '12px' }}>
+                <div className={styles.actionColumn}>
                   <Link
                     href={`/account/payments/${encodeURIComponent(reservation.reservationNumber)}`}
                     className={styles.payButton}
-                    style={{ textAlign: 'center', textDecoration: 'none' }}
                   >
                     Proceed to Secure Payment Portal (Stripe) →
                   </Link>
@@ -324,19 +339,19 @@ export default function ReservationDetailPage() {
 
             {reservation.status === 'confirmed' && (
               <div className={`${styles.statusHero} ${styles.statusConfirmed}`}>
-                <span className={styles.statusTag} style={{ background: 'var(--success)', color: '#fff' }}>
+                <span className={`${styles.statusTag} ${styles.statusTagSuccess}`}>
                   Confirmed &amp; Paid
                 </span>
                 <p className={styles.statusDesc}>
                   Your payment has been verified by Stripe. Your luxury vehicle is reserved for you, and your rental will start automatically at the scheduled start time.
                 </p>
                 {reservation.stripePaymentIntentId && (
-                  <div style={{ fontSize: '12px', color: 'var(--muted)', fontFamily: 'monospace' }}>
+                  <div className={`${styles.stripeMeta} ${styles.monoWrap}`}>
                     Stripe Payment ID: {reservation.stripePaymentIntentId}
                   </div>
                 )}
                 {reservation.paidAt && (
-                  <div style={{ fontSize: '12px', color: 'var(--muted)' }}>
+                  <div className={styles.stripeMeta}>
                     Paid on: {new Date(reservation.paidAt).toLocaleString('en-GB')}
                   </div>
                 )}
@@ -345,46 +360,46 @@ export default function ReservationDetailPage() {
 
             {reservation.status === 'active_rental' && (
               <div className={`${styles.statusHero} ${styles.statusActiveRental}`}>
-                <span className={styles.statusTag} style={{ background: '#1d72b8', color: '#fff' }}>
+                <span className={`${styles.statusTag} ${styles.statusTagInfo}`}>
                   Active Rental
                 </span>
                 <p className={styles.statusDesc}>
-                  Your rental is now active. Please return the vehicle by the agreed return time to your assigned LUXUAR agency.
+                  Your rental is now active. Please return the vehicle by the agreed return time to your assigned LUXURY CARS agency.
                 </p>
               </div>
             )}
 
             {reservation.status === 'completed' && (
               <div className={`${styles.statusHero} ${styles.statusCompleted}`}>
-                <span className={styles.statusTag} style={{ background: 'var(--success)', color: '#fff' }}>
+                <span className={`${styles.statusTag} ${styles.statusTagSuccess}`}>
                   Completed &amp; Settled
                 </span>
                 <p className={styles.statusDesc}>
-                  Your rental journey is concluded. Your return has been confirmed by LUXUAR and your security deposit settlement has been finalized.
+                  Your rental journey is concluded. Your return has been confirmed by LUXURY CARS and your security deposit settlement has been finalized.
                 </p>
                 <div className={styles.refundBlock}>
                   <span className={styles.refundTitle}>Deposit Settlement</span>
                   <div className={styles.inspectionList}>
                     <div className={styles.inspectionRow}>
                       <dt>Deposit Refunded</dt>
-                      <dd style={{ color: 'var(--success)' }}>
+                      <dd className={styles.textSuccess}>
                         <Price value={reservation.depositRefundedAmount || reservation.depositAmount} />
                       </dd>
                     </div>
                     <div className={styles.inspectionRow}>
                       <dt>Retained (Damages/Fees)</dt>
-                      <dd style={{ color: Number(reservation.depositRetainedAmount) > 0 ? 'var(--danger)' : 'var(--muted)' }}>
+                      <dd className={Number(reservation.depositRetainedAmount) > 0 ? styles.textDanger : styles.textMuted}>
                         <Price value={reservation.depositRetainedAmount || '0'} />
                       </dd>
                     </div>
                     {reservation.stripeRefundId && (
-                      <div className={styles.inspectionRow} style={{ gridColumn: 'span 2' }}>
+                      <div className={`${styles.inspectionRow} ${styles.spanTwo}`}>
                         <dt>Stripe Refund Reference</dt>
-                        <dd style={{ fontFamily: 'monospace', fontSize: '11px' }}>{reservation.stripeRefundId}</dd>
+                        <dd className={styles.monoWrap}>{reservation.stripeRefundId}</dd>
                       </div>
                     )}
                     {reservation.depositRetentionReason && (
-                      <div className={styles.inspectionRow} style={{ gridColumn: 'span 2' }}>
+                      <div className={`${styles.inspectionRow} ${styles.spanTwo}`}>
                         <dt>Adjustment Reason</dt>
                         <dd>{reservation.depositRetentionReason}</dd>
                       </div>
@@ -396,13 +411,13 @@ export default function ReservationDetailPage() {
 
             {reservation.status === 'cancelled_unpaid' && (
               <div className={`${styles.statusHero} ${styles.statusCancelled}`}>
-                <span className={styles.statusTag} style={{ background: 'var(--danger)', color: '#fff' }}>
+                <span className={`${styles.statusTag} ${styles.statusTagDanger}`}>
                   Payment Expired
                 </span>
                 <p className={styles.statusDesc}>
-                  The 24-hour payment window for this reservation elapsed without a verified Stripe payment. In accordance with LUXUAR reservation terms, the vehicle hold has been released.
+                  The 24-hour payment window for this reservation elapsed without a verified Stripe payment. In accordance with LUXURY CARS reservation terms, the vehicle hold has been released.
                 </p>
-                <Link href="/vehicles" className={styles.payButton} style={{ textDecoration: 'none', textAlign: 'center' }}>
+                <Link href="/vehicles" className={styles.payButton}>
                   Browse Available Fleet
                 </Link>
               </div>
@@ -410,14 +425,14 @@ export default function ReservationDetailPage() {
 
             {reservation.status === 'rejected' && (
               <div className={`${styles.statusHero} ${styles.statusRejected}`}>
-                <span className={styles.statusTag} style={{ background: 'var(--danger)', color: '#fff' }}>
+                <span className={`${styles.statusTag} ${styles.statusTagDanger}`}>
                   Declined
                 </span>
                 <p className={styles.statusDesc}>
                   Your reservation request could not be accepted.
                   {reservation.decisionReason ? ` Reason: ${reservation.decisionReason}` : ''}
                 </p>
-                <Link href="/vehicles" className={styles.payButton} style={{ textDecoration: 'none', textAlign: 'center' }}>
+                <Link href="/vehicles" className={styles.payButton}>
                   Browse Available Fleet
                 </Link>
               </div>
@@ -426,7 +441,7 @@ export default function ReservationDetailPage() {
             {/* Rental period */}
             <div>
               <h2 className={styles.panelTitle}>Rental Period</h2>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '16px', marginTop: '16px' }}>
+              <div className={styles.rentalPeriodGrid}>
                 <div className={styles.specItem}>
                   <span className={styles.specLabel}>Rental start</span>
                   <span className={styles.specValue}>{new Date(reservation.pickupAt).toLocaleString('en-GB')}</span>
@@ -440,20 +455,28 @@ export default function ReservationDetailPage() {
           </div>
 
           {/* Right Column: Financial Breakdown & Vehicle Presentation */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
+          <div className={styles.rightColumnStack}>
             {/* Vehicle Presentation Card */}
             <div className={styles.vehicleCard}>
-              <div className={styles.vehicleMedia}>
-                {reservation.imageUrl ? (
-                  <img src={reservation.imageUrl} alt={vName} />
-                ) : (
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--muted)' }}>
-                    LUXUAR FLEET
-                  </div>
-                )}
+              <div className={styles.vehicleMedia} style={{ padding: 6 }}>
+                <VehicleThumbnail
+                  imageUrl={reservation.imageUrl}
+                  brandName={reservation.brandName}
+                  modelName={reservation.modelName ?? vName}
+                  variant="card"
+                  fillContainer
+                  priority
+                />
               </div>
               <div className={styles.vehicleBody}>
-                <h3 className={styles.vehicleName}>{vName}</h3>
+                <h3 className={styles.vehicleName} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <VehicleBrandLogo
+                    brandName={reservation.brandName}
+                    brandLogoUrl={reservation.brandLogoUrl}
+                    size={22}
+                  />
+                  <span>{vName}</span>
+                </h3>
                 <div className={styles.vehicleSpecs}>
                   <div className={styles.specItem}>
                     <span className={styles.specLabel}>Duration</span>
@@ -488,16 +511,16 @@ export default function ReservationDetailPage() {
                   </div>
                 )}
                 {Number(reservation.discountAmount) > 0 && (
-                  <div className={styles.priceRow} style={{ color: 'var(--success)' }}>
+                  <div className={`${styles.priceRow} ${styles.priceRowDiscount}`}>
                     <span>Promotion Discount</span>
                     <span>-<Price value={reservation.discountAmount!} /></span>
                   </div>
                 )}
-                <div className={styles.priceRow} style={{ fontWeight: 600 }}>
+                <div className={`${styles.priceRow} ${styles.priceRowEmphasis}`}>
                   <span>Rental Total</span>
                   <span><Price value={reservation.totalAmount} /></span>
                 </div>
-                <div className={styles.priceRow} style={{ color: 'var(--gold-text)', fontWeight: 600 }}>
+                <div className={`${styles.priceRow} ${styles.priceRowDeposit}`}>
                   <span>Refundable Security Deposit</span>
                   <span><Price value={reservation.depositAmount} /></span>
                 </div>

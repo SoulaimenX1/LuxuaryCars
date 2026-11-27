@@ -6,6 +6,7 @@ import {
     Headers,
     HttpCode,
     HttpStatus,
+    Optional,
     Param,
     Post,
     Req,
@@ -13,11 +14,14 @@ import {
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { MfaGuard } from '../auth/guards/mfa.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
+import { RequireMfa } from '../auth/decorators/require-mfa.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { UserRole } from '../users/entities/user.entity.js';
 import { StripePaymentService } from './stripe-payment.service.js';
 import { Reservation, ReservationStatus } from '../reservations/entities/reservation.entity.js';
+import { ReservationAutoArchiveService } from '../reservations/reservation-auto-archive.service.js';
 
 interface AuthorizedRequest {
     user: { id: string; role?: string };
@@ -28,6 +32,7 @@ export class StripeController {
     constructor(
         private readonly stripeService: StripePaymentService,
         private readonly dataSource: DataSource,
+        @Optional() private readonly autoArchive?: ReservationAutoArchiveService,
     ) {}
 
     /**
@@ -82,6 +87,11 @@ export class StripeController {
                 `UPDATE reservations SET status = 'cancelled_unpaid', updated_at = now() WHERE id = $1::uuid`,
                 [res.id],
             );
+            await this.autoArchive?.tryAutoArchiveReservation(res.id, {
+                source: 'checkout_deadline_expired',
+                reason: 'Payment deadline expired when attempting checkout session creation.',
+                respectManualRestore: false,
+            });
             throw new BadRequestException('Payment deadline has expired. This reservation is cancelled.');
         }
 
@@ -160,6 +170,11 @@ export class StripeController {
                 `UPDATE reservations SET status = 'cancelled_unpaid', updated_at = now() WHERE id = $1::uuid`,
                 [res.id],
             );
+            await this.autoArchive?.tryAutoArchiveReservation(res.id, {
+                source: 'card_confirm_deadline_expired',
+                reason: 'Payment deadline expired when confirming card payment.',
+                respectManualRestore: false,
+            });
             throw new BadRequestException('Payment deadline has expired. This reservation is cancelled.');
         }
 
@@ -244,8 +259,9 @@ export class StripeController {
      * Simplified: 1-click confirmation, no mileage/fuel forms required.
      */
     @Post('admin/handover/:reservationNumber')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     async performHandover(
         @Param('reservationNumber') reservationNumber: string,
         @Body() body: { notes?: string; conditionNotes?: string; mileageKm?: number; fuelLevelPct?: number } = {},
@@ -271,8 +287,9 @@ export class StripeController {
      * Simplified: Full, partial (with damage deduction + mandatory reason), or zero refund.
      */
     @Post('admin/return-refund/:reservationNumber')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     async returnAndRefund(
         @Param('reservationNumber') reservationNumber: string,
         @Body()
@@ -308,8 +325,9 @@ export class StripeController {
      * Admin endpoint: Automatically start rentals at start time for valid confirmed bookings
      */
     @Post('admin/auto-activate')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     async autoActivate() {
         return this.stripeService.autoActivateConfirmedRentals();
     }
@@ -318,8 +336,9 @@ export class StripeController {
      * Admin endpoint: Trigger expiration check of pending 24h payments and auto-activation of start-time bookings
      */
     @Post('admin/check-expired')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     async checkExpired() {
         const expired = await this.stripeService.expireOverdueAwaitingPayments();
         const activated = await this.stripeService.autoActivateConfirmedRentals();

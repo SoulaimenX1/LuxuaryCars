@@ -118,8 +118,22 @@
   transition: filter 0.25s ease;
 }
 
+:global(html[data-theme="dark"]) .brandItem {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  opacity: 0.9;
+}
+
+:global(html[data-theme="dark"]) .brandItem:hover,
+:global(html[data-theme="dark"]) .brandItem:focus-visible {
+  background: transparent;
+  border: none;
+  opacity: 1;
+}
+
 :global(html[data-theme="dark"]) .brandLogoImg {
-  filter: brightness(1) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.4));
+  filter: brightness(1.22) contrast(1.08) drop-shadow(0 0 1px rgba(248, 245, 239, 0.42)) drop-shadow(0 2px 8px rgba(0, 0, 0, 0.65));
 }
 
 .brandItem:hover .brandLogoImg {

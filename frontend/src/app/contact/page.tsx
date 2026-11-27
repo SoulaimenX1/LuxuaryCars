@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ArrowUpRight, Clock, Mail, MapPin, Phone } from 'lucide-react';
 
 import { SITE_CONTACT } from '@/lib/site-contact';
 
@@ -34,9 +35,7 @@ export default function ContactPage() {
                     </h1>
 
                     <p className={styles.lead}>
-                        Our team is based in Budapest and
-                        available to help you choose, reserve
-                        and collect your vehicle.
+                        Budapest showroom · Private appointments.
                     </p>
                 </div>
             </section>
@@ -45,9 +44,14 @@ export default function ContactPage() {
                 <div className={styles.cardGrid}>
 
                     <article className={styles.card}>
-                        <span className={styles.cardLabel}>
-                            HEAD OFFICE
-                        </span>
+                        <div className={styles.cardHead}>
+                            <span className={styles.iconBox} aria-hidden="true">
+                                <MapPin size={17} strokeWidth={1.6} />
+                            </span>
+                            <span className={styles.cardLabel}>
+                                HEAD OFFICE
+                            </span>
+                        </div>
 
                         <h2>{SITE_CONTACT.legalName}</h2>
 
@@ -67,14 +71,19 @@ export default function ContactPage() {
                             rel="noreferrer"
                         >
                             Open in maps
-                            <span>↗</span>
+                            <ArrowUpRight size={14} strokeWidth={1.8} />
                         </a>
                     </article>
 
                     <article className={styles.card}>
-                        <span className={styles.cardLabel}>
-                            TELEPHONE
-                        </span>
+                        <div className={styles.cardHead}>
+                            <span className={styles.iconBox} aria-hidden="true">
+                                <Phone size={17} strokeWidth={1.6} />
+                            </span>
+                            <span className={styles.cardLabel}>
+                                TELEPHONE
+                            </span>
+                        </div>
 
                         <h2>Call the team</h2>
 
@@ -86,17 +95,17 @@ export default function ContactPage() {
                                 {SITE_CONTACT.phone}
                             </a>
                         </p>
-
-                        <p className={styles.hint}>
-                            Speak to an advisor during
-                            office hours.
-                        </p>
                     </article>
 
                     <article className={styles.card}>
-                        <span className={styles.cardLabel}>
-                            EMAIL
-                        </span>
+                        <div className={styles.cardHead}>
+                            <span className={styles.iconBox} aria-hidden="true">
+                                <Mail size={17} strokeWidth={1.6} />
+                            </span>
+                            <span className={styles.cardLabel}>
+                                EMAIL
+                            </span>
+                        </div>
 
                         <h2>Write to us</h2>
 
@@ -108,25 +117,19 @@ export default function ContactPage() {
                                 {SITE_CONTACT.email}
                             </a>
                         </p>
-
-                        <p className={styles.hint}>
-                            We reply within one business day.
-                        </p>
                     </article>
 
                     <article className={styles.card}>
-                        <span className={styles.cardLabel}>
-                            OPENING HOURS
-                        </span>
+                        <div className={styles.cardHead}>
+                            <span className={styles.iconBox} aria-hidden="true">
+                                <Clock size={17} strokeWidth={1.6} />
+                            </span>
+                            <span className={styles.cardLabel}>
+                                OPENING HOURS
+                            </span>
+                        </div>
 
                         <h2>{SITE_CONTACT.hours}</h2>
-
-                        <p className={styles.hint}>
-                            Time zone {SITE_CONTACT.timezone}
-                            {' · '}
-                            collection by appointment outside
-                            these hours.
-                        </p>
                     </article>
 
                 </div>

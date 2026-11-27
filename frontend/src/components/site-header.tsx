@@ -8,6 +8,7 @@ import {
 import {
     useState,
 } from 'react';
+import { Menu, X } from 'lucide-react';
 
 import type { SessionUser } from '@/lib/server-auth';
 import NotificationBell from './notification-bell';
@@ -38,6 +39,19 @@ export default function SiteHeader({
 
     const [signingOut, setSigningOut] =
         useState(false);
+    const [menuOpenedPathname, setMenuOpenedPathname] =
+        useState<string | null>(null);
+    const mobileMenuOpen = menuOpenedPathname === pathname;
+    const setMobileMenuOpen = (
+        next: boolean | ((prev: boolean) => boolean),
+    ) => {
+        setMenuOpenedPathname((current) => {
+            const wasOpen = current === pathname;
+            const shouldOpen =
+                typeof next === 'function' ? next(wasOpen) : next;
+            return shouldOpen ? pathname : null;
+        });
+    };
 
     const toast = useToast();
 
@@ -88,10 +102,6 @@ export default function SiteHeader({
                     href="/"
                     className={styles.brand}
                 >
-                    <span className={styles.brandMark}>
-                        L
-                    </span>
-
                     <span className={styles.brandText}>
                         <strong>
                             LUXURY
@@ -125,121 +135,283 @@ export default function SiteHeader({
                         <NotificationBell admin={isAdmin || isStaff} />
                     )}
 
-                    {!isAdmin && !isStaff && <CurrencySelector />}
+                    {!isAdmin && !isStaff && (
+                        <span className={styles.headerCurrencyWrap}>
+                            <CurrencySelector />
+                        </span>
+                    )}
                     <ThemeToggle />
 
-                    {isAdmin && (
-                        <>
-                            <Link
-                                href="/admin"
-                                className={styles.adminDashboardButton}
-                            >
-                                Admin dashboard
-                            </Link>
+                    <div className={styles.desktopAuthGroup}>
+                        {isAdmin && (
+                            <>
+                                <Link
+                                    href="/admin"
+                                    className={styles.adminDashboardButton}
+                                >
+                                    Admin dashboard
+                                </Link>
 
-                            <button
-                                type="button"
-                                className={styles.signOut}
-                                onClick={handleLogout}
-                                disabled={signingOut}
-                            >
-                                {signingOut
-                                    ? 'Signing out...'
-                                    : 'Sign out'}
-                            </button>
-                        </>
-                    )}
+                                <button
+                                    type="button"
+                                    className={styles.signOut}
+                                    onClick={handleLogout}
+                                    disabled={signingOut}
+                                >
+                                    {signingOut
+                                        ? 'Signing out...'
+                                        : 'Sign out'}
+                                </button>
+                            </>
+                        )}
 
-                    {isStaff && (
-                        <>
-                            <Link
-                                href="/admin/rentals"
-                                className={styles.adminDashboardButton}
-                            >
-                                Operations
-                            </Link>
+                        {isStaff && (
+                            <>
+                                <Link
+                                    href="/admin/rentals"
+                                    className={styles.adminDashboardButton}
+                                >
+                                    Operations
+                                </Link>
 
-                            <button
-                                type="button"
-                                className={styles.signOut}
-                                onClick={handleLogout}
-                                disabled={signingOut}
-                            >
-                                {signingOut
-                                    ? 'Signing out...'
-                                    : 'Sign out'}
-                            </button>
-                        </>
-                    )}
+                                <button
+                                    type="button"
+                                    className={styles.signOut}
+                                    onClick={handleLogout}
+                                    disabled={signingOut}
+                                >
+                                    {signingOut
+                                        ? 'Signing out...'
+                                        : 'Sign out'}
+                                </button>
+                            </>
+                        )}
 
-                    {isCustomer && (
-                        <>
-                            <Link
-                                href="/account"
-                                className={
-                                    pathname === '/account'
-                                        ? styles.activeActionButton
-                                        : styles.accountButton
-                                }
-                            >
-                                My account
-                            </Link>
+                        {isCustomer && (
+                            <>
+                                <Link
+                                    href="/account"
+                                    className={
+                                        pathname === '/account'
+                                            ? styles.activeActionButton
+                                            : styles.accountButton
+                                    }
+                                >
+                                    My account
+                                </Link>
 
-                            <Link
-                                href="/account/reservations"
-                                className={
-                                    pathname?.startsWith('/account/reservations')
-                                        ? styles.activeActionButton
-                                        : styles.accountButton
-                                }
-                            >
-                                My reservations
-                            </Link>
+                                <Link
+                                    href="/account/reservations"
+                                    className={
+                                        pathname?.startsWith('/account/reservations')
+                                            ? styles.activeActionButton
+                                            : styles.accountButton
+                                    }
+                                >
+                                    My reservations
+                                </Link>
 
-                            <Link
-                                href="/account/payments"
-                                className={
-                                    styles.reservationsButton
-                                }
-                            >
-                                My payments
-                            </Link>
+                                <Link
+                                    href="/account/payments"
+                                    className={
+                                        pathname?.startsWith('/account/payments')
+                                            ? styles.activeActionButton
+                                            : styles.accountButton
+                                    }
+                                >
+                                    My payments
+                                </Link>
 
-                            <button
-                                type="button"
-                                className={styles.signOut}
-                                onClick={handleLogout}
-                                disabled={signingOut}
-                            >
-                                {signingOut
-                                    ? 'Signing out...'
-                                    : 'Sign out'}
-                            </button>
-                        </>
-                    )}
+                                <button
+                                    type="button"
+                                    className={styles.signOut}
+                                    onClick={handleLogout}
+                                    disabled={signingOut}
+                                >
+                                    {signingOut
+                                        ? 'Signing out...'
+                                        : 'Sign out'}
+                                </button>
+                            </>
+                        )}
 
-                    {!user && (
-                        <>
-                            <Link
-                                href="/login"
-                                className={styles.signIn}
-                            >
-                                Sign in
-                            </Link>
+                        {!user && (
+                            <>
+                                <Link
+                                    href="/login"
+                                    className={styles.signIn}
+                                >
+                                    Sign in
+                                </Link>
 
-                            <Link
-                                href="/register"
-                                className={
-                                    styles.accountButton
-                                }
-                            >
-                                Create account
-                            </Link>
-                        </>
-                    )}
+                                <Link
+                                    href="/register"
+                                    className={
+                                        styles.accountButton
+                                    }
+                                >
+                                    Create account
+                                </Link>
+                            </>
+                        )}
+                    </div>
+
+                    <button
+                        type="button"
+                        className={styles.mobileMenuToggle}
+                        aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                        aria-expanded={mobileMenuOpen}
+                        aria-controls="mobile-site-menu"
+                        onClick={() => setMobileMenuOpen((prev) => !prev)}
+                    >
+                        {mobileMenuOpen ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
+                    </button>
                 </div>
 
             </div>
+
+            {mobileMenuOpen && (
+                <div id="mobile-site-menu" className={styles.mobileMenuDrawer}>
+                    {!isAdmin && !isStaff && (
+                        <div className={styles.mobileDrawerCurrency}>
+                            <span className={styles.mobileDrawerPrefLabel}>Currency</span>
+                            <CurrencySelector />
+                        </div>
+                    )}
+                    <nav className={styles.mobileNavLinks} aria-label="Mobile navigation">
+                        {NAVIGATION.map((item) => (
+                            <Link
+                                key={item.href}
+                                href={item.href}
+                                className={
+                                    isActive(item.href)
+                                        ? styles.mobileActiveLink
+                                        : styles.mobileNavLink
+                                }
+                                onClick={() => setMobileMenuOpen(false)}
+                            >
+                                {item.label}
+                            </Link>
+                        ))}
+                    </nav>
+
+                    <div className={styles.mobileAuthActions}>
+                        {isAdmin && (
+                            <>
+                                <Link
+                                    href="/admin"
+                                    className={styles.adminDashboardButton}
+                                    onClick={() => setMobileMenuOpen(false)}
+                                >
+                                    Admin dashboard
+                                </Link>
+                                <button
+                                    type="button"
+                                    className={styles.signOut}
+                                    onClick={() => {
+                                        setMobileMenuOpen(false);
+                                        handleLogout();
+                                    }}
+                                    disabled={signingOut}
+                                >
+                                    {signingOut ? 'Signing out...' : 'Sign out'}
+                                </button>
+                            </>
+                        )}
+
+                        {isStaff && (
+                            <>
+                                <Link
+                                    href="/admin/rentals"
+                                    className={styles.adminDashboardButton}
+                                    onClick={() => setMobileMenuOpen(false)}
+                                >
+                                    Operations
+                                </Link>
+                                <button
+                                    type="button"
+                                    className={styles.signOut}
+                                    onClick={() => {
+                                        setMobileMenuOpen(false);
+                                        handleLogout();
+                                    }}
+                                    disabled={signingOut}
+                                >
+                                    {signingOut ? 'Signing out...' : 'Sign out'}
+                                </button>
+                            </>
+                        )}
+
+                        {isCustomer && (
+                            <>
+                                <Link
+                                    href="/account"
+                                    className={
+                                        pathname === '/account'
+                                            ? styles.activeActionButton
+                                            : styles.accountButton
+                                    }
+                                    onClick={() => setMobileMenuOpen(false)}
+                                >
+                                    My account
+                                </Link>
+                                <Link
+                                    href="/account/reservations"
+                                    className={
+                                        pathname?.startsWith('/account/reservations')
+                                            ? styles.activeActionButton
+                                            : styles.accountButton
+                                    }
+                                    onClick={() => setMobileMenuOpen(false)}
+                                >
+                                    My reservations
+                                </Link>
+                                <Link
+                                    href="/account/payments"
+                                    className={
+                                        pathname?.startsWith('/account/payments')
+                                            ? styles.activeActionButton
+                                            : styles.accountButton
+                                    }
+                                    onClick={() => setMobileMenuOpen(false)}
+                                >
+                                    My payments
+                                </Link>
+                                <button
+                                    type="button"
+                                    className={styles.signOut}
+                                    onClick={() => {
+                                        setMobileMenuOpen(false);
+                                        handleLogout();
+                                    }}
+                                    disabled={signingOut}
+                                >
+                                    {signingOut ? 'Signing out...' : 'Sign out'}
+                                </button>
+                            </>
+                        )}
+
+                        {!user && (
+                            <>
+                                <Link
+                                    href="/login"
+                                    className={styles.accountButton}
+                                    onClick={() => setMobileMenuOpen(false)}
+                                >
+                                    Sign in
+                                </Link>
+                                <Link
+                                    href="/register"
+                                    className={styles.reservationsButton}
+                                    onClick={() => setMobileMenuOpen(false)}
+                                >
+                                    Create account
+                                </Link>
+                            </>
+                        )}
+                    </div>
+                </div>
+            )}
         </header>
     );
 }

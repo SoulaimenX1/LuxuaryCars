@@ -4,8 +4,10 @@ import {
 } from '@nestjs/common';
 import {FileInterceptor} from '@nestjs/platform-express';
 import type {Response} from 'express';
+import { RequireMfa } from '../auth/decorators/require-mfa.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { MfaGuard } from '../auth/guards/mfa.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { UserRole } from '../users/entities/user.entity.js';
 import { StartRentalDto } from './dto/start-rental.dto.js';
@@ -16,7 +18,7 @@ import { RentalsService } from './rentals.service.js';
 interface AdminRequest { user: { id: string; role?: string } }
 
 @Controller('rentals/admin')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
 @Roles(UserRole.ADMIN)
 export class RentalsController {
   constructor(private readonly rentalsService: RentalsService) {}
@@ -30,6 +32,7 @@ export class RentalsController {
 
   // Prolongation administrateur uniquement : le service contrôle les collisions.
   @Post(':rentalId/extend')
+  @RequireMfa()
   extendRental(
     @Param('rentalId', new ParseUUIDPipe({ version: '4' })) rentalId: string,
     @Body() dto: ExtendRentalDto,
@@ -41,12 +44,14 @@ export class RentalsController {
   // Conversion d'une réservation confirmée en location active.
   @Post('start')
   @Roles(UserRole.ADMIN, UserRole.STAFF)
+  @RequireMfa()
   startRental(@Body() dto: StartRentalDto, @Req() request: AdminRequest) {
     return this.rentalsService.startRental(request.user.id, dto);
   }
 
   @Post(':rentalId/check-in-photos')
   @Roles(UserRole.ADMIN, UserRole.STAFF)
+  @RequireMfa()
   @UseInterceptors(FileInterceptor('photo', {limits: {fileSize: 5 * 1024 * 1024}}))
   uploadCheckInPhoto(
     @Param('rentalId', new ParseUUIDPipe({version: '4'})) rentalId: string,

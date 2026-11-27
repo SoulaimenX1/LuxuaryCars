@@ -11,8 +11,10 @@ import {
     UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { RequireMfa } from '../auth/decorators/require-mfa.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { MfaGuard } from '../auth/guards/mfa.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { UserRole } from '../users/entities/user.entity.js';
 import { AddChargeDto } from './dto/add-charge.dto.js';
@@ -32,7 +34,7 @@ interface AuthorizedRequest {
 type RentalDocument = 'contract' | 'invoice';
 
 @Controller('finance/admin')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
 @Roles(UserRole.ADMIN)
 export class FinanceAdminController {
     constructor(private readonly service: FinanceService) {}
@@ -50,6 +52,7 @@ export class FinanceAdminController {
     }
 
     @Post('reservations/:reservationId/payments')
+    @RequireMfa()
     reservationPayment(
         @Param('reservationId', new ParseUUIDPipe({ version: '4' })) id: string,
         @Req() req: AuthorizedRequest,
@@ -59,6 +62,7 @@ export class FinanceAdminController {
     }
 
     @Post('reservations/:reservationId/deposit/receipt')
+    @RequireMfa()
     reservationDepositReceipt(
         @Param('reservationId', new ParseUUIDPipe({ version: '4' })) id: string,
         @Req() req: AuthorizedRequest,
@@ -83,6 +87,7 @@ export class FinanceAdminController {
     }
 
     @Post(':rentalId/payments')
+    @RequireMfa()
     payment(
         @Param('rentalId', new ParseUUIDPipe({ version: '4' })) id: string,
         @Req() req: AuthorizedRequest,
@@ -92,6 +97,7 @@ export class FinanceAdminController {
     }
 
     @Post(':rentalId/deposit/hold')
+    @RequireMfa()
     hold(
         @Param('rentalId', new ParseUUIDPipe({ version: '4' })) id: string,
         @Req() req: AuthorizedRequest,
@@ -101,6 +107,7 @@ export class FinanceAdminController {
     }
 
     @Post(':rentalId/deposit/settle')
+    @RequireMfa()
     settle(
         @Param('rentalId', new ParseUUIDPipe({ version: '4' })) id: string,
         @Req() req: AuthorizedRequest,
@@ -110,6 +117,7 @@ export class FinanceAdminController {
     }
 
     @Post(':rentalId/charges')
+    @RequireMfa()
     addCharge(
         @Param('rentalId', new ParseUUIDPipe({ version: '4' })) id: string,
         @Req() req: AuthorizedRequest,
@@ -119,6 +127,7 @@ export class FinanceAdminController {
     }
 
     @Post(':rentalId/invoice')
+    @RequireMfa()
     issue(
         @Param('rentalId', new ParseUUIDPipe({ version: '4' })) id: string,
         @Req() req: AuthorizedRequest,

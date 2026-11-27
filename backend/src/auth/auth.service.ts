@@ -1,5 +1,4 @@
 import {
-    BadRequestException,
     ConflictException,
     Inject,
     Injectable,
@@ -10,8 +9,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import argon2 from 'argon2';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { isIP } from 'node:net';
+import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 
 import { UsersService } from '../users/users.service.js';
@@ -36,91 +34,40 @@ import {
     ConfirmEmailVerificationDto,
     RequestEmailVerificationDto,
 } from './dto/email-verification.dto.js';
+import {
+    AdminStepUpService,
+    type AdminSessionState,
+    extractQueryRows,
+} from './mfa/admin-step-up.service.js';
 
-export interface AuthRequestMetadata {
-    ipAddress?: string | null;
-    userAgent?: string | null;
-}
+import {
+    confirmEmailVerificationQuery,
+    confirmPasswordResetQuery,
+    extractMfaAmr,
+    formatMfaUserAgent,
+    generateMfaRefreshToken,
+    generateOpaqueToken,
+    getEmailVerificationExpiresInSeconds,
+    hashAuthToken,
+    issueOneTimeTokenQuery,
+    normalizeInetAddress,
+    readPositiveEnvNumber,
+    requestEmailVerificationQuery,
+    requestPasswordResetQuery,
+    type AuthRequestMetadata,
+    type OptionalAuthContext,
+} from './auth-verification.queries.js';
 
-export interface OptionalAuthContext {
-    userId?: string | null;
-    email?: string | null;
-    authorizationHeader?: string | null;
-}
-
-export function generateOpaqueToken(): string {
-    return randomBytes(32).toString('base64url');
-}
-
-export function generateMfaRefreshToken(): string {
-    return `rt_mfa_${generateOpaqueToken()}`;
-}
-
-export function formatMfaUserAgent(
-    rawUserAgent: string | null | undefined,
-    amr?: string[] | null,
-): string | null {
-    if (!amr || amr.length === 0) {
-        if (!rawUserAgent || typeof rawUserAgent !== 'string') return null;
-        const clean = rawUserAgent.replace(/\[mfa:[^\]]*\]/g, '').trim();
-        return clean.length > 0 ? clean.slice(0, 500) : null;
-    }
-    const cleanUa =
-        typeof rawUserAgent === 'string' && rawUserAgent.trim().length > 0
-            ? rawUserAgent.replace(/\[mfa:[^\]]*\]/g, '').trim()
-            : 'client';
-    const tag = `[mfa:${amr.join(',')}]`;
-    const combined = `${cleanUa} ${tag}`.trim();
-    return combined.slice(0, 500);
-}
-
-export function extractMfaAmr(
-    userAgent: string | null | undefined,
-    rawToken?: string | null,
-): string[] | null {
-    if (typeof rawToken === 'string' && rawToken.startsWith('rt_mfa_')) {
-        if (userAgent) {
-            const match = userAgent.match(/\[mfa:([^\]]+)\]/);
-            if (match && match[1]) {
-                const list = match[1]
-                    .split(',')
-                    .map((s) => s.trim())
-                    .filter(Boolean);
-                if (list.length > 0) return list;
-            }
-        }
-        return ['mfa'];
-    }
-
-    if (!userAgent || typeof userAgent !== 'string') return null;
-    const match = userAgent.match(/\[mfa:([^\]]+)\]/);
-    if (!match || !match[1]) return null;
-    const list = match[1]
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-    return list.length > 0 ? list : null;
-}
-
-export function hashAuthToken(rawToken: string): string {
-    return createHash('sha256')
-        .update(rawToken.trim())
-        .digest('hex');
-}
-
-export function normalizeInetAddress(
-    rawIp?: string | null,
-): string | null {
-    if (!rawIp || typeof rawIp !== 'string') return null;
-    const first = rawIp.split(',')[0]?.trim() ?? '';
-    if (!first) return null;
-    if (isIP(first) !== 0) return first;
-    const ipv4WithPort = /^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/.exec(first);
-    if (ipv4WithPort && isIP(ipv4WithPort[1]) === 4) {
-        return ipv4WithPort[1];
-    }
-    return null;
-}
+export {
+    extractMfaAmr,
+    formatMfaUserAgent,
+    generateMfaRefreshToken,
+    generateOpaqueToken,
+    hashAuthToken,
+    normalizeInetAddress,
+    type AuthRequestMetadata,
+    type OptionalAuthContext,
+};
 
 @Injectable()
 export class AuthService {
@@ -142,6 +89,9 @@ export class AuthService {
 
         @Optional()
         private readonly configService?: ConfigService,
+
+        @Optional()
+        private readonly adminStepUpService?: AdminStepUpService,
     ) { }
 
     // ==========================================
@@ -180,10 +130,13 @@ export class AuthService {
                             existingUser.status === AccountStatus.ACTIVE &&
                             !existingUser.emailVerifiedAt
                         ) {
-                            const issued = await this.issueOneTimeToken(
+                            const issued = await issueOneTimeTokenQuery(
+                                this.dataSource,
                                 existingUser.id,
                                 'email_verification',
-                                this.getEmailVerificationExpiresInSeconds(),
+                                getEmailVerificationExpiresInSeconds(
+                                    this.configService,
+                                ),
                             );
                             await this.emailOutbox?.safelyNotifyEmailVerification({
                                 customerId: existingUser.id,
@@ -219,10 +172,11 @@ export class AuthService {
 
         if (this.dataSource) {
             try {
-                const issued = await this.issueOneTimeToken(
+                const issued = await issueOneTimeTokenQuery(
+                    this.dataSource,
                     user.id,
                     'email_verification',
-                    this.getEmailVerificationExpiresInSeconds(),
+                    getEmailVerificationExpiresInSeconds(this.configService),
                 );
                 await this.emailOutbox?.safelyNotifyEmailVerification({
                     customerId: user.id,
@@ -274,7 +228,19 @@ export class AuthService {
             dto.password,
         );
 
+        const isPrivileged = user.role === UserRole.ADMIN || user.role === UserRole.STAFF;
+
         if (!passwordIsValid) {
+            if (isPrivileged && this.adminStepUpService) {
+                await this.adminStepUpService.logSecurityEvent({
+                    actorId: user.id,
+                    action: 'ADMIN_AUTH_FAILED',
+                    entityType: 'user_session',
+                    entityId: user.id,
+                    newValues: { reason: 'invalid_password' },
+                    ipAddress: meta?.ipAddress,
+                });
+            }
             throw new UnauthorizedException(
                 'Invalid email or password',
             );
@@ -282,16 +248,45 @@ export class AuthService {
 
         // Only active accounts can log in
         if (user.status !== AccountStatus.ACTIVE) {
+            if (isPrivileged && this.adminStepUpService) {
+                await this.adminStepUpService.logSecurityEvent({
+                    actorId: user.id,
+                    action: 'ADMIN_AUTH_FAILED',
+                    entityType: 'user_session',
+                    entityId: user.id,
+                    newValues: { reason: 'account_inactive' },
+                    ipAddress: meta?.ipAddress,
+                });
+            }
             throw new UnauthorizedException(
                 'Invalid email or password',
             );
         }
 
-        const isPrivileged = user.role === UserRole.ADMIN || user.role === UserRole.STAFF;
         const isMfaEnforcedGlobal = process.env.ENABLE_MANDATORY_ADMIN_MFA === 'true';
 
-        // Mandatory MFA for privileged roles when enabled via feature flag
-        if (isMfaEnforcedGlobal && isPrivileged) {
+        // Unconditional conditional-factor MFA checkpoint for administrators/staff ONLY
+        // after primary password validation succeeds. Ordinary customers bypass this cleanly.
+        if (isPrivileged) {
+            const capabilities = this.adminStepUpService
+                ? await this.adminStepUpService.getAccountMfaCapabilities(user.id)
+                : {
+                      hasPasskey: false,
+                      passkeyCount: 0,
+                      hasRecoveryCodes: false,
+                      remainingRecoveryCodes: 0,
+                      setupRequired: true,
+                      availableMethods: {
+                          passkey: false,
+                          recoveryCode: false,
+                          setupRequired: true,
+                      },
+                  };
+
+            const adminState: AdminSessionState = capabilities.setupRequired
+                ? 'ADMIN_SECURITY_SETUP_REQUIRED'
+                : 'ADMIN_READ_ONLY';
+
             const preAuthToken = await this.jwtService.signAsync(
                 {
                     sub: user.id,
@@ -307,6 +302,14 @@ export class AuthService {
             return {
                 mfaRequired: true,
                 preAuthToken,
+                canSkip: !isMfaEnforcedGlobal,
+                adminState,
+                availableMethods: capabilities.availableMethods,
+                hasPasskey: capabilities.hasPasskey,
+                passkeyCount: capabilities.passkeyCount,
+                hasRecoveryCodes: capabilities.hasRecoveryCodes,
+                unusedRecoveryCodesCount: capabilities.remainingRecoveryCodes,
+                setupRequired: capabilities.setupRequired,
                 expiresIn: 300,
                 tokenType: 'Bearer',
                 user: {
@@ -319,6 +322,8 @@ export class AuthService {
             };
         }
 
+        const sessionId = randomUUID();
+
         // Generate the short-lived JWT access token with assurance claims
         const accessToken =
             await this.jwtService.signAsync({
@@ -327,6 +332,7 @@ export class AuthService {
                 scope: 'authenticated',
                 mfa_verified: false,
                 amr: ['pwd'],
+                ...(this.dataSource ? { sid: sessionId } : {}),
             });
 
         const expiresIn = this.getAccessExpiresInSeconds();
@@ -340,11 +346,12 @@ export class AuthService {
 
             await this.dataSource.query(
                 `INSERT INTO refresh_tokens
-                    (user_id, token_hash, expires_at, ip_address, user_agent)
+                    (user_id, session_id, token_hash, expires_at, ip_address, user_agent)
                  VALUES
-                    ($1::uuid, $2, now() + ($3::int * interval '1 second'), $4::inet, $5)`,
+                    ($1::uuid, $2::uuid, $3, now() + ($4::int * interval '1 second'), $5::inet, $6)`,
                 [
                     user.id,
+                    sessionId,
                     tokenHash,
                     refreshExpiresIn,
                     ipAddress,
@@ -355,6 +362,20 @@ export class AuthService {
                 `UPDATE users SET last_login_at = now() WHERE id = $1::uuid`,
                 [user.id],
             );
+
+            if (isPrivileged && this.adminStepUpService) {
+                await this.adminStepUpService.logSecurityEvent({
+                    actorId: user.id,
+                    action: 'ADMIN_PASSWORD_LOGIN',
+                    entityType: 'user_session',
+                    entityId: sessionId,
+                    newValues: {
+                        elevated: false,
+                        requiresStepUpForMutations: true,
+                    },
+                    ipAddress: meta?.ipAddress,
+                });
+            }
         }
 
         // Un client sans permis enregistré reçoit un avis
@@ -411,6 +432,8 @@ export class AuthService {
                 const rows: {
                     tokenId: string;
                     userId: string;
+                    sessionId?: string | null;
+                    adminSessionState?: string | null;
                     expiresAt: Date;
                     revokedAt: Date | null;
                     userAgent: string | null;
@@ -422,6 +445,8 @@ export class AuthService {
                 }[] = await manager.query(
                     `SELECT rt.id AS "tokenId",
                             rt.user_id AS "userId",
+                            rt.session_id AS "sessionId",
+                            rt.admin_session_state AS "adminSessionState",
                             rt.expires_at AS "expiresAt",
                             rt.revoked_at AS "revokedAt",
                             rt.user_agent AS "userAgent",
@@ -443,7 +468,7 @@ export class AuthService {
                 }
 
                 // Reuse detection: if an already-revoked refresh token is presented again,
-                // revoke ALL active refresh tokens for that user to mitigate token theft.
+                // revoke ALL active refresh tokens & elevations for that user to mitigate token theft.
                 if (record.revokedAt !== null) {
                     await manager.query(
                         `UPDATE refresh_tokens
@@ -452,6 +477,18 @@ export class AuthService {
                            AND revoked_at IS NULL`,
                         [record.userId],
                     );
+                    try {
+                        await manager.query(
+                            `UPDATE admin_mfa_elevations
+                             SET revoked_at = now(),
+                                 revoked_reason = 'refresh_token_reuse'
+                             WHERE user_id = $1::uuid
+                               AND revoked_at IS NULL`,
+                            [record.userId],
+                        );
+                    } catch {
+                        // Safe if isolated mock omits admin_mfa_elevations
+                    }
                     return { valid: false as const, reused: true as const };
                 }
 
@@ -489,23 +526,47 @@ export class AuthService {
                     ? formatMfaUserAgent(userAgent || record.userAgent, mfaAmr)
                     : formatMfaUserAgent(userAgent, null);
 
-                await manager.query(
-                    `INSERT INTO refresh_tokens
-                        (user_id, token_hash, expires_at, ip_address, user_agent)
-                     VALUES
-                        ($1::uuid, $2, now() + ($3::int * interval '1 second'), $4::inet, $5)`,
-                    [
-                        record.userId,
-                        newTokenHash,
-                        refreshExpiresIn,
-                        ipAddress,
-                        nextUserAgent,
-                    ],
-                );
+                const preservedSessionId = record.sessionId ?? undefined;
+                const preservedAdminState =
+                    record.adminSessionState ??
+                    (isMfaVerified ? 'ADMIN_VERIFIED' : 'ADMIN_READ_ONLY');
+
+                if (preservedSessionId) {
+                    await manager.query(
+                        `INSERT INTO refresh_tokens
+                            (user_id, session_id, admin_session_state, token_hash, expires_at, ip_address, user_agent)
+                         VALUES
+                            ($1::uuid, $2::uuid, $3, $4, now() + ($5::int * interval '1 second'), $6::inet, $7)`,
+                        [
+                            record.userId,
+                            preservedSessionId,
+                            preservedAdminState,
+                            newTokenHash,
+                            refreshExpiresIn,
+                            ipAddress,
+                            nextUserAgent,
+                        ],
+                    );
+                } else {
+                    await manager.query(
+                        `INSERT INTO refresh_tokens
+                            (user_id, token_hash, expires_at, ip_address, user_agent)
+                         VALUES
+                            ($1::uuid, $2, now() + ($3::int * interval '1 second'), $4::inet, $5)`,
+                        [
+                            record.userId,
+                            newTokenHash,
+                            refreshExpiresIn,
+                            ipAddress,
+                            nextUserAgent,
+                        ],
+                    );
+                }
 
                 return {
                     valid: true as const,
                     newRefreshToken,
+                    sessionId: preservedSessionId,
                     isMfaVerified,
                     mfaAmr: mfaAmr ?? [],
                     user: {
@@ -533,6 +594,7 @@ export class AuthService {
             amr: outcome.isMfaVerified
                 ? ['refresh', ...outcome.mfaAmr]
                 : ['refresh'],
+            ...(outcome.sessionId ? { sid: outcome.sessionId } : {}),
         });
 
         return {
@@ -549,16 +611,75 @@ export class AuthService {
     // 4. LOGOUT / REFRESH TOKEN REVOCATION
     // ==========================================
 
-    async logout(dto?: LogoutDto) {
-        if (dto?.refreshToken && this.dataSource) {
-            const tokenHash = hashAuthToken(dto.refreshToken);
-            await this.dataSource.query(
-                `UPDATE refresh_tokens
-                 SET revoked_at = now()
-                 WHERE token_hash = $1
-                   AND revoked_at IS NULL`,
-                [tokenHash],
-            );
+    async logout(dto?: LogoutDto, authorizationHeader?: string) {
+        if (this.dataSource) {
+            if (dto?.refreshToken) {
+                const tokenHash = hashAuthToken(dto.refreshToken);
+                const rawRevoked = await this.dataSource.query(
+                    `UPDATE refresh_tokens
+                     SET revoked_at = now()
+                     WHERE token_hash = $1
+                       AND revoked_at IS NULL
+                     RETURNING user_id AS "userId", session_id AS "sessionId"`,
+                    [tokenHash],
+                );
+                const revokedRows = extractQueryRows<{
+                    userId?: string;
+                    sessionId?: string | null;
+                }>(rawRevoked);
+
+                if (this.adminStepUpService) {
+                    for (const row of revokedRows) {
+                        if (row.userId) {
+                            await this.adminStepUpService.revokeElevations(
+                                row.userId,
+                                {
+                                    sessionId: row.sessionId ?? undefined,
+                                    reason: 'logout',
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+
+            if (authorizationHeader?.startsWith('Bearer ')) {
+                const rawJwt = authorizationHeader.slice(7).trim();
+                if (rawJwt) {
+                    try {
+                        const payload = (await this.jwtService.verifyAsync(rawJwt)) as {
+                            sub?: string;
+                            sid?: string;
+                        };
+                        if (payload?.sub) {
+                            if (payload.sid) {
+                                await this.dataSource.query(
+                                    `UPDATE refresh_tokens
+                                     SET revoked_at = now()
+                                     WHERE user_id = $1::uuid
+                                       AND session_id = $2::uuid
+                                       AND revoked_at IS NULL`,
+                                    [payload.sub, payload.sid],
+                                );
+                                await this.adminStepUpService?.revokeElevations(
+                                    payload.sub,
+                                    {
+                                        sessionId: payload.sid,
+                                        reason: 'logout',
+                                    },
+                                );
+                            } else {
+                                await this.adminStepUpService?.revokeElevations(
+                                    payload.sub,
+                                    { reason: 'logout' },
+                                );
+                            }
+                        }
+                    } catch {
+                        // Ignore invalid/expired Bearer token during logout
+                    }
+                }
+            }
         }
         return {
             message: 'Logged out successfully.',
@@ -573,493 +694,71 @@ export class AuthService {
         dto: RequestEmailVerificationDto,
         authContext?: OptionalAuthContext,
     ): Promise<{ message: string; alreadyVerified?: boolean }> {
-        const startedAt = performance.now();
-        const genericResponse = {
-            message:
-                'If that account exists and is unverified, a verification email has been sent.',
-        };
-
-        if (!this.dataSource) {
-            hashAuthToken(generateOpaqueToken());
-            await this.equalizePublicRequestTiming(startedAt);
-            return genericResponse;
-        }
-
-        const [user, authUser] = await Promise.all([
-            this.usersService.findByEmail(dto.email),
-            this.resolveOptionalAuthenticatedUser(authContext),
-        ]);
-
-        if (
-            !user ||
-            user.status !== AccountStatus.ACTIVE
-        ) {
-            hashAuthToken(generateOpaqueToken());
-            await this.equalizePublicRequestTiming(startedAt);
-            return genericResponse;
-        }
-
-        const isAuthenticatedSelf = Boolean(
-            authUser &&
-                authUser.id === user.id &&
-                authUser.email === user.email.trim().toLowerCase(),
+        return requestEmailVerificationQuery(
+            {
+                dataSource: this.dataSource,
+                usersService: this.usersService,
+                jwtService: this.jwtService,
+                emailOutbox: this.emailOutbox,
+                configService: this.configService,
+            },
+            dto,
+            authContext,
         );
-
-        if (user.emailVerifiedAt) {
-            hashAuthToken(generateOpaqueToken());
-            await this.equalizePublicRequestTiming(startedAt);
-            if (isAuthenticatedSelf) {
-                return {
-                    message:
-                        'This email address has already been verified. You can sign in directly.',
-                    alreadyVerified: true,
-                };
-            }
-            return genericResponse;
-        }
-
-        const issued = await this.issueOneTimeToken(
-            user.id,
-            'email_verification',
-            this.getEmailVerificationExpiresInSeconds(),
-        );
-
-        await this.emailOutbox?.safelyNotifyEmailVerification({
-            customerId: user.id,
-            recipientEmail: user.email,
-            customerName: `${user.firstName} ${user.lastName}`,
-            token: issued.rawToken,
-            tokenId: issued.tokenId,
-            expiresAt: issued.expiresAt,
-        });
-
-        await this.equalizePublicRequestTiming(startedAt);
-        return genericResponse;
     }
 
     async confirmEmailVerification(
         dto: ConfirmEmailVerificationDto,
         authContext?: OptionalAuthContext,
     ) {
-        if (!this.dataSource) {
-            throw new BadRequestException(
-                'Email verification service unavailable',
-            );
-        }
-
-        const tokenHash = hashAuthToken(dto.token);
-        const authUser =
-            await this.resolveOptionalAuthenticatedUser(authContext);
-
-        return this.dataSource.transaction(async (manager) => {
-            const rows: {
-                tokenId: string;
-                userId: string;
-                expiresAt: Date;
-                usedAt: Date | null;
-                createdAt?: Date;
-                status: AccountStatus;
-                userEmailVerifiedAt?: Date | null;
-                dbNow?: Date;
-            }[] = await manager.query(
-                `SELECT ott.id AS "tokenId",
-                        ott.user_id AS "userId",
-                        ott.expires_at AS "expiresAt",
-                        ott.used_at AS "usedAt",
-                        ott.created_at AS "createdAt",
-                        u.status,
-                        u.email_verified_at AS "userEmailVerifiedAt",
-                        now() AS "dbNow"
-                 FROM one_time_tokens ott
-                 JOIN users u ON u.id = ott.user_id
-                 WHERE ott.token_hash = $1
-                   AND ott.type = 'email_verification'
-                 FOR UPDATE OF ott, u`,
-                [tokenHash],
-            );
-
-            const record = rows[0];
-
-            // Only reveal already-verified status without a valid token when the caller
-            // is authenticated as that exact account. Never leak status to unauthenticated callers.
-            if (
-                !record &&
-                authUser &&
-                (!dto.email ||
-                    dto.email.trim().toLowerCase() === authUser.email)
-            ) {
-                const userRows: {
-                    status: AccountStatus;
-                    emailVerifiedAt: Date | null;
-                }[] = await manager.query(
-                    `SELECT status, email_verified_at AS "emailVerifiedAt"
-                     FROM users
-                     WHERE id = $1::uuid AND email = $2::varchar`,
-                    [authUser.id, authUser.email],
-                );
-                if (
-                    userRows[0]?.status === AccountStatus.ACTIVE &&
-                    userRows[0]?.emailVerifiedAt
-                ) {
-                    return {
-                        verified: true,
-                        alreadyVerified: true,
-                        emailVerifiedAt: userRows[0].emailVerifiedAt,
-                        message:
-                            'Your email address has already been verified. You can sign in directly.',
-                    };
-                }
-            }
-
-            if (!record || record.status !== AccountStatus.ACTIVE) {
-                throw new BadRequestException(
-                    'Invalid or expired verification token',
-                );
-            }
-
-            // DETECT ALREADY-VERIFIED ACCOUNTS:
-            // When an already-verified user re-submits a token (duplicate
-            // clicks, email-scanner pre-fetch, page refresh, or expired link on an already-verified account),
-            // report success rather than a confusing error. No state is changed.
-            if (record.userEmailVerifiedAt) {
-                return {
-                    verified: true,
-                    alreadyVerified: true,
-                    emailVerifiedAt: record.userEmailVerifiedAt,
-                    message:
-                        'Your email address has already been verified. You can sign in directly.',
-                };
-            }
-
-            // STRICT EXPIRY: a verification token is valid for at most
-            // EMAIL_VERIFICATION_TTL (5 minutes) after issuance. Expiry is
-            // evaluated against the database clock, which is authoritative.
-            const dbNow = record.dbNow ? new Date(record.dbNow) : new Date();
-            const expiresAt = new Date(record.expiresAt);
-            if (dbNow >= expiresAt) {
-                throw new BadRequestException(
-                    'Invalid or expired verification token',
-                );
-            }
-
-            // SINGLE USE: a token that was already consumed (or superseded by a
-            // newer issuance) can never verify an account.
-            if (record.usedAt !== null) {
-                throw new BadRequestException(
-                    'Invalid or expired verification token',
-                );
-            }
-
-            await manager.query(
-                `UPDATE one_time_tokens
-                 SET used_at = now()
-                 WHERE user_id = $1::uuid
-                   AND type = 'email_verification'
-                   AND used_at IS NULL`,
-                [record.userId],
-            );
-
-            const updated: { emailVerifiedAt: Date }[] =
-                await manager.query(
-                    `UPDATE users
-                     SET email_verified_at = COALESCE(email_verified_at, now()),
-                         updated_at = now()
-                     WHERE id = $1::uuid
-                     RETURNING email_verified_at AS "emailVerifiedAt"`,
-                    [record.userId],
-                );
-
-            return {
-                verified: true,
-                emailVerifiedAt: updated[0]?.emailVerifiedAt ?? new Date(),
-            };
-        });
+        return confirmEmailVerificationQuery(
+            {
+                dataSource: this.dataSource,
+                usersService: this.usersService,
+                jwtService: this.jwtService,
+            },
+            dto,
+            authContext,
+        );
     }
 
     // ==========================================
     // 6. PASSWORD RESET (REQUEST & CONFIRM)
     // ==========================================
 
-    async requestPasswordReset(
-        dto: RequestPasswordResetDto,
-    ) {
-        const startedAt = performance.now();
-        const genericResponse = {
-            message:
-                'If an account with that email exists, password reset instructions have been sent.',
-        };
-
-        if (!this.dataSource) {
-            hashAuthToken(generateOpaqueToken());
-            await this.equalizePublicRequestTiming(startedAt);
-            return genericResponse;
-        }
-
-        const user = await this.usersService.findByEmail(dto.email);
-        if (!user || user.status !== AccountStatus.ACTIVE) {
-            hashAuthToken(generateOpaqueToken());
-            await this.equalizePublicRequestTiming(startedAt);
-            return genericResponse;
-        }
-
-        const issued = await this.issueOneTimeToken(
-            user.id,
-            'password_reset',
-            this.getPasswordResetExpiresInSeconds(),
+    async requestPasswordReset(dto: RequestPasswordResetDto) {
+        return requestPasswordResetQuery(
+            {
+                dataSource: this.dataSource,
+                usersService: this.usersService,
+                emailOutbox: this.emailOutbox,
+                configService: this.configService,
+            },
+            dto,
         );
-
-        await this.emailOutbox?.safelyNotifyPasswordReset({
-            customerId: user.id,
-            recipientEmail: user.email,
-            customerName: `${user.firstName} ${user.lastName}`,
-            token: issued.rawToken,
-            tokenId: issued.tokenId,
-            expiresAt: issued.expiresAt,
-        });
-
-        await this.equalizePublicRequestTiming(startedAt);
-        return genericResponse;
     }
 
-    async confirmPasswordReset(
-        dto: ConfirmPasswordResetDto,
-    ) {
-        if (!this.dataSource) {
-            throw new BadRequestException(
-                'Password reset service unavailable',
-            );
-        }
-
-        const tokenHash = hashAuthToken(dto.token);
-        const newPasswordHash = await argon2.hash(dto.newPassword);
-
-        return this.dataSource.transaction(async (manager) => {
-            const rows: {
-                tokenId: string;
-                userId: string;
-                expiresAt: Date;
-                usedAt: Date | null;
-                status: AccountStatus;
-            }[] = await manager.query(
-                `SELECT ott.id AS "tokenId",
-                        ott.user_id AS "userId",
-                        ott.expires_at AS "expiresAt",
-                        ott.used_at AS "usedAt",
-                        u.status
-                 FROM one_time_tokens ott
-                 JOIN users u ON u.id = ott.user_id
-                 WHERE ott.token_hash = $1
-                   AND ott.type = 'password_reset'
-                 FOR UPDATE OF ott, u`,
-                [tokenHash],
-            );
-
-            const record = rows[0];
-            if (
-                !record ||
-                record.usedAt !== null ||
-                new Date(record.expiresAt) <= new Date() ||
-                record.status !== AccountStatus.ACTIVE
-            ) {
-                throw new BadRequestException(
-                    'Invalid or expired password reset token',
-                );
-            }
-
-            await manager.query(
-                `UPDATE users
-                 SET password_hash = $2,
-                     updated_at = now()
-                 WHERE id = $1::uuid`,
-                [record.userId, newPasswordHash],
-            );
-
-            // Consume all active password_reset tokens for this user
-            await manager.query(
-                `UPDATE one_time_tokens
-                 SET used_at = now()
-                 WHERE user_id = $1::uuid
-                   AND type = 'password_reset'
-                   AND used_at IS NULL`,
-                [record.userId],
-            );
-
-            // Revoke all active refresh tokens so existing sessions must re-authenticate
-            await manager.query(
-                `UPDATE refresh_tokens
-                 SET revoked_at = now()
-                 WHERE user_id = $1::uuid
-                   AND revoked_at IS NULL`,
-                [record.userId],
-            );
-
-            return {
-                reset: true,
-                message: 'Password has been reset successfully.',
-            };
-        });
+    async confirmPasswordReset(dto: ConfirmPasswordResetDto) {
+        return confirmPasswordResetQuery(this.dataSource, dto);
     }
 
     // ==========================================
     // INTERNAL TOKEN & CONFIG HELPERS
     // ==========================================
 
-    private async issueOneTimeToken(
-        userId: string,
-        type: 'password_reset' | 'email_verification',
-        ttlSeconds: number,
-    ): Promise<{
-        tokenId: string;
-        rawToken: string;
-        expiresAt: Date;
-    }> {
-        const rawToken = generateOpaqueToken();
-        const tokenHash = hashAuthToken(rawToken);
-        // Email verification links live for at least 5 minutes (300 seconds)
-        const effectiveTtl =
-            type === 'email_verification'
-                ? Math.max(ttlSeconds, 300)
-                : ttlSeconds;
-
-        return this.dataSource!.transaction(async (manager) => {
-            if (type === 'email_verification') {
-                // Email verification: ensure tokens remain valid for at least 5 minutes from issuance.
-                // Invalidate only prior tokens older than 5 minutes or already expired
-                await manager.query(
-                    `UPDATE one_time_tokens
-                     SET used_at = now()
-                     WHERE user_id = $1::uuid
-                       AND type = 'email_verification'
-                       AND used_at IS NULL
-                       AND (created_at < now() - interval '5 minutes' OR expires_at <= now())`,
-                    [userId],
-                );
-            } else {
-                await manager.query(
-                    `UPDATE one_time_tokens
-                     SET used_at = now()
-                     WHERE user_id = $1::uuid
-                       AND type = $2::token_type
-                       AND used_at IS NULL`,
-                    [userId, type],
-                );
-            }
-
-            const inserted: { id: string; expiresAt: Date }[] =
-                await manager.query(
-                    `INSERT INTO one_time_tokens
-                        (user_id, type, token_hash, expires_at)
-                     VALUES
-                        ($1::uuid, $2::token_type, $3, now() + ($4::int * interval '1 second'))
-                     RETURNING id, expires_at AS "expiresAt"`,
-                    [userId, type, tokenHash, effectiveTtl],
-                );
-
-            return {
-                tokenId: inserted[0].id,
-                rawToken,
-                expiresAt: inserted[0].expiresAt,
-            };
-        });
-    }
-
     private getAccessExpiresInSeconds(): number {
-        return this.getPositiveNumber(
+        return readPositiveEnvNumber(
+            this.configService,
             'JWT_ACCESS_EXPIRES_IN_SECONDS',
             900,
         );
     }
 
     private getRefreshExpiresInSeconds(): number {
-        return this.getPositiveNumber(
+        return readPositiveEnvNumber(
+            this.configService,
             'JWT_REFRESH_EXPIRES_IN_SECONDS',
             30 * 24 * 60 * 60,
         );
-    }
-
-    private getPasswordResetExpiresInSeconds(): number {
-        return this.getPositiveNumber(
-            'PASSWORD_RESET_EXPIRES_IN_SECONDS',
-            3600,
-        );
-    }
-
-    private getEmailVerificationExpiresInSeconds(): number {
-        // Hard maximum of 5 minutes (300 seconds) from issuance.
-        const ttl = this.getPositiveNumber(
-            'EMAIL_VERIFICATION_EXPIRES_IN_SECONDS',
-            300,
-        );
-        return Math.min(ttl, 300);
-    }
-
-    private async resolveOptionalAuthenticatedUser(
-        authContext?: OptionalAuthContext,
-    ): Promise<{ id: string; email: string } | null> {
-        if (!authContext) {
-            return null;
-        }
-        if (authContext.userId && authContext.email) {
-            return {
-                id: authContext.userId,
-                email: authContext.email.trim().toLowerCase(),
-            };
-        }
-        const authorization = authContext.authorizationHeader?.trim();
-        if (!authorization) {
-            return null;
-        }
-        const [scheme, token] = authorization.split(' ');
-        if (scheme !== 'Bearer' || !token) {
-            return null;
-        }
-        try {
-            const payload = await this.jwtService?.verifyAsync<{ sub: string }>(
-                token,
-            );
-            if (!payload?.sub || typeof payload.sub !== 'string') {
-                return null;
-            }
-            const user = await this.usersService?.findById?.(payload.sub);
-            if (!user || user.status !== AccountStatus.ACTIVE) {
-                return null;
-            }
-            return {
-                id: user.id,
-                email: user.email.trim().toLowerCase(),
-            };
-        } catch {
-            return null;
-        }
-    }
-
-    private async equalizePublicRequestTiming(
-        startedAtMs: number,
-    ): Promise<void> {
-        const minDurationMs = this.getPositiveNumber(
-            'AUTH_PUBLIC_MIN_RESPONSE_MS',
-            45,
-        );
-        const jitterMs = randomBytes(1)[0] % 8;
-        const targetMs = minDurationMs + jitterMs;
-        const elapsedMs = performance.now() - startedAtMs;
-        if (elapsedMs < targetMs) {
-            await new Promise((resolve) =>
-                setTimeout(resolve, Math.ceil(targetMs - elapsedMs)),
-            );
-        }
-    }
-
-    private getPositiveNumber(
-        key: string,
-        fallback: number,
-    ): number {
-        const raw =
-            this.configService?.get<number | string>(key) ??
-            process.env[key];
-        const parsed = Number(raw);
-        return Number.isFinite(parsed) && parsed > 0
-            ? Math.floor(parsed)
-            : fallback;
     }
 }

@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
+import { queryFinanceOverview } from './finance-ledger.queries.js';
 import { FinanceService } from './finance.service.js';
 
 describe('FinanceService state changes', () => {
@@ -456,6 +457,9 @@ describe('FinanceService state changes', () => {
     expect(pdfStr).toContain('EUR 4500.00');
     expect(pdfStr).toContain('EUR 6000.00');
     expect(pdfStr).toContain('NOT RENTAL REVENUE');
+    expect(pdfStr).toContain('Credit / Debit Card \\(Stripe\\)');
+    expect(pdfStr).toContain('(PREMIUM CAR RENTAL)');
+    expect(pdfStr).toContain('LUXUAR AUTOMOTIVE ATELIER KFT. | Andrassy ut 12, 1061 Budapest');
   });
 
   it('generates a strict 2-page rental agreement document via document()', async () => {
@@ -502,6 +506,238 @@ describe('FinanceService state changes', () => {
     expect(pdfStr).toContain('(TERMS OF CUSTODY, VEHICLE CARE & SIGNATURES)');
     expect(pdfStr).toContain('(SHOWROOM)');
     expect(pdfStr).toContain('(VALIDATION)');
+  });
+
+  it('classifies counter POS card approvals and manual ledger payments as MANUAL_VERIFIED instead of FAILED_REJECTED', async () => {
+    const query = vi.fn()
+      .mockResolvedValueOnce([
+        {
+          id: 'res-1',
+          reservationNumber: 'RES-2026-000101',
+          status: 'confirmed',
+          totalAmount: '1500.00',
+          depositAmount: '500.00',
+          totalDue: '2000.00',
+          isDemo: false,
+          agencyPaymentStatus: 'approved',
+          agencyPaymentMethod: 'card',
+          agencyPaymentAgencyName: 'Budapest HQ',
+          agencyPaymentRequestedAt: '2026-11-20T10:00:00Z',
+          agencyPaymentDecidedAt: '2026-11-20T11:00:00Z',
+          agencyPaymentDecisionNotes: 'POS approved',
+          paymentDeadlineAt: '2026-11-21T10:00:00Z',
+          pickupAt: '2026-11-22T10:00:00Z',
+          returnAt: '2026-11-25T10:00:00Z',
+          createdAt: '2026-11-20T10:00:00Z',
+          customerEmail: 'vip@example.com',
+          customerName: 'Alex Vance',
+          customerPhone: '+361234567',
+          vehicleId: 'veh-1',
+          brandId: 'brand-1',
+          brandName: 'Aston Martin',
+          modelName: 'DB12',
+          brandLogoUrl: null,
+          imageUrl: null,
+          vehicleName: 'Aston Martin DB12',
+          licensePlate: 'LC-1001',
+          decidedByName: 'Admin One',
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 'pay-pos',
+          type: 'rental_payment',
+          method: 'card',
+          amount: '1500.00',
+          currency: 'EUR',
+          paidAt: '2026-11-20T11:00:00Z',
+          reference: 'MANUAL-AGENCY-RES-2026-000101',
+          provider: 'manual_agency',
+          isSimulated: false,
+          isDemo: false,
+          notes: 'Counter POS Card',
+          reservationId: 'res-1',
+          reservationNumber: 'RES-2026-000101',
+          reservationStatus: 'confirmed',
+          agencyPaymentStatus: 'approved',
+          reservationIsDemo: false,
+          stripePaymentIntentId: 'manual-agency_RES-2026-000101',
+          rentalAmount: '1500.00',
+          depositAmount: '500.00',
+          depositRefundStatus: 'none',
+          customerName: 'Alex Vance',
+          customerEmail: 'vip@example.com',
+          vehicleId: 'veh-1',
+          brandId: 'brand-1',
+          brandName: 'Aston Martin',
+          modelName: 'DB12',
+          brandLogoUrl: null,
+          imageUrl: null,
+          vehicleName: 'Aston Martin DB12',
+          licensePlate: 'LC-1001',
+          recordedByName: 'Admin One',
+        },
+        {
+          id: 'pay-direct',
+          type: 'charge_payment',
+          method: 'cash',
+          amount: '120.00',
+          currency: 'EUR',
+          paidAt: '2026-11-21T09:00:00Z',
+          reference: 'CASH-EXTRA-1',
+          provider: 'manual',
+          isSimulated: false,
+          isDemo: false,
+          notes: 'Airport transfer fee',
+          reservationId: 'res-2',
+          reservationNumber: 'RES-2026-000102',
+          reservationStatus: 'converted',
+          agencyPaymentStatus: 'none',
+          reservationIsDemo: false,
+          stripePaymentIntentId: null,
+          rentalAmount: '900.00',
+          depositAmount: '500.00',
+          depositRefundStatus: 'none',
+          customerName: 'Alex Vance',
+          customerEmail: 'vip@example.com',
+          vehicleId: 'veh-1',
+          brandId: 'brand-1',
+          brandName: 'Aston Martin',
+          modelName: 'DB12',
+          brandLogoUrl: null,
+          imageUrl: null,
+          vehicleName: 'Aston Martin DB12',
+          licensePlate: 'LC-1001',
+          recordedByName: 'Admin One',
+        },
+      ])
+      .mockResolvedValueOnce([]);
+
+    const overview = await queryFinanceOverview({ query } as never);
+
+    expect(overview.transactions[0]?.isDuplicate).toBe(false);
+    expect(overview.transactions[0]?.integrityStatus).toBe('MANUAL_VERIFIED');
+    expect(overview.transactions[1]?.integrityStatus).toBe('MANUAL_VERIFIED');
+    expect(overview.stats.verifiedManualCount).toBe(2);
+    expect(overview.stats.verifiedManualEur).toBe('1620.00');
+  });
+
+  it('builds tailored rental payment and deposit escrow PDFs via paymentReceipt()', async () => {
+    const baseRow = {
+      id: '7f9c2a1b-4480-4e2f-9a81-c0129b7e4410',
+      reservationId: 'res-pdf-1',
+      rentalId: 'rental-pdf-1',
+      contractNumber: 'CTR-2026-000042',
+      customerId: 'cust-1',
+      reservationNumber: 'RES-2026-000042',
+      reservationStatus: 'confirmed',
+      agencyPaymentStatus: 'none',
+      stripePaymentIntentId: 'pi_test_RES-2026-000042',
+      pickupAt: new Date('2026-11-22T10:00:00Z'),
+      returnAt: new Date('2026-11-25T10:00:00Z'),
+      rentalDays: 3,
+      dailyPrice: '1500.00',
+      rentalTotalAmount: '4500.00',
+      depositAmount: '6000.00',
+      extrasAmount: '0.00',
+      discountAmount: '0.00',
+      deliveryAmount: '0.00',
+      depositStatus: 'held',
+      customerName: 'Alexander Vance',
+      customerEmail: 'alex@atelier.hu',
+      customerPhone: '+36 30 555 0198',
+      customerAddress: 'Andrassy ut 12, 1061 Budapest, HU',
+      driverLicense: 'HU-9928410',
+      pickupLocation: 'Budapest Flagship Showroom',
+      dropoffLocation: 'Budapest Flagship Showroom',
+      vehicleId: 'veh-missing-photo',
+      licensePlate: 'ZZ-NO-PHOTO',
+      vin: 'ZFF95NLA000274111',
+      vehicleYear: 2025,
+      vehicleValue: '540000.00',
+      vehicleCategory: 'Hypercar',
+      brandName: 'Ferrari',
+      modelName: 'SF90 Stradale',
+      vehicleName: 'Ferrari SF90 Stradale',
+      method: 'card',
+      currency: 'EUR',
+      paidAt: new Date('2026-11-22T09:14:22Z'),
+      provider: 'stripe',
+      isSimulated: false,
+      isDemo: false,
+      resIsDemo: false,
+    };
+
+    const siblingPayments = [
+      {
+        id: baseRow.id,
+        type: 'rental_payment',
+        method: 'card',
+        amount: '4500.00',
+        currency: 'EUR',
+        paidAt: new Date('2026-11-22T09:14:22Z'),
+        reference: 'pi_test_RES-2026-000042',
+        provider: 'stripe',
+      },
+      {
+        id: '9a4e11cd-2109-4b3a-8c11-f9201a88c210',
+        type: 'deposit_payment',
+        method: 'card',
+        amount: '6000.00',
+        currency: 'EUR',
+        paidAt: new Date('2026-11-22T09:14:22Z'),
+        reference: 'pi_test_RES-2026-000042-deposit',
+        provider: 'stripe',
+      },
+    ];
+
+    const queryRental = vi.fn(async (sql: string) => {
+      if (sql.includes('FROM payments p')) {
+        return [{
+          ...baseRow,
+          type: 'rental_payment',
+          amount: '4500.00',
+          reference: 'pi_test_RES-2026-000042',
+        }];
+      }
+      if (sql.includes('FROM payments') && sql.includes('WHERE reservation_id')) {
+        return siblingPayments;
+      }
+      return [];
+    });
+
+    const rentalService = new FinanceService({ query: queryRental } as never);
+    const rentalPdf = (await rentalService.paymentReceipt(baseRow.id)).toString('latin1');
+    expect(rentalPdf).toContain('(RENTAL PAYMENT RECEIPT)');
+    expect(rentalPdf).toContain('alex@atelier.hu');
+    expect(rentalPdf).toContain('(HELD: EUR 6000.00)');
+    expect(rentalPdf).toContain('(SETTLED & RECONCILED)');
+
+    const queryDeposit = vi.fn(async (sql: string) => {
+      if (sql.includes('FROM payments p')) {
+        return [{
+          ...baseRow,
+          id: '9a4e11cd-2109-4b3a-8c11-f9201a88c210',
+          type: 'deposit_payment',
+          amount: '6000.00',
+          reference: 'pi_test_RES-2026-000042-deposit',
+        }];
+      }
+      if (sql.includes('FROM payments') && sql.includes('WHERE reservation_id')) {
+        return siblingPayments;
+      }
+      return [];
+    });
+
+    const depositService = new FinanceService({ query: queryDeposit } as never);
+    const depositPdf = (
+      await depositService.paymentReceipt('9a4e11cd-2109-4b3a-8c11-f9201a88c210')
+    ).toString('latin1');
+    expect(depositPdf).toContain('(SECURITY DEPOSIT RECEIPT)');
+    expect(depositPdf).toContain('(HELD IN ESCROW)');
+    expect(depositPdf).toContain('EUR 6000.00');
+    expect(depositPdf).toContain('EUR 540000.00');
+    expect(depositPdf).toContain('EUR 0.00 \\(Exempt Escrow\\)');
   });
 });
 

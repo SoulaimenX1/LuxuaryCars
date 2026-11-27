@@ -3,6 +3,7 @@ import {
     CanActivate,
     ExecutionContext,
     Injectable,
+    Optional,
     UnauthorizedException,
 } from '@nestjs/common';
 
@@ -13,7 +14,9 @@ import { UsersService } from '../../users/users.service.js';
 import {
     AccountStatus,
     User,
+    UserRole,
 } from '../../users/entities/user.entity.js';
+import { AdminStepUpService } from '../mfa/admin-step-up.service.js';
 
 export interface JwtPayload {
     sub: string;
@@ -22,6 +25,7 @@ export interface JwtPayload {
     pre_auth?: boolean;
     amr?: string[];
     mfa_verified?: boolean;
+    sid?: string;
 }
 
 export type AuthenticatedUser = Pick<
@@ -31,6 +35,7 @@ export type AuthenticatedUser = Pick<
     mfaVerified?: boolean;
     amr?: string[];
     scope?: string;
+    sessionId?: string;
 };
 
 @Injectable()
@@ -38,6 +43,8 @@ export class JwtAuthGuard implements CanActivate {
     constructor(
         private readonly jwtService: JwtService,
         private readonly usersService: UsersService,
+        @Optional()
+        private readonly adminStepUpService?: AdminStepUpService,
     ) { }
 
     async canActivate(
@@ -108,6 +115,21 @@ export class JwtAuthGuard implements CanActivate {
             );
         }
 
+        const isPrivileged =
+            user.role === UserRole.ADMIN || user.role === UserRole.STAFF;
+
+        if (isPrivileged && payload.sid && this.adminStepUpService) {
+            const active = await this.adminStepUpService.isSessionActive(
+                user.id,
+                payload.sid,
+            );
+            if (!active) {
+                throw new UnauthorizedException(
+                    'Session has been revoked or expired',
+                );
+            }
+        }
+
         request.user = {
             id: user.id,
             firstName: user.firstName,
@@ -117,6 +139,7 @@ export class JwtAuthGuard implements CanActivate {
             mfaVerified: payload.mfa_verified ?? false,
             amr: payload.amr ?? [],
             scope: payload.scope ?? 'authenticated',
+            ...(payload.sid ? { sessionId: payload.sid } : {}),
         };
 
         return true;

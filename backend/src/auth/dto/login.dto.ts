@@ -1,7 +1,9 @@
 
 import {
+    IsBoolean,
     IsEmail,
     IsNotEmpty,
+    IsOptional,
     IsString,
 } from 'class-validator';
 
@@ -19,4 +21,8 @@ export class LoginDto {
     @IsString()
     @IsNotEmpty()
     password!: string;
+
+    @IsOptional()
+    @IsBoolean()
+    requireMfaChallenge?: boolean;
 }

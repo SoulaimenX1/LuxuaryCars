@@ -1,38 +1,24 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { buildApiUrl } from '@/lib/api';
-import {
-    buildBffForwardedHeaders,
-    parseBackendJson,
-} from '@/lib/bff-headers';
+import { fetchBackendWithAutoRefresh } from '@/lib/server-auth';
 
-export async function POST(request: Request) {
+export async function POST() {
     try {
-        const cookieStore = await cookies();
-        const accessToken = cookieStore.get('access_token')?.value;
+        const backendResponse = await fetchBackendWithAutoRefresh(
+            buildApiUrl('/auth/passkeys/register/options'),
+            { method: 'POST' },
+        );
 
-        if (!accessToken) {
+        if (!backendResponse) {
             return NextResponse.json(
                 { message: 'Authentication required to enroll a passkey.' },
                 { status: 401 },
             );
         }
 
-        const backendResponse = await fetch(
-            buildApiUrl('/auth/passkeys/register/options'),
-            {
-                method: 'POST',
-                headers: buildBffForwardedHeaders(request, {
-                    Authorization: `Bearer ${accessToken}`,
-                }),
-                cache: 'no-store',
-            },
-        );
-
-        const data = await parseBackendJson(
-            backendResponse,
-            'Failed to generate passkey registration options.',
-        );
+        const data = await backendResponse.json().catch(() => ({
+            message: 'Failed to generate passkey registration options.',
+        }));
 
         return NextResponse.json(data, { status: backendResponse.status });
     } catch {

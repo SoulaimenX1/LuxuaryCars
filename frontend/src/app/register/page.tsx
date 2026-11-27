@@ -12,6 +12,7 @@ import {
 } from 'next/navigation';
 
 import { useToast } from '@/components/toast';
+import { AppAlert, AppPasswordInput } from '@/components/ui';
 import styles from '../auth.module.css';
 
 // ==========================================================
@@ -256,36 +257,13 @@ export default function RegisterPage() {
                         styles.visualContent
                     }
                 >
-                    <span
-                        className={
-                            styles.visualLabel
-                        }
-                    >
-                        JOIN THE EXPERIENCE
-                    </span>
-
                     <h1>
                         Your journey
                         <span>
                             starts here
                         </span>
                     </h1>
-
-                    <p>
-                        Create your customer account
-                        to check availability, manage
-                        your profile and reserve premium
-                        vehicles.
-                    </p>
                 </div>
-
-                <span
-                    className={
-                        styles.visualFooter
-                    }
-                >
-                    CUSTOMER REGISTRATION · SECURE ACCOUNT
-                </span>
 
             </section>
 
@@ -313,27 +291,9 @@ export default function RegisterPage() {
                         ← Back to home
                     </Link>
 
-                    <span
-                        className={
-                            styles.formLabel
-                        }
-                    >
-                        CREATE ACCOUNT
-                    </span>
-
                     <h2>
                         Become a customer
                     </h2>
-
-                    <p
-                        className={
-                            styles.formSubtitle
-                        }
-                    >
-                        Create your account before
-                        completing your driving licence
-                        and reservation profile.
-                    </p>
 
                     <form
                         className={
@@ -494,10 +454,10 @@ export default function RegisterPage() {
                                 Password
                             </label>
 
-                            <input
+                            <AppPasswordInput
                                 id="password"
                                 name="password"
-                                type="password"
+                                className={styles.passwordInput}
                                 autoComplete="new-password"
                                 placeholder="Minimum 12 characters"
                                 minLength={12}
@@ -537,15 +497,19 @@ export default function RegisterPage() {
                                 Confirm password
                             </label>
 
-                            <input
+                            <AppPasswordInput
                                 id="confirmPassword"
                                 name="confirmPassword"
-                                type="password"
+                                className={styles.passwordInput}
                                 autoComplete="new-password"
                                 placeholder="Repeat your password"
                                 minLength={12}
                                 required
                                 value={confirmPassword}
+                                error={
+                                    confirmPassword.length > 0 &&
+                                    password !== confirmPassword
+                                }
                                 onChange={(
                                     event,
                                 ) =>
@@ -554,6 +518,12 @@ export default function RegisterPage() {
                                     )
                                 }
                             />
+                            {confirmPassword.length > 0 &&
+                                password !== confirmPassword && (
+                                    <span className={styles.passwordHint} style={{ color: 'var(--danger-text)' }}>
+                                        Passwords do not match.
+                                    </span>
+                                )}
                         </div>
 
                         {/* --------------------------------------- */}
@@ -561,13 +531,9 @@ export default function RegisterPage() {
                         {/* --------------------------------------- */}
 
                         {error && (
-                            <div
-                                className={
-                                    styles.error
-                                }
-                            >
+                            <AppAlert tone="error" title="Please review your details">
                                 {error}
-                            </div>
+                            </AppAlert>
                         )}
 
                         {success && (
@@ -598,21 +564,23 @@ export default function RegisterPage() {
 
                     </form>
 
-                    <p
-                        className={
-                            styles.switchText
-                        }
-                    >
-                        Already registered?{' '}
+                    <div className={styles.authLinks}>
+                        <p
+                            className={
+                                styles.switchText
+                            }
+                        >
+                            Already registered?{' '}
 
-                        <Link href="/login">
-                            Sign in
-                        </Link>{' '}
-                        ·{' '}
-                        <Link href="/verify-email">
-                            Verify email
-                        </Link>
-                    </p>
+                            <Link href="/login">
+                                Sign in
+                            </Link>{' '}
+                            ·{' '}
+                            <Link href="/verify-email">
+                                Verify email
+                            </Link>
+                        </p>
+                    </div>
 
                 </div>
             </section>

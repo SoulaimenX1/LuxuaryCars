@@ -129,7 +129,7 @@ export default function BookingPriceSummary({
 
       <div className={styles.depositBox}>
         <span>
-          Security deposit (separate from the rental total, refundable according to the rental terms)
+          Refundable security deposit (held separately)
         </span>
         <strong>
           <Price value={quote.depositAmount} />

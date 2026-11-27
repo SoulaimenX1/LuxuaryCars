@@ -1,0 +1,55 @@
+# 14 — Matrice de Traçabilité & Couverture des Fonctionnalités
+
+Cette matrice associe chaque module Backend (`17` domaines), chaque route UI Frontend (`36` pages), les planificateurs et la couche PostgreSQL (`92` tables) à son identifiant de scénario **`DEMO-001` à `DEMO-102`**, son niveau réel de vérification lors de notre audit, et ses particularités ou limites éventuelles.
+
+---
+
+## 1. Légende des statuts de vérification
+
+- **`[TESTÉ — AUTO]`** : Vérifié par exécution effective réussie des tests unitaires Vitest (`45` fichiers / `469` tests) et/ou E2E PostgreSQL 15 (`11` suites / `106` tests) + linters/builds (`0` erreur).
+- **`[VÉRIFIÉ — CODE & DB]`** : Code source frontend/backend inspecté directement et état réel confirmé en PostgreSQL `luxury_car_rental` (lecture seule).
+- **`[ANALYSÉ — MANUEL UI]`** : Interaction navigateur prête pour la présentation live (non cliquée en navigateur interactif durant cet audit hors-serveurs).
+- **`[PARTIEL / BRIDÉ]`** : Fonctionnalité backend présente mais volontairement désactivée ou sans écran Admin dédié.
+
+---
+
+## 2. Matrice complète module par module
+
+| Domaine | Page Frontend / Route | Module / Service Backend | Tables DB principales | Scénario | Statut | Notes / Particularités exactes |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Vitrine & Accueil** | `/`, `/contact`, `/reservations/new` | `AppController`, `VehiclesController`, `SettingsService` | `vehicles`, `brands`, `platform_settings` | `DEMO-001`, `002` | `[VÉRIFIÉ — CODE & DB]` / `[ANALYSÉ — MANUEL UI]` | `/reservations/new` redirige proprement vers `/vehicles/[id]/reserve` |
+| **Catalogue & Recherche** | `/vehicles`, `VehicleQuickViewModal` | `VehiclesController`, `AvailabilityController` | `vehicles`, `categories`, `brands`, `vehicle_models`, `vehicle_images` | `DEMO-003`, `004` | `[VÉRIFIÉ — CODE & DB]` / `[TESTÉ — AUTO]` | Filtrage par dates réelles (`available`), catégorie, marque, recherche, tri ; `59` voitures en base |
+| **Fiche Véhicule & Agence** | `/vehicles/[id]` | `VehiclesController`, `LocationsController`, `PremiumController` | `vehicles`, `rental_locations`, `vehicle_reviews`, `vehicle_editorial_reviews` | `DEMO-005`, `006` | `[VÉRIFIÉ — CODE & DB]` | Agence unique fixe par véhicule ; avis vérifiés |
+| **Thème & Multi-Devises** | Global (`SiteHeader`, `CurrencyProvider`, `ThemeToggle`) | `/api/currency-rates` | — (EUR autoritaire côté serveur) | `DEMO-007`, `008` | `[ANALYSÉ — MANUEL UI]` | Affichage EUR/USD/GBP/CHF ; responsive 320px–1920px |
+| **Inscription & Vérif E-mail** | `/register`, `/verify-email` | `AuthController`, `AuthService`, `auth-verification.queries` | `users`, `one_time_tokens`, `customer_email_outbox` | `DEMO-009`, `010`, `055`, `074` | `[TESTÉ — AUTO]` | Argon2id, min 12 car., token max 300s, POST confirmation, anti-énumération |
+| **Login, Refresh & Logout** | `/login`, `proxy.ts` | `AuthService`, `JwtAuthGuard`, `server-auth.ts` | `users`, `refresh_tokens`, `auth_sessions` | `DEMO-011`, `076`, `077` | `[TESTÉ — AUTO]` | Cookies HttpOnly BFF, Access 15m, Refresh 7j avec rotation & détection réutilisation |
+| **Reset Mot de passe** | `/forgot-password`, `/reset-password` | `AuthService` | `users`, `one_time_tokens`, `customer_email_outbox` | `DEMO-012`, `075` | `[TESTÉ — AUTO]` | Token 3600s + anti-énumération + timing ~45ms |
+| **Passkeys Biométriques (WebAuthn)** | `/account/profile`, `/login`, `/mfa/verify`, `/admin/security` | `PasskeysController`, `PasskeysService` (`@simplewebauthn/server` v13) | `passkey_credentials`, `webauthn_challenges` | `DEMO-013`, `079` | `[TESTÉ — AUTO]` | Client sans mot de passe + Admin FIDO2 & seuil 120s pour suppression/régénération |
+| **Zero-Trust Admin MFA** | `/mfa/verify`, `AdminStepUpProvider`, `/admin/security` | `MfaController`, `MfaService`, `AdminStepUpService`, `MfaGuard`, `AdminZeroTrustInterceptor` | `admin_mfa_elevations`, `mfa_recovery_codes`, `mfa_verification_attempts`, `admin_security_enrollments` | `DEMO-044`, `078`, `080` | `[TESTÉ — AUTO]` | 3 états (`SETUP_REQUIRED`, `READ_ONLY`, `VERIFIED` 1800s) + interception 403 & replay auto |
+| **Sécurité Périmétrique & Audit** | `/admin/history`, `/admin/security` | `AuthRateLimitGuard`, `ValidationPipe`, `AdminSecurityService` | `audit_logs`, triggers DB (`pg_trigger`) | `DEMO-040`, `081`..`085` | `[TESTÉ — AUTO]` | Rate Limit XFF-safe `429`, RBAC, agency isolation, AES-256-GCM + `[REDACTED AFTER DELIVERY]` |
+| **Profil Client & Permis** | `/account`, `/account/profile` | `CustomerProfilesController`, `ProfileController`, `UsersService` | `customer_profiles`, `driver_profiles` | `DEMO-014`, `015` | `[TESTÉ — AUTO]` | Règles d'âge (`25`/`28`) et expiration permis vérifiées |
+| **Privilèges, Favoris & Avis** | `/account/premium`, `review-popup` | `PremiumController`, `PremiumService` | `favorite_vehicles`, `vehicle_reviews`, `premium_extras`, `premium_promotions` | `DEMO-018`, `019` | `[TESTÉ — AUTO]` | Fidélité informative (`MEMBER`..`PLATINUM`), avis post-clôture uniquement |
+| **Parcours Réservation & Dispo** | `/vehicles/[id]/reserve` | `AvailabilityService`, `ReservationsService` | `reservations`, `reservation_extras`, `vehicle_unavailability`, `delivery_quotes` | `DEMO-047`, `054`..`060` | `[TESTÉ — AUTO]` | GiST `EXCLUDE` `23P01`, `SKIP LOCKED`, scan 90j + 6 alternatives, blocage non vérifié |
+| **Zones & Livraison Door-to-Door** | — (supprimée du UI `/reserve`) | `ZonesQueries`, `DeliveryService` (`POST /booking/quotes`) | `service_zones` (`HU-ALL`), `delivery_pricing_rules`, `delivery_quotes` | `DEMO-071` | `[TESTÉ — AUTO]` + `[PARTIEL / BRIDÉ]` | Moteur zonal testé (`35` tests), **mais `DOOR_TO_DOOR` rejeté en réservation finale** (mono-agence stricte) |
+| **Workflow Admin Réservations** | `/admin/reservations` | `ReservationsAdminController`, `ReservationsAdminService` | `reservations`, `audit_logs` | `DEMO-032`..`035`, `048`, `058` | `[TESTÉ — AUTO]` | Approve, Reject motivé, Cancel Unpaid, Edit Preview/Apply, Archive/Restore/Delete |
+| **Locations Actives (Path A & B)** | `/account/reservations`, `/account/rentals`, `/admin/rentals` | `RentalsController`, `StripeController.autoActivate` | `rentals`, `reservation_checkin_credentials`, `inspections`, `rental_extensions` | `DEMO-016`, `017`, `038`, `050`, `051` | `[TESTÉ — AUTO]` + `[PARTIEL / BRIDÉ]` | UI `/admin/rentals` utilise `auto-activate` (**Path B**) ; `/rentals/admin/start` PIN 8 chiffres (**Path A**) testé en E2E sans écran PIN dédié côté UI |
+| **Retours & Cautions (Path A & B)** | `/admin/returns` | `StripeController.returnAndRefund`, `ReturnsController` | `security_deposits`, `payments`, `vehicle_returns`, `return_inspections`, `vehicle_preparations`, `rental_fee_policy` | `DEMO-039`, `052`, `090` | `[TESTÉ — AUTO]` + `[PARTIEL / BRIDÉ]` | UI `/admin/returns` appelle `return_refund` (**Path B**). API granulaire Path A (`/returns/admin/*`) testée dans `returns.e2e-spec.ts` (frais défaut `0.00 €`) |
+| **Paiements Stripe & Agence + PDF** | `/account/payments/*`, `/admin/finance`, `ReservationFinancePanel` | `FinanceController`, `StripeController`, `AgencyPaymentController`, `finance-documents.ts` | `payments`, `security_deposits`, `invoices`, `stripe_processed_events`, `additional_charges` | `DEMO-036`, `037`, `049`, `086`..`092` | `[TESTÉ — AUTO]` | Embedded card, Checkout, Webhook idempotent, Cash/TPE/Wire, PDFKit Contrats/Factures/Reçus |
+| **Gestion Flotte & Médias** | `/admin/vehicles` (4 onglets), `/admin/availability`, `/admin/maintenance` | `VehiclesController`, `LocationsController`, `VehicleMovementsController` | `brands`, `categories`, `vehicle_models`, `vehicles`, `vehicle_images`, `vehicle_unavailability`, `vehicle_unavailability_audit`, `vehicle_maintenance_logs` | `DEMO-023`..`029` | `[TESTÉ — AUTO]` | Médias `<= 8 Mo`, archive maintenance non destructive ; `vehicle-movements` sans page UI dédiée |
+| **CRM & Paramètres & CMS léger** | `/admin/customers`, `/admin/settings` | `AdminCustomersController`, `SettingsController` | `users`, `customer_profiles`, `platform_settings` | `DEMO-031`, `045`, `046` | `[TESTÉ — AUTO]` | 13 réglages plateforme ; pas de constructeur de page CMS générique |
+| **Dynamic Pricing Engine** | `/admin/pricing`, étape 7 `/reserve` | `AdminPricingController`, `DynamicPricingService` | `platform_settings` (`dynamic_pricing_enabled`, `approved_pricing_rules`), `vehicles`, `reservations` | `DEMO-041`, `063`..`066` | `[TESTÉ — AUTO]` | 4 facteurs clamp `[0.75, 1.45]`, remises durée `-5%..-20%`, règles scopées $\pm 50\%$, Rollback |
+| **Statistiques & Intelligence** | `/admin`, `/admin/pricing`, `/admin/maintenance` | `DashboardIntelligenceService`, `PricingDemandIntelligenceService`, `FleetMaintenanceIntelligenceService`, `OperationsRiskMonitorService` | `reservations`, `payments`, `vehicles`, `vehicle_maintenance_logs`, `delivery_quotes`, `favorite_vehicles`, `vehicle_reviews` | `DEMO-022`, `030`, `042`, `067`..`073` | `[TESTÉ — AUTO]` | **0 % ML entraîné** — Stats (EWMA `α=0.22`, OLS, Bayésien `k=3`, Élasticité) + seuils déterministes (`10 000 km`). Risk Actions UI non câblées en boutons directs |
+| **Notifications SSE, Outbox & Crons** | `/notifications`, `/admin/notifications`, `NotificationBell` | `InboxController` (SSE), `NotificationsService`, `EmailOutboxService`, `NoShowService`, `ReservationAutoArchiveService` | `user_notifications`, `notifications`, `customer_email_outbox`, `notification_preferences` | `DEMO-020`, `043`, `061`, `062`, `093`..`098` | `[TESTÉ — AUTO]` + `[PARTIEL / BRIDÉ]` | SSE 25s, Outbox 30s Mailpit, AutoArchive 30s (18 bloqueurs), NoShow 60s (120m). Onglet outbox `/admin/communications` API only ; `emailEnabled: true` rejeté sur preferences |
+
+---
+
+## 3. Calcul synthétique de couverture fonctionnelle
+
+- **Domaines Backend (`17` modules) :** **`17 / 17` (`100%`)** couverts par les scénarios et vérifiés dans le code source + tests unitaires/E2E.
+- **Pages UI Frontend (`36` pages Next.js App Router) :** **`36 / 36` (`100%`)** inventoriées et rattachées à un scénario `DEMO-XXX` ou à sa redirection documentée (`/reservations/new`).
+- **Capacités Backend sans UI dédiée ou bridées intentionnellement (`5` points identifiés) :**
+  1. Livraison `DOOR_TO_DOOR` (`zones`/`delivery`) : bridée à la réservation (mono-agence).
+  2. Contrôle PIN Agence & Retour inspection granulaire Path A (`POST /rentals/admin/start`, `POST /returns/admin/*`) : remplacé côté UI par Path B Express (`auto-activate` + `/admin/returns` `return_refund`), tout en restant testable en API/E2E.
+  3. Table/actions Outbox Admin (`/api/admin/communications/*`) : prêtes côté BFF/API, pas de vue tableau dédiée dans `/admin/notifications` (utilisez Mailpit `:8025` + `psql`).
+  4. Actions rapides Risk Monitor (`/api/admin/dashboard/operations-risk/actions/*`) : prêtes côté BFF/API, `/admin` affiche les highlights en navigation simple.
+  5. Option `emailEnabled: true` dans `PATCH /notifications/inbox/preferences` : volontairement rejetée (`Email delivery is not configured`), e-mails critiques gérés indépendamment.

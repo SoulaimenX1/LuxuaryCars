@@ -42,6 +42,21 @@ const nextConfig: NextConfig = {
       exclude: ["error"],
     },
   },
+
+  async redirects() {
+    return [
+      {
+        source: "/admin/analytics",
+        destination: "/admin/pricing#insights",
+        permanent: false,
+      },
+      {
+        source: "/admin/settings/security",
+        destination: "/admin/security",
+        permanent: false,
+      },
+    ];
+  },
 };
 
 export default nextConfig;

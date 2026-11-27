@@ -89,4 +89,28 @@ describe('AdminCustomersService — account status', () => {
       service.suspendCustomer('11111111-1111-1111-1111-111111111111', ADMIN_ID),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
+
+  it('returns both verified and unverified customers in findAll', async () => {
+    const users = {
+      find: vi.fn().mockResolvedValue([
+        customer({ id: 'cust-1', email: 'verified@example.com' }),
+        customer({ id: 'cust-2', email: 'unverified@example.com' }),
+      ]),
+    };
+    const profiles = {
+      find: vi.fn().mockResolvedValue([
+        { userId: 'cust-1', licenseNumber: 'DL-12345' },
+      ]),
+    };
+    const reservations = { find: vi.fn().mockResolvedValue([]) };
+    const service = new AdminCustomersService(
+      users as never,
+      profiles as never,
+      reservations as never,
+    );
+
+    const list = await service.findAll();
+    expect(list).toHaveLength(2);
+    expect(list.find((c) => c.id === 'cust-2')?.profile).toBeNull();
+  });
 });

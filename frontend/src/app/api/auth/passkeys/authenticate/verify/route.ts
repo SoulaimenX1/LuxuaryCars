@@ -11,6 +11,7 @@ interface BackendPasskeyLoginResponse {
     expiresIn?: number;
     refreshExpiresIn?: number;
     tokenType?: string;
+    elevation?: unknown;
     user?: {
         id?: string;
         email?: string;
@@ -57,6 +58,7 @@ export async function POST(request: Request) {
             {
                 user: data.user,
                 tokenType: data.tokenType ?? 'Bearer',
+                ...(data.elevation ? { elevation: data.elevation } : {}),
             },
             { status: 200 },
         );
@@ -66,7 +68,7 @@ export async function POST(request: Request) {
             secure: process.env.NODE_ENV === 'production',
             sameSite: 'lax',
             path: '/',
-            maxAge: data.expiresIn ?? 30 * 24 * 60 * 60,
+            maxAge: data.expiresIn ?? 900,
         });
 
         if (data.refreshToken) {

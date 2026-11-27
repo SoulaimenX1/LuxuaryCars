@@ -1,0 +1,42 @@
+name: Nightly PostgreSQL Backup & Integrity Drill
+
+on:
+  schedule:
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  backup:
+    if: ${{ vars.ENABLE_SCHEDULED_DB_BACKUP == 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+      - name: Install PostgreSQL 15 client tools
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client-15
+      - run: npm ci --omit=dev
+      - name: Create & verify PostgreSQL backup archive
+        env:
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_PORT: ${{ secrets.DB_PORT || '5432' }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          DB_DATABASE: ${{ secrets.DB_DATABASE }}
+          DB_SSL: ${{ vars.DB_SSL || 'false' }}
+        run: |
+          npm run db:backup
+          npm run db:backup:verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pg-backup-${{ github.run_id }}
+          path: |
+            backend/backups/*.pgdump
+            backend/backups/*.sha256
+          retention-days: 7

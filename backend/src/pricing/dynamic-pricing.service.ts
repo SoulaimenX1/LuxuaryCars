@@ -228,11 +228,11 @@ export class DynamicPricingService implements OnModuleInit {
             );
             if (rows?.[0]?.value) {
                 const rules: ScopedPricingRuleDto[] = JSON.parse(rows[0].value);
-                const missingMeta = rules.some((r) => !r.brand || !r.imageUrl);
+                const missingMeta = rules.some((r) => !r.brand || !r.imageUrl || r.brandLogoUrl === undefined);
                 if (missingMeta) {
                     try {
                         const vehicles = await this.dataSource.query(
-                            `SELECT v.license_plate, m.name AS model_name, b.name AS brand_name,
+                            `SELECT v.license_plate, m.name AS model_name, b.id AS brand_id, b.name AS brand_name, b.logo_url AS brand_logo_url,
                                     c.name AS category_name, vi.storage_path AS primary_image_url
                              FROM vehicles v
                              JOIN vehicle_models m ON m.id = v.model_id
@@ -241,19 +241,21 @@ export class DynamicPricingService implements OnModuleInit {
                              LEFT JOIN LATERAL (
                                SELECT storage_path FROM vehicle_images
                                WHERE vehicle_id = v.id AND media_type = 'image'
-                               ORDER BY is_primary DESC, sort_order ASC
+                               ORDER BY is_primary DESC, sort_order ASC, created_at DESC
                                LIMIT 1
                              ) vi ON true`,
                         );
-                        const vMap = new Map<string, { model_name: string; brand_name: string; category_name: string; primary_image_url?: string }>();
+                        const vMap = new Map<string, { model_name: string; brand_id?: string | null; brand_name: string; brand_logo_url?: string | null; category_name: string; primary_image_url?: string }>();
                         for (const v of vehicles) {
                             vMap.set(v.license_plate.toUpperCase(), v);
                         }
                         for (const r of rules) {
                             const match = vMap.get(r.licensePlate.toUpperCase());
                             if (match) {
+                                if (!r.brandId) r.brandId = match.brand_id || null;
                                 if (!r.brand) r.brand = match.brand_name;
                                 if (!r.model) r.model = match.model_name;
+                                if (r.brandLogoUrl === undefined) r.brandLogoUrl = match.brand_logo_url || null;
                                 if (!r.category) r.category = match.category_name;
                                 if (!r.imageUrl) r.imageUrl = match.primary_image_url;
                             }
@@ -306,7 +308,7 @@ export class DynamicPricingService implements OnModuleInit {
 
         const vehicleRows = await this.dataSource.query(
             `SELECT v.id, v.license_plate, v.daily_price, v.status,
-                    m.name AS model_name, b.name AS brand_name,
+                    m.name AS model_name, b.id AS brand_id, b.name AS brand_name, b.logo_url AS brand_logo_url,
                     c.name AS category_name, vi.storage_path AS primary_image_url
              FROM vehicles v
              JOIN vehicle_models m ON m.id = v.model_id
@@ -315,7 +317,7 @@ export class DynamicPricingService implements OnModuleInit {
              LEFT JOIN LATERAL (
                SELECT storage_path FROM vehicle_images
                WHERE vehicle_id = v.id AND media_type = 'image'
-               ORDER BY is_primary DESC, sort_order ASC, created_at ASC
+               ORDER BY is_primary DESC, sort_order ASC, created_at DESC
                LIMIT 1
              ) vi ON true
              WHERE UPPER(v.license_plate) = $1`,
@@ -366,8 +368,10 @@ export class DynamicPricingService implements OnModuleInit {
             recommendationId,
             vehicleId: vehicle.id,
             licensePlate: cleanPlate,
+            brandId: vehicle.brand_id || null,
             brand: vehicle.brand_name || '',
             model: vehicle.model_name || '',
+            brandLogoUrl: vehicle.brand_logo_url || null,
             category: vehicle.category_name || '',
             imageUrl: vehicle.primary_image_url || undefined,
             originalDailyPrice: oldPrice,

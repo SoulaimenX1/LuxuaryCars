@@ -10,10 +10,18 @@ import {
   ArrowRight,
   UserCheck,
   AlertTriangle,
+  CalendarCheck,
+  CreditCard,
+  KeyRound,
+  ShieldCheck,
   Car,
+  Headphones,
 } from 'lucide-react';
 
 import styles from './account.module.css';
+import { VehicleBrandLogo } from '@/components/vehicles/VehicleBrandLogo';
+import { VehicleThumbnail } from '@/components/vehicles/VehicleThumbnail';
+import { accountRentalsUrl, accountReservationsUrl, loginUrl } from '@/lib/deep-links';
 
 // ==========================================================
 // TYPES
@@ -34,8 +42,10 @@ interface QuickReservation {
   reservationNumber: string;
   vehicleId: string;
   vehicleName?: string;
+  brandId?: string | null;
   brandName?: string;
   modelName?: string;
+  brandLogoUrl?: string | null;
   imageUrl?: string | null;
   pickupAt: string;
   returnAt: string;
@@ -47,8 +57,10 @@ interface QuickRental {
   contractNumber: string;
   reservationNumber: string;
   vehicleName: string;
+  brandId?: string | null;
   brandName?: string;
   modelName?: string;
+  brandLogoUrl?: string | null;
   licensePlate: string;
   status: 'active' | 'returned' | 'closed';
   startedAt: string;
@@ -102,7 +114,7 @@ export default function AccountPage() {
         });
 
         if (response.status === 401) {
-          router.replace('/login');
+          router.replace(loginUrl('/account'));
           return;
         }
 
@@ -248,7 +260,62 @@ export default function AccountPage() {
   const firstName = user.firstName || 'Client';
   const hour = typeof window !== 'undefined' ? new Date().getHours() : 12;
   const timeGreeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  const memberCode = `LC-${(user.id || 'CLIENT').replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+
+  const serviceTiles = [
+    {
+      href: '/account/reservations',
+      title: 'My Reservations',
+      description: 'Dossiers & deadlines',
+      icon: CalendarCheck,
+      badge:
+        reservationsCount !== null
+          ? {
+              label: `${reservationsCount} ${reservationsCount === 1 ? 'Booking' : 'Bookings'}`,
+              tone: 'gold' as const,
+            }
+          : null,
+    },
+    {
+      href: '/account/payments',
+      title: 'Payments & Deposits',
+      description: 'Stripe & escrow receipts',
+      icon: CreditCard,
+      badge: null,
+    },
+    {
+      href: '/account/rentals',
+      title: 'My Rentals',
+      description: 'Contracts & inspections',
+      icon: KeyRound,
+      badge:
+        rentalsCount !== null && rentalsCount > 0
+          ? { label: `${rentalsCount} Active`, tone: 'active' as const }
+          : null,
+    },
+    {
+      href: '/account/profile',
+      title: 'Profile & Licence',
+      description: 'Identity & verification',
+      icon: ShieldCheck,
+      badge: licenceMissing
+        ? { label: 'Required', tone: 'warn' as const }
+        : null,
+    },
+    {
+      href: '/vehicles',
+      title: 'Browse Fleet',
+      description: 'Showroom collection',
+      icon: Car,
+      badge: null,
+    },
+    {
+      href: '/contact',
+      title: 'Contact Desk',
+      description: 'Showroom hours & phone',
+      icon: Headphones,
+      badge: null,
+    },
+  ];
 
   return (
     <main className={styles.page}>
@@ -260,11 +327,7 @@ export default function AccountPage() {
 
         <section className={styles.intro}>
           <div className={styles.introText}>
-            <span className={styles.eyebrow}>MAISON LUXURYCARS · PRIVATE SALON</span>
             <h1 className={styles.title}>{timeGreeting}, {firstName}</h1>
-            <p className={styles.introLead}>
-              Your private sanctuary to manage bookings, track handover inspections, download signed agreements, and explore high-performance supercars.
-            </p>
           </div>
 
           <div className={styles.customerBadge}>
@@ -272,8 +335,6 @@ export default function AccountPage() {
             <div className={styles.customerMeta}>
               <strong className={styles.customerName}>{fullName}</strong>
               <span className={styles.customerEmail}>{user.email}</span>
-              <span className={styles.memberPill}>★ Verified Client</span>
-              <span className={styles.memberId}>ID: {memberCode}</span>
             </div>
           </div>
         </section>
@@ -289,9 +350,9 @@ export default function AccountPage() {
                 <AlertTriangle size={14} style={{ display: 'inline', marginRight: 6 }} />
                 Driving Licence Required
               </span>
-              <h2 className={styles.licenceTitle}>Complete Your Driving Credentials</h2>
+              <h2 className={styles.licenceTitle}>Driving Credentials Required</h2>
               <p className={styles.licenceDesc}>
-                Register your official driving licence to unlock reservation approvals and vehicle collection privileges across our supercar collection.
+                Add your driving licence to unlock bookings.
               </p>
             </div>
 
@@ -307,7 +368,6 @@ export default function AccountPage() {
 
         <section className={styles.hubSection} aria-label="Active Portfolio Spotlight">
           <div className={styles.sectionTitle}>
-            <span className={styles.sectionEyebrow}>LIVE COMMAND CENTER</span>
             <h2 className={styles.sectionHeading}>Active Journey &amp; Portfolio</h2>
           </div>
 
@@ -337,28 +397,21 @@ export default function AccountPage() {
               <div className={styles.hubCardBody}>
                 {upcomingReservation ? (
                   <div className={styles.hubSnippetBox}>
-                    <div className={styles.hubSnippetThumb}>
-                      {upcomingReservation.imageUrl ? (
-                        <img
-                          src={upcomingReservation.imageUrl}
-                          alt={upcomingReservation.vehicleName || 'Vehicle'}
-                        />
-                      ) : (
-                        <div
-                          style={{
-                            height: '100%',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                        >
-                          <Car size={24} style={{ color: 'var(--champagne)' }} />
-                        </div>
-                      )}
-                    </div>
+                    <VehicleThumbnail
+                      imageUrl={upcomingReservation.imageUrl}
+                      brandName={upcomingReservation.brandName}
+                      modelName={upcomingReservation.modelName ?? upcomingReservation.vehicleName}
+                      variant="compact"
+                      size="md"
+                    />
                     <div className={styles.hubSnippetText}>
-                      <h4 className={styles.hubSnippetTitle}>
-                        {upcomingReservation.vehicleName || 'Supercar Booking'}
+                      <h4 className={styles.hubSnippetTitle} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <VehicleBrandLogo
+                          brandName={upcomingReservation.brandName}
+                          brandLogoUrl={upcomingReservation.brandLogoUrl}
+                          size={18}
+                        />
+                        <span>{upcomingReservation.vehicleName || 'Supercar Booking'}</span>
                       </h4>
                       <p className={styles.hubSnippetSub}>
                         Pickup: {formatDate(upcomingReservation.pickupAt)} · Ref:{' '}
@@ -367,9 +420,7 @@ export default function AccountPage() {
                     </div>
                   </div>
                 ) : (
-                  <p style={{ margin: 0, fontSize: 13, color: 'var(--muted-text)', lineHeight: 1.6 }}>
-                    No pending bookings in your private garage. Explore our collection of grand tourers and supercars.
-                  </p>
+                  <p className={styles.hubEmptyLine}>No active bookings.</p>
                 )}
 
                 <div className={styles.hubStatRow}>
@@ -390,8 +441,11 @@ export default function AccountPage() {
                 </div>
               </div>
 
-              <Link href="/account/reservations" className={styles.hubCta}>
-                <span>Manage My Reservations</span>
+              <Link
+                href={upcomingReservation ? accountReservationsUrl({ reservationId: upcomingReservation.id }) : '/account/reservations'}
+                className={styles.hubCta}
+              >
+                <span>{upcomingReservation ? `Open ${upcomingReservation.reservationNumber}` : 'Manage My Reservations'}</span>
                 <ArrowRight size={14} />
               </Link>
             </div>
@@ -405,7 +459,11 @@ export default function AccountPage() {
                 </div>
                 <span
                   className={`${styles.hubStatusPill} ${
-                    activeRental?.status === 'active' ? styles.active : styles.neutral
+                    activeRental?.status === 'active'
+                      ? activeRental.isOverdue
+                        ? styles.danger
+                        : styles.active
+                      : styles.neutral
                   }`}
                 >
                   {activeRental?.status === 'active'
@@ -419,24 +477,22 @@ export default function AccountPage() {
               <div className={styles.hubCardBody}>
                 {activeRental ? (
                   <div className={styles.hubSnippetBox}>
-                    <div className={styles.hubSnippetThumb}>
-                      {activeRental.imageUrl ? (
-                        <img src={activeRental.imageUrl} alt={activeRental.vehicleName} />
-                      ) : (
-                        <div
-                          style={{
-                            height: '100%',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                        >
-                          <Car size={24} style={{ color: 'var(--champagne)' }} />
-                        </div>
-                      )}
-                    </div>
+                    <VehicleThumbnail
+                      imageUrl={activeRental.imageUrl}
+                      brandName={activeRental.brandName}
+                      modelName={activeRental.modelName ?? activeRental.vehicleName}
+                      variant="compact"
+                      size="md"
+                    />
                     <div className={styles.hubSnippetText}>
-                      <h4 className={styles.hubSnippetTitle}>{activeRental.vehicleName}</h4>
+                      <h4 className={styles.hubSnippetTitle} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <VehicleBrandLogo
+                          brandName={activeRental.brandName}
+                          brandLogoUrl={activeRental.brandLogoUrl}
+                          size={18}
+                        />
+                        <span>{activeRental.vehicleName}</span>
+                      </h4>
                       <p className={styles.hubSnippetSub}>
                         Return: {formatDate(activeRental.expectedReturnAt)} · Contract:{' '}
                         {activeRental.contractNumber}
@@ -444,9 +500,7 @@ export default function AccountPage() {
                     </div>
                   </div>
                 ) : (
-                  <p style={{ margin: 0, fontSize: 13, color: 'var(--muted-text)', lineHeight: 1.6 }}>
-                    No ongoing rentals in custody. When your vehicle is handed over, digital inspection reports and return timelines will appear here.
-                  </p>
+                  <p className={styles.hubEmptyLine}>No vehicle currently in custody.</p>
                 )}
 
                 <div className={styles.hubStatRow}>
@@ -463,8 +517,11 @@ export default function AccountPage() {
                 </div>
               </div>
 
-              <Link href="/account/rentals" className={styles.hubCta}>
-                <span>Access Rental Hub &amp; Contract</span>
+              <Link
+                href={activeRental ? accountRentalsUrl({ rentalId: activeRental.id }) : '/account/rentals'}
+                className={styles.hubCta}
+              >
+                <span>{activeRental ? `Open Contract ${activeRental.contractNumber}` : 'Access Rental Hub & Contract'}</span>
                 <ArrowRight size={14} />
               </Link>
             </div>
@@ -484,94 +541,45 @@ export default function AccountPage() {
           </div>
 
           <div className={styles.actionGrid}>
-            <Link href="/account/reservations" className={styles.actionCard}>
-              <span className={styles.actionNumber}>01</span>
-              <div className={styles.actionInfo}>
-                <div className={styles.actionTitleRow}>
-                  <h3 className={styles.actionTitle}>My Reservations</h3>
-                  {reservationsCount !== null && (
-                    <span className={styles.actionBadge}>{reservationsCount}</span>
-                  )}
-                </div>
-                <p className={styles.actionDesc}>
-                  Track booking requests, approvals, 24h payment deadlines, and handover statuses.
-                </p>
-              </div>
-              <span className={styles.actionArrow}>→</span>
-            </Link>
-
-            <Link href="/account/payments" className={styles.actionCard}>
-              <span className={styles.actionNumber}>02</span>
-              <div className={styles.actionInfo}>
-                <div className={styles.actionTitleRow}>
-                  <h3 className={styles.actionTitle}>Payments &amp; Deposits</h3>
-                </div>
-                <p className={styles.actionDesc}>
-                  Review settled payments, security deposit pre-authorizations, and refund receipts.
-                </p>
-              </div>
-              <span className={styles.actionArrow}>→</span>
-            </Link>
-
-            <Link href="/account/rentals" className={styles.actionCard}>
-              <span className={styles.actionNumber}>03</span>
-              <div className={styles.actionInfo}>
-                <div className={styles.actionTitleRow}>
-                  <h3 className={styles.actionTitle}>My Rentals</h3>
-                  {rentalsCount !== null && rentalsCount > 0 && (
-                    <span className={styles.actionBadge}>{rentalsCount} Active</span>
-                  )}
-                </div>
-                <p className={styles.actionDesc}>
-                  Active vehicles in custody, handover inspection photos, and rental agreement PDF.
-                </p>
-              </div>
-              <span className={styles.actionArrow}>→</span>
-            </Link>
-
-            <Link href="/account/profile" className={styles.actionCard}>
-              <span className={styles.actionNumber}>04</span>
-              <div className={styles.actionInfo}>
-                <div className={styles.actionTitleRow}>
-                  <h3 className={styles.actionTitle}>Profile &amp; Licence</h3>
-                  {licenceMissing && (
-                    <span className={styles.actionBadge} style={{ background: '#fef3c7', color: '#b45309' }}>
-                      Action Required
+            {serviceTiles.map((tile) => {
+              const Icon = tile.icon;
+              return (
+                <Link key={tile.href} href={tile.href} className={styles.actionCard}>
+                  <div className={styles.actionCardTop}>
+                    <span className={styles.actionIconBox}>
+                      <Icon size={19} strokeWidth={1.75} aria-hidden="true" />
                     </span>
-                  )}
-                </div>
-                <p className={styles.actionDesc}>
-                  Manage legal identity, contact details, and driving licence verification files.
-                </p>
-              </div>
-              <span className={styles.actionArrow}>→</span>
-            </Link>
 
-            <Link href="/vehicles" className={styles.actionCard}>
-              <span className={styles.actionNumber}>05</span>
-              <div className={styles.actionInfo}>
-                <div className={styles.actionTitleRow}>
-                  <h3 className={styles.actionTitle}>Browse Fleet</h3>
-                </div>
-                <p className={styles.actionDesc}>
-                  Explore grand tourers, roadsters, and limited edition supercars ready for hire.
-                </p>
-              </div>
-              <span className={styles.actionArrow}>→</span>
-            </Link>
+                    <div className={styles.actionCardMeta}>
+                      {tile.badge && (
+                        <span
+                          className={`${styles.actionBadge} ${
+                            tile.badge.tone === 'active'
+                              ? styles.actionBadgeActive
+                              : tile.badge.tone === 'warn'
+                              ? styles.actionBadgeWarn
+                              : ''
+                          }`}
+                        >
+                          {tile.badge.tone !== 'gold' && (
+                            <span className={styles.actionBadgeDot} aria-hidden="true" />
+                          )}
+                          {tile.badge.label}
+                        </span>
+                      )}
+                      <span className={styles.actionArrowBox} aria-hidden="true">
+                        <ArrowRight size={15} strokeWidth={1.85} />
+                      </span>
+                    </div>
+                  </div>
 
-            <Link href="/contact" className={styles.actionCard}>
-              <span className={styles.actionNumber}>06</span>
-              <div className={styles.actionInfo}>
-                <div className={styles.actionTitleRow}>
-                  <h3 className={styles.actionTitle}>Concierge &amp; Support</h3>
-                </div>
-                <p className={styles.actionDesc}>
-                  Direct 24/7 dedicated luxury concierge assistance and showroom coordination.
-                </p>
-              </div>
-              <span className={styles.actionArrow}>→</span>
-            </Link>
+                  <div className={styles.actionBody}>
+                    <h3 className={styles.actionTitle}>{tile.title}</h3>
+                    <p className={styles.actionDesc}>{tile.description}</p>
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         </section>
 
@@ -611,7 +619,7 @@ export default function AccountPage() {
                 <div className={styles.detailItem}>
                   <span className={styles.detailLabel}>Driving Licence</span>
                   {licenceMissing ? (
-                    <strong className={styles.detailValue} style={{ color: '#b45309' }}>
+                    <strong className={`${styles.detailValue} ${styles.warnStatus}`}>
                       Required for Handover
                     </strong>
                   ) : (
@@ -621,12 +629,14 @@ export default function AccountPage() {
                   )}
                 </div>
 
-                <div className={styles.detailItem}>
-                  <span className={styles.detailLabel}>Standing</span>
-                  <strong className={`${styles.detailValue} ${styles.activeStatus}`}>
-                    {user.status || 'Active Member'}
-                  </strong>
-                </div>
+                {user.status && (
+                  <div className={styles.detailItem}>
+                    <span className={styles.detailLabel}>Standing</span>
+                    <strong className={`${styles.detailValue} ${styles.activeStatus}`}>
+                      {user.status}
+                    </strong>
+                  </div>
+                )}
               </div>
             </div>
 

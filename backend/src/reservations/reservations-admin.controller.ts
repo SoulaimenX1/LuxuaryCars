@@ -1,5 +1,6 @@
 import { InboxService } from '../notifications/inbox.service.js';
 import { NoShowService } from './no-show.service.js';
+import { ReservationAutoArchiveService } from './reservation-auto-archive.service.js';
 
 // DTO de modification administrative d'une réservation.
 import {
@@ -35,10 +36,18 @@ import {
     RolesGuard,
 } from '../auth/guards/roles.guard.js';
 
+import {
+    MfaGuard,
+} from '../auth/guards/mfa.guard.js';
+
 // Décorateur des permissions.
 import {
     Roles,
 } from '../auth/decorators/roles.decorator.js';
+
+import {
+    RequireMfa,
+} from '../auth/decorators/require-mfa.decorator.js';
 
 // DTO utilisé pour le refus.
 import {
@@ -73,6 +82,8 @@ export class ReservationsAdminController {
         private readonly inbox: InboxService,
         @Optional()
         private readonly noShow?: NoShowService,
+        @Optional()
+        private readonly autoArchive?: ReservationAutoArchiveService,
     ) { }
 
     // ==========================================
@@ -117,8 +128,9 @@ export class ReservationsAdminController {
 
     // Bloquer un véhicule (maintenance/réparation).
     @Post('unavailability')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     async createUnavailability(
         @Req()
         request: AuthenticatedRequest,
@@ -135,8 +147,9 @@ export class ReservationsAdminController {
 
     // Modifier un bloc de maintenance existant.
     @Patch('unavailability/:id')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     async updateUnavailability(
         @Param('id', new ParseUUIDPipe()) id: string,
 
@@ -150,8 +163,9 @@ export class ReservationsAdminController {
     // Libérer un bloc de maintenance (le véhicule redevient
     // planifiable). Aucune réservation n'est affectée.
     @Delete('unavailability/:id')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     releaseUnavailability(
         @Param('id', new ParseUUIDPipe()) id: string,
         @Req() request: AuthenticatedRequest,
@@ -170,8 +184,9 @@ export class ReservationsAdminController {
 
     // Réservé aux administrateurs.
     @Patch('by-number/:reservationNumber/reject')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     async rejectReservation(
         @Param('reservationNumber')
         reservationNumber: string,
@@ -196,8 +211,9 @@ export class ReservationsAdminController {
     // ==========================================
 
     @Patch('by-number/:reservationNumber/approve')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     async approveReservation(
         @Param('reservationNumber')
         reservationNumber: string,
@@ -217,8 +233,9 @@ export class ReservationsAdminController {
 
     // Réservé aux administrateurs.
     @Patch('by-number/:reservationNumber/confirm')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     async confirmReservation(
         @Param('reservationNumber')
         reservationNumber: string,
@@ -236,8 +253,9 @@ export class ReservationsAdminController {
     }
 
     @Patch('by-number/:reservationNumber/cancel-unpaid')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     async cancelUnpaid(
         @Param('reservationNumber')
         reservationNumber: string,
@@ -259,8 +277,9 @@ export class ReservationsAdminController {
     // L'agence est toujours déterminée par le véhicule. Toutes les règles métier sont réappliquées côté
     // serveur et les prix sont recalculés par le devis canonique.
     @Patch('by-number/:reservationNumber/edit')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     async updateReservation(
         @Param('reservationNumber')
         reservationNumber: string,
@@ -277,8 +296,9 @@ export class ReservationsAdminController {
 
     // Prévisualisation : disponibilité et écart de prix, sans écriture.
     @Post('by-number/:reservationNumber/edit/preview')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     async previewReservationEdit(
         @Param('reservationNumber')
         reservationNumber: string,
@@ -300,8 +320,9 @@ export class ReservationsAdminController {
     // Retire la réservation de la liste de travail sans la
     // supprimer ni changer son statut. Réversible.
     @Patch('by-number/:reservationNumber/archive')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     archiveReservation(
         @Param('reservationNumber')
         reservationNumber: string,
@@ -320,14 +341,49 @@ export class ReservationsAdminController {
     // ==========================================
 
     @Patch('by-number/:reservationNumber/restore')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     restoreReservation(
         @Param('reservationNumber')
         reservationNumber: string,
+        @Req()
+        request: AuthenticatedRequest,
     ) {
         return this.adminService.restoreReservation(
             reservationNumber,
+            request.user.id,
+        );
+    }
+
+    @Get('archive-preview')
+    @UseGuards(JwtAuthGuard, RolesGuard)
+    @Roles(UserRole.ADMIN)
+    async previewAutoArchive() {
+        return (
+            (await this.autoArchive?.previewUnarchivedFinalized()) ?? {
+                totalCandidates: 0,
+                eligibleCount: 0,
+                excludedCount: 0,
+                exclusionReasonCounts: {},
+                eligible: [],
+                excluded: [],
+            }
+        );
+    }
+
+    @Post('archive-reconcile')
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
+    @Roles(UserRole.ADMIN)
+    @RequireMfa()
+    async reconcileAutoArchive() {
+        return (
+            (await this.autoArchive?.reconcileFinalizedReservations()) ?? {
+                scannedCount: 0,
+                archivedCount: 0,
+                skippedCount: 0,
+                results: [],
+            }
         );
     }
 
@@ -339,8 +395,9 @@ export class ReservationsAdminController {
     // vérifie le statut et refuse toute réservation encore liée
     // à un contrat de location.
     @Delete('by-number/:reservationNumber')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     deleteReservation(
         @Param('reservationNumber')
         reservationNumber: string,

@@ -1,15 +1,27 @@
 .page {
   max-width: 820px;
   margin: 0 auto;
-  padding: 3rem 1.25rem 4rem;
+  padding: 3.5rem 1.25rem 4rem;
 }
 
 .card {
+  position: relative;
   border: 1px solid var(--panel-border);
   border-radius: var(--radius-card);
-  background: var(--panel-elevated);
+  background: var(--surface-mirror, var(--panel-elevated));
   box-shadow: var(--shadow-soft);
   padding: 2rem;
+  overflow: hidden;
+}
+
+.card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--gold-rule);
 }
 
 .badge {
@@ -19,10 +31,10 @@
   border: 1px solid var(--success-line);
   background: var(--success-bg);
   color: var(--success-text);
-  border-radius: var(--radius-field);
+  border-radius: var(--radius-badge);
   padding: .4rem .85rem;
-  font: 600 .78rem/1 var(--sans);
-  letter-spacing: .04em;
+  font: 600 .75rem/1 var(--sans);
+  letter-spacing: .08em;
   text-transform: uppercase;
 }
 
@@ -44,28 +56,28 @@
   align-items: baseline;
   gap: .75rem;
   padding: 1rem 1.15rem;
-  border: 1px dashed var(--champagne-line);
+  border: 1px dashed var(--gold-text);
   border-radius: var(--radius-card);
   background: var(--champagne-soft);
   margin-bottom: 1.5rem;
 }
 
 .reference span {
-  font: 600 .7rem/1 var(--sans);
+  font: 600 .75rem/1 var(--sans);
   letter-spacing: .1em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--muted-text);
 }
 
 .reference strong {
   font-family: var(--serif);
   font-size: 1.5rem;
-  letter-spacing: .04em;
+  letter-spacing: .06em;
 }
 
 .details {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 1rem 1.5rem;
   margin: 0 0 1.5rem;
 }
@@ -76,10 +88,10 @@
 }
 
 .details dt {
-  font: 600 .68rem/1 var(--sans);
+  font: 600 .75rem/1.2 var(--sans);
   letter-spacing: .1em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--muted-text);
   margin-bottom: .3rem;
 }
 
@@ -97,74 +109,42 @@
 .primary,
 .secondary {
   border-radius: var(--radius-button);
-  padding: .85rem 1.4rem;
+  min-height: 44px;
+  padding: .8rem 1.4rem;
   font: 600 .9rem/1 var(--sans);
+  letter-spacing: .06em;
   text-decoration: none;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
 }
 
 .primary {
-  background: var(--noir);
-  color: var(--champagne);
+  background-color: var(--champagne);
+  background-image: var(--gold-metal);
+  border: 1px solid var(--champagne);
+  color: var(--on-accent);
+  box-shadow:
+    0 8px 20px rgba(20, 17, 13, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: background .2s ease, border-color .2s ease, color .2s ease;
+}
+
+.primary:hover {
+  background-color: var(--ink);
+  background-image: none;
+  border-color: var(--ink);
+  color: var(--ivory);
 }
 
 .secondary {
   border: 1px solid var(--line-strong);
+  background: transparent;
   color: var(--ink);
+  transition: border-color .2s ease, background .2s ease;
 }
 
-/* ==============================================================
-   COUTURE 2026 — CONFIRMATION
-   ============================================================== */
-.page {
-  padding-top: 3.5rem;
-}
-
-.card {
-  position: relative;
-  border-radius: var(--radius-card);
-  overflow: hidden;
-}
-
-.card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--gold-rule);
-}
-
-.badge {
-  letter-spacing: .12em;
-}
-
-.title {
-  letter-spacing: -.035em;
-}
-
-.reference {
-  border-radius: var(--radius-card);
-  border-color: var(--gold-text);
-}
-
-.reference strong {
-  letter-spacing: .08em;
-}
-
-.primary,
-.secondary {
-  border-radius: var(--radius-button);
-  letter-spacing: .06em;
-}
-
-.primary {
-  transition: background .2s ease, transform .2s ease;
-}
-
-.primary:hover {
-  background: #000;
-  transform: translateY(-1px);
+.secondary:hover {
+  border-color: var(--champagne-line);
+  background: var(--champagne-soft);
 }

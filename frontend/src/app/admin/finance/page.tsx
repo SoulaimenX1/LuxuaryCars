@@ -1,8 +1,41 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { Download, RotateCw, Search, X } from 'lucide-react';
 import styles from './finance.module.css';
 import { useToast } from '@/components/toast';
+import { useAdminStepUp } from '@/components/admin/AdminStepUpProvider';
+import { AdminSelect, type AdminSelectOption } from '@/components/admin-controls';
+import { AppButton, AppErrorState, AppField, AppModal, AppPagination, AppSkeleton } from '@/components/ui';
+import { VehicleIdentity } from '@/components/vehicles/VehicleIdentity';
+import {
+  downloadBlobFile,
+  downloadCsv,
+  formatAdminCurrency,
+  formatAdminDateTime,
+  formatCsvAmount,
+  formatCsvDateTime,
+  formatEnumLabel,
+  paginateItems,
+} from '@/lib/admin-utils';
+import { readApiErrorMessage } from '@/lib/error-messages';
+import { SearchParamsSync, useSyncedSearchQuery } from '@/components/SearchParamsSync';
+import {
+  adminHistoryUrl,
+  adminRentalUrl,
+  adminReservationUrl,
+  adminVehicleUrl,
+  cleanSafeId,
+  replaceQueryParams,
+  scrollAndHighlightElement,
+} from '@/lib/deep-links';
+
+const ATTESTED_METHOD_OPTIONS: AdminSelectOption[] = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'card', label: 'Card Terminal' },
+  { value: 'bank_transfer', label: 'Bank Transfer' },
+];
 
 // ==============================================================
 // TYPES & INTERFACES
@@ -36,6 +69,12 @@ export interface AgencyPaymentRequest {
   customerEmail: string;
   customerName: string;
   customerPhone: string | null;
+  vehicleId?: string | null;
+  brandId?: string | null;
+  brandName?: string | null;
+  modelName?: string | null;
+  brandLogoUrl?: string | null;
+  imageUrl?: string | null;
   vehicleName: string;
   licensePlate: string;
   decidedByName?: string | null;
@@ -61,6 +100,12 @@ export interface TransactionRecord {
   depositRefundStatus?: string | null;
   customerName: string;
   customerEmail: string;
+  vehicleId?: string | null;
+  brandId?: string | null;
+  brandName?: string | null;
+  modelName?: string | null;
+  brandLogoUrl?: string | null;
+  imageUrl?: string | null;
   vehicleName: string;
   licensePlate: string;
   recordedByName?: string | null;
@@ -73,6 +118,14 @@ export interface FinanceDocument {
   documentNumber: string;
   reservationNumber: string;
   customerName: string;
+  vehicleId?: string | null;
+  brandId?: string | null;
+  brandName?: string | null;
+  modelName?: string | null;
+  brandLogoUrl?: string | null;
+  imageUrl?: string | null;
+  vehicleName?: string;
+  licensePlate?: string;
   amount: string;
   currency: string;
   issuedAt: string;
@@ -87,6 +140,14 @@ export interface PaymentHistoryEvent {
   title: string;
   reservationNumber: string;
   customerName: string;
+  vehicleId?: string | null;
+  brandId?: string | null;
+  brandName?: string | null;
+  modelName?: string | null;
+  brandLogoUrl?: string | null;
+  imageUrl?: string | null;
+  vehicleName?: string;
+  licensePlate?: string;
   amount: string;
   reference: string;
   actor: string;
@@ -116,41 +177,42 @@ type TabKey = 'requests' | 'transactions' | 'documents' | 'history';
 // HELPERS
 // ==============================================================
 
-const euro = (val: string | number) => {
-  const num = Number(val) || 0;
-  const isWhole = num % 1 === 0;
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'EUR',
-    currencyDisplay: 'narrowSymbol',
-    minimumFractionDigits: isWhole ? 0 : 2,
-    maximumFractionDigits: 2,
-  }).format(num);
-};
+const TX_TYPE_FILTER_OPTIONS: AdminSelectOption[] = [
+  { value: 'all', label: 'All Types' },
+  { value: 'rental_payment', label: 'Rental Fee' },
+  { value: 'deposit_payment', label: 'Security Deposit' },
+  { value: 'charge_payment', label: 'Additional Charge' },
+  { value: 'refund', label: 'Refund' },
+];
 
-function formatDate(iso?: string | null) {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
+const ACTIVE_RENTAL_STATUSES = new Set(['confirmed', 'converted', 'active_rental']);
+const CLOSED_HISTORY_STATUSES = new Set([
+  'completed',
+  'cancelled',
+  'cancelled_unpaid',
+  'rejected',
+  'expired',
+  'no_show',
+]);
+const FINANCE_PAGE_SIZE = 20;
 
-async function errorOf(res: Response): Promise<string> {
-  try {
-    const data = await res.json();
-    if (typeof data.message === 'string') return data.message;
-    if (Array.isArray(data.message)) return data.message.join(', ');
-    return JSON.stringify(data.message);
-  } catch {
-    return `HTTP ${res.status}`;
+function isWithinDateRange(iso: string | null | undefined, from: string, to: string): boolean {
+  if (!from && !to) return true;
+  if (!iso) return false;
+  const ms = new Date(iso).getTime();
+  if (Number.isNaN(ms)) return false;
+  if (from) {
+    const startMs = new Date(`${from}T00:00:00`).getTime();
+    if (!Number.isNaN(startMs) && ms < startMs) return false;
   }
+  if (to) {
+    const endMs = new Date(`${to}T23:59:59.999`).getTime();
+    if (!Number.isNaN(endMs) && ms > endMs) return false;
+  }
+  return true;
 }
+
+const FINANCE_ERROR_FALLBACK = 'Unable to complete the financial action. Please try again.';
 
 // ==============================================================
 // MAIN COMPONENT
@@ -158,41 +220,38 @@ async function errorOf(res: Response): Promise<string> {
 
 export default function AdminFinancePage() {
   const toast = useToast();
+  const { ensureVerified } = useAdminStepUp();
 
   const [overview, setOverview] = useState<FinanceOverviewData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [busy, setBusy] = useState(false);
 
   // Active section tab
   const [activeTab, setActiveTab] = useState<TabKey>('requests');
+  const fallbackQuery = useSyncedSearchQuery();
+  const [urlQuery, setUrlQuery] = useState<string>(fallbackQuery);
+  const [deepLinkNotice, setDeepLinkNotice] = useState<string | null>(null);
+  const [deepLinkResAltId, setDeepLinkResAltId] = useState<string | null>(null);
+  const effectiveQuery = urlQuery || fallbackQuery;
 
   // Filters & Search
   const [requestsFilter, setRequestsFilter] = useState<'all' | 'pending' | 'decided'>('pending');
-  const [transactionsFilter, setTransactionsFilter] = useState<'all' | 'stripe' | 'manual'>('all');
+  const [transactionsFilter, setTransactionsFilter] = useState<
+    'all' | 'stripe' | 'manual' | 'rejected'
+  >('all');
+  const [transactionTypeFilter, setTransactionTypeFilter] = useState<string>('all');
   const [documentsFilter, setDocumentsFilter] = useState<'all' | 'receipt' | 'invoice'>('all');
+  const [historyFilter, setHistoryFilter] = useState<
+    'all' | 'STRIPE' | 'MANUAL' | 'PENDING' | 'REJECTED'
+  >('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
   const [search, setSearch] = useState('');
-
-  // Synchronisation depuis l'URL (?tab=transactions, ?tab=requests, ?filter=pending, etc.)
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const syncFromUrl = () => {
-      const params = new URLSearchParams(window.location.search);
-      const tab = params.get('tab');
-      if (tab === 'requests' || tab === 'transactions' || tab === 'documents' || tab === 'history') {
-        setActiveTab(tab);
-      }
-      const filter = params.get('filter');
-      if (filter === 'all' || filter === 'pending' || filter === 'decided') {
-        setRequestsFilter(filter);
-      }
-    };
-
-    syncFromUrl();
-    window.addEventListener('popstate', syncFromUrl);
-    return () => window.removeEventListener('popstate', syncFromUrl);
-  }, []);
+  const deferredSearch = useDeferredValue(search);
 
   // Modals state
   const [expandedTxId, setExpandedTxId] = useState<string | null>(null);
@@ -203,14 +262,187 @@ export default function AdminFinancePage() {
   const [rejectingRequest, setRejectingRequest] = useState<AgencyPaymentRequest | null>(null);
   const [rejectReason, setRejectReason] = useState('');
 
+  // Synchronisation depuis l'URL (?tab=..., ?filter=..., ?reservationId=..., ?transactionId=..., ?requestId=...)
+  useEffect(() => {
+    let highlightTimer: number | undefined;
+    const syncTimer = window.setTimeout(() => {
+      const params = new URLSearchParams(effectiveQuery);
+      const tab = params.get('tab');
+      const validTab =
+        tab === 'requests' || tab === 'transactions' || tab === 'documents' || tab === 'history'
+          ? (tab as TabKey)
+          : null;
+
+      if (validTab) {
+        setActiveTab(validTab);
+      }
+      const filter = params.get('filter');
+      if (filter === 'all' || filter === 'pending' || filter === 'decided') {
+        setRequestsFilter(filter);
+      }
+      if (
+        filter === 'all' ||
+        filter === 'stripe' ||
+        filter === 'manual' ||
+        filter === 'rejected'
+      ) {
+        setTransactionsFilter(filter);
+      }
+
+      if (loading || !overview) return;
+
+      const rawTxId = params.get('transactionId');
+      const txId = cleanSafeId(rawTxId);
+      const rawReqId = params.get('requestId');
+      const reqId = cleanSafeId(rawReqId);
+      const rawResId = params.get('reservationId');
+      const resId = cleanSafeId(rawResId);
+
+      if ((rawTxId && !txId) || (rawReqId && !reqId) || (rawResId && !resId)) {
+        setDeepLinkResAltId(null);
+        setDeepLinkNotice('The requested financial link identifier is invalid.');
+        return;
+      }
+
+      if (txId) {
+        const txIdx = overview.transactions.findIndex((item) => item.id === txId);
+        const tx = txIdx >= 0 ? overview.transactions[txIdx] : null;
+        if (!tx) {
+          setDeepLinkResAltId(null);
+          setDeepLinkNotice(`Transaction ID "${txId}" was not found in the ledger.`);
+          return;
+        }
+        setDeepLinkNotice(null);
+        setDeepLinkResAltId(null);
+        setActiveTab('transactions');
+        setTransactionsFilter('all');
+        setTransactionTypeFilter('all');
+        setDateFrom('');
+        setDateTo('');
+        setSearch('');
+        setCurrentPage(Math.floor(txIdx / FINANCE_PAGE_SIZE) + 1);
+        setExpandedTxId(tx.id);
+        highlightTimer = window.setTimeout(() => {
+          scrollAndHighlightElement(`tr[data-finance-tx-id="${CSS.escape(tx.id)}"]`);
+        }, 140);
+        return;
+      }
+
+      if (reqId) {
+        const reqIdx = overview.requests.findIndex((item) => item.id === reqId);
+        const req = reqIdx >= 0 ? overview.requests[reqIdx] : null;
+        if (!req) {
+          setDeepLinkResAltId(null);
+          setDeepLinkNotice(`Agency payment request "${reqId}" was not found.`);
+          return;
+        }
+        setDeepLinkNotice(null);
+        setDeepLinkResAltId(null);
+        setActiveTab('requests');
+        setRequestsFilter('all');
+        setDateFrom('');
+        setDateTo('');
+        setSearch('');
+        setCurrentPage(Math.floor(reqIdx / FINANCE_PAGE_SIZE) + 1);
+        highlightTimer = window.setTimeout(() => {
+          scrollAndHighlightElement(`tr[data-finance-request-id="${CSS.escape(req.id)}"]`);
+        }, 140);
+        return;
+      }
+
+      if (resId) {
+        const reqIdx = overview.requests.findIndex((item) => item.id === resId);
+        const reqMatch = reqIdx >= 0 ? overview.requests[reqIdx] : null;
+        const txIdx = overview.transactions.findIndex((item) => item.reservationId === resId);
+        const txMatch = txIdx >= 0 ? overview.transactions[txIdx] : null;
+        const targetTab = validTab ?? (reqMatch ? 'requests' : txMatch ? 'transactions' : null);
+
+        if (targetTab === 'transactions' && txMatch) {
+          setDeepLinkNotice(null);
+          setDeepLinkResAltId(null);
+          setActiveTab('transactions');
+          setTransactionsFilter('all');
+          setTransactionTypeFilter('all');
+          setDateFrom('');
+          setDateTo('');
+          setSearch('');
+          setCurrentPage(Math.floor(txIdx / FINANCE_PAGE_SIZE) + 1);
+          setExpandedTxId(txMatch.id);
+          highlightTimer = window.setTimeout(() => {
+            scrollAndHighlightElement(`tr[data-finance-tx-id="${CSS.escape(txMatch.id)}"]`);
+          }, 140);
+          return;
+        }
+
+        if (reqMatch && (!validTab || validTab === 'requests')) {
+          setDeepLinkNotice(null);
+          setDeepLinkResAltId(null);
+          setActiveTab('requests');
+          setRequestsFilter('all');
+          setDateFrom('');
+          setDateTo('');
+          setSearch('');
+          setCurrentPage(Math.floor(reqIdx / FINANCE_PAGE_SIZE) + 1);
+          highlightTimer = window.setTimeout(() => {
+            scrollAndHighlightElement(`tr[data-finance-request-id="${CSS.escape(reqMatch.id)}"]`);
+          }, 140);
+          return;
+        }
+
+        if (txMatch) {
+          setDeepLinkNotice(null);
+          setDeepLinkResAltId(null);
+          setActiveTab('transactions');
+          setTransactionsFilter('all');
+          setTransactionTypeFilter('all');
+          setDateFrom('');
+          setDateTo('');
+          setSearch('');
+          setCurrentPage(Math.floor(txIdx / FINANCE_PAGE_SIZE) + 1);
+          setExpandedTxId(txMatch.id);
+          highlightTimer = window.setTimeout(() => {
+            scrollAndHighlightElement(`tr[data-finance-tx-id="${CSS.escape(txMatch.id)}"]`);
+          }, 140);
+          return;
+        }
+
+        setDeepLinkResAltId(resId);
+        setDeepLinkNotice(
+          `No counter payment request or settled transaction exists yet for reservation ID "${resId}". You can inspect its Reservation Financial Dossier directly.`,
+        );
+        return;
+      }
+
+      setDeepLinkNotice(null);
+      setDeepLinkResAltId(null);
+    }, 0);
+    return () => {
+      window.clearTimeout(syncTimer);
+      if (highlightTimer) window.clearTimeout(highlightTimer);
+    };
+  }, [effectiveQuery, loading, overview]);
+
+  useEffect(() => {
+    if (!approvingReal && !rejectingRequest) return;
+    function handleEscape(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !busy) {
+        setApprovingReal(null);
+        setRejectingRequest(null);
+      }
+    }
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [approvingReal, rejectingRequest, busy]);
+
   // ============================================================
   // LOAD DATA
   // ============================================================
 
   const loadOverview = useCallback(async () => {
+    setRefreshing(true);
     try {
       const res = await fetch('/api/admin/operations/finance/overview', { cache: 'no-store' });
-      if (!res.ok) throw new Error(await errorOf(res));
+      if (!res.ok) throw new Error(await readApiErrorMessage(res, FINANCE_ERROR_FALLBACK));
       const data: FinanceOverviewData = await res.json();
       setOverview(data);
       setError('');
@@ -219,6 +451,7 @@ export default function AdminFinancePage() {
       setError(msg);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -227,7 +460,7 @@ export default function AdminFinancePage() {
     (async () => {
       try {
         const res = await fetch('/api/admin/operations/finance/overview', { cache: 'no-store' });
-        if (!res.ok) throw new Error(await errorOf(res));
+        if (!res.ok) throw new Error(await readApiErrorMessage(res, FINANCE_ERROR_FALLBACK));
         const data: FinanceOverviewData = await res.json();
         if (!cancelled) {
           setOverview(data);
@@ -255,6 +488,9 @@ export default function AdminFinancePage() {
   async function submitApproveReal(e: FormEvent) {
     e.preventDefault();
     if (!approvingReal) return;
+    if (!(await ensureVerified({ actionLabel: `Approve manual payment for ${approvingReal.reservationNumber}` }))) {
+      return;
+    }
 
     setBusy(true);
     setError('');
@@ -271,7 +507,7 @@ export default function AdminFinancePage() {
           }),
         },
       );
-      if (!res.ok) throw new Error(await errorOf(res));
+      if (!res.ok) throw new Error(await readApiErrorMessage(res, FINANCE_ERROR_FALLBACK));
       const result = await res.json();
       toast.success(result.message || 'Real manual payment recorded and confirmed.', 'Manual Payment Approved');
       setSuccess(`Verified manual payment recorded for ${approvingReal.reservationNumber}.`);
@@ -295,6 +531,9 @@ export default function AdminFinancePage() {
       toast.error('A rejection reason is mandatory.', 'Validation Error');
       return;
     }
+    if (!(await ensureVerified({ actionLabel: `Reject payment request for ${rejectingRequest.reservationNumber}` }))) {
+      return;
+    }
 
     setBusy(true);
     setError('');
@@ -308,7 +547,7 @@ export default function AdminFinancePage() {
           body: JSON.stringify({ reason }),
         },
       );
-      if (!res.ok) throw new Error(await errorOf(res));
+      if (!res.ok) throw new Error(await readApiErrorMessage(res, FINANCE_ERROR_FALLBACK));
       const result = await res.json();
       toast.success(result.message || 'Request rejected. Customer notified.', 'Agency Payment');
       setSuccess(`Agency payment request for ${rejectingRequest.reservationNumber} rejected.`);
@@ -329,29 +568,23 @@ export default function AdminFinancePage() {
   // ============================================================
 
   async function handleDownloadDocument(url: string, filename: string) {
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(await errorOf(res));
-      const blob = await res.blob();
-      const blobUrl = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(blobUrl);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to download document';
-      toast.error(msg, 'Download Error');
+    const result = await downloadBlobFile(url, filename);
+    if (!result.ok) {
+      toast.error(result.message, result.title || 'Download Error');
     }
+  }
+
+  function switchTab(nextTab: TabKey) {
+    setActiveTab(nextTab);
+    setCurrentPage(1);
+    replaceQueryParams({ tab: nextTab });
   }
 
   // ============================================================
   // FILTERED LISTS
   // ============================================================
 
-  const query = search.trim().toLowerCase();
+  const query = deferredSearch.trim().toLowerCase();
 
   // A. Filtered Requests
   const filteredRequests = useMemo(() => {
@@ -359,6 +592,7 @@ export default function AdminFinancePage() {
     return overview.requests.filter((r) => {
       if (requestsFilter === 'pending' && r.agencyPaymentStatus !== 'agency_payment_requested') return false;
       if (requestsFilter === 'decided' && r.agencyPaymentStatus === 'agency_payment_requested') return false;
+      if (!isWithinDateRange(r.agencyPaymentRequestedAt || r.createdAt, dateFrom, dateTo)) return false;
       if (!query) return true;
       return (
         r.reservationNumber.toLowerCase().includes(query) ||
@@ -368,7 +602,7 @@ export default function AdminFinancePage() {
         (r.agencyPaymentAgencyName?.toLowerCase() || '').includes(query)
       );
     });
-  }, [overview, requestsFilter, query]);
+  }, [overview, requestsFilter, dateFrom, dateTo, query]);
 
   // B. Filtered Transactions
   const filteredTransactions = useMemo(() => {
@@ -376,6 +610,9 @@ export default function AdminFinancePage() {
     return overview.transactions.filter((tx) => {
       if (transactionsFilter === 'stripe' && tx.integrityStatus !== 'STRIPE_VERIFIED') return false;
       if (transactionsFilter === 'manual' && tx.integrityStatus !== 'MANUAL_VERIFIED') return false;
+      if (transactionsFilter === 'rejected' && tx.integrityStatus !== 'FAILED_REJECTED') return false;
+      if (transactionTypeFilter !== 'all' && tx.type !== transactionTypeFilter) return false;
+      if (!isWithinDateRange(tx.paidAt, dateFrom, dateTo)) return false;
       if (!query) return true;
       return (
         (tx.reference?.toLowerCase() || '').includes(query) ||
@@ -385,7 +622,7 @@ export default function AdminFinancePage() {
         tx.vehicleName.toLowerCase().includes(query)
       );
     });
-  }, [overview, transactionsFilter, query]);
+  }, [overview, transactionsFilter, transactionTypeFilter, dateFrom, dateTo, query]);
 
   // C. Filtered Documents
   const filteredDocuments = useMemo(() => {
@@ -393,53 +630,295 @@ export default function AdminFinancePage() {
     return overview.documents.filter((doc) => {
       if (documentsFilter === 'receipt' && doc.documentType !== 'receipt') return false;
       if (documentsFilter === 'invoice' && doc.documentType !== 'invoice') return false;
+      if (!isWithinDateRange(doc.issuedAt, dateFrom, dateTo)) return false;
       if (!query) return true;
       return (
         doc.documentNumber.toLowerCase().includes(query) ||
         doc.reservationNumber.toLowerCase().includes(query) ||
-        doc.customerName.toLowerCase().includes(query)
+        doc.customerName.toLowerCase().includes(query) ||
+        (doc.vehicleName?.toLowerCase() || '').includes(query) ||
+        (doc.licensePlate?.toLowerCase() || '').includes(query)
       );
     });
-  }, [overview, documentsFilter, query]);
+  }, [overview, documentsFilter, dateFrom, dateTo, query]);
 
   // D. Filtered History
   const filteredHistory = useMemo(() => {
     if (!overview?.history) return [];
     return overview.history.filter((ev) => {
+      if (historyFilter !== 'all' && ev.badge !== historyFilter) return false;
+      if (!isWithinDateRange(ev.timestamp, dateFrom, dateTo)) return false;
       if (!query) return true;
       return (
         ev.title.toLowerCase().includes(query) ||
         ev.reservationNumber.toLowerCase().includes(query) ||
         ev.customerName.toLowerCase().includes(query) ||
+        (ev.vehicleName?.toLowerCase() || '').includes(query) ||
+        (ev.licensePlate?.toLowerCase() || '').includes(query) ||
         ev.reference.toLowerCase().includes(query) ||
         ev.actor.toLowerCase().includes(query) ||
         ev.notes.toLowerCase().includes(query)
       );
     });
-  }, [overview, query]);
+  }, [overview, historyFilter, dateFrom, dateTo, query]);
+
+  const pagedRequests = useMemo(
+    () => paginateItems(filteredRequests, currentPage, FINANCE_PAGE_SIZE),
+    [filteredRequests, currentPage],
+  );
+  const pagedTransactions = useMemo(
+    () => paginateItems(filteredTransactions, currentPage, FINANCE_PAGE_SIZE),
+    [filteredTransactions, currentPage],
+  );
+  const pagedDocuments = useMemo(
+    () => paginateItems(filteredDocuments, currentPage, FINANCE_PAGE_SIZE),
+    [filteredDocuments, currentPage],
+  );
+  const pagedHistory = useMemo(
+    () => paginateItems(filteredHistory, currentPage, FINANCE_PAGE_SIZE),
+    [filteredHistory, currentPage],
+  );
+
+  function handleExportCsv() {
+    const today = new Date().toISOString().slice(0, 10);
+    if (activeTab === 'requests') {
+      const ok = downloadCsv(
+        `luxecars-finance-requests-${today}.csv`,
+        [
+          'Reservation #',
+          'Reservation Status',
+          'Agency Payment Status',
+          'Customer',
+          'Email',
+          'Vehicle',
+          'Plate',
+          'Agency',
+          'Rental (EUR)',
+          'Deposit (EUR)',
+          'Total Due (EUR)',
+          'Requested At',
+          'Deadline',
+        ],
+        filteredRequests.map((r) => [
+          r.reservationNumber,
+          formatEnumLabel(r.status),
+          formatEnumLabel(r.agencyPaymentStatus),
+          r.customerName,
+          r.customerEmail,
+          r.vehicleName,
+          r.licensePlate ?? '',
+          r.agencyPaymentAgencyName ?? 'Agency Counter',
+          formatCsvAmount(r.totalAmount),
+          formatCsvAmount(r.depositAmount),
+          formatCsvAmount(r.totalDue),
+          formatCsvDateTime(r.agencyPaymentRequestedAt ?? r.createdAt),
+          formatCsvDateTime(r.paymentDeadlineAt),
+        ]),
+      );
+      if (ok) {
+        toast.success(`Exported ${filteredRequests.length} agency request(s).`, 'Export Complete');
+      } else {
+        toast.info('No matching agency requests to export.', 'Nothing to Export');
+      }
+      return;
+    }
+
+    if (activeTab === 'transactions') {
+      const ok = downloadCsv(
+        `luxecars-finance-transactions-${today}.csv`,
+        [
+          'Reference',
+          'Reservation #',
+          'Reservation Status',
+          'Type',
+          'Integrity Status',
+          'Method',
+          'Amount (EUR)',
+          'Rental (EUR)',
+          'Deposit (EUR)',
+          'Customer',
+          'Email',
+          'Vehicle',
+          'Plate',
+          'Paid At',
+          'Recorded By',
+          'Notes',
+        ],
+        filteredTransactions.map((tx) => [
+          tx.reference ?? tx.id,
+          tx.reservationNumber,
+          formatEnumLabel(tx.reservationStatus),
+          formatEnumLabel(tx.type),
+          formatEnumLabel(tx.integrityStatus),
+          formatEnumLabel(tx.method),
+          formatCsvAmount(tx.amount),
+          formatCsvAmount(tx.rentalAmount),
+          formatCsvAmount(tx.depositAmount),
+          tx.customerName,
+          tx.customerEmail,
+          tx.vehicleName,
+          tx.licensePlate ?? '',
+          formatCsvDateTime(tx.paidAt),
+          tx.recordedByName ?? '',
+          tx.notes ?? '',
+        ]),
+      );
+      if (ok) {
+        toast.success(`Exported ${filteredTransactions.length} transaction(s).`, 'Export Complete');
+      } else {
+        toast.info('No matching transactions to export.', 'Nothing to Export');
+      }
+      return;
+    }
+
+    if (activeTab === 'documents') {
+      const ok = downloadCsv(
+        `luxecars-finance-documents-${today}.csv`,
+        [
+          'Document #',
+          'Type',
+          'Reservation #',
+          'Customer',
+          'Vehicle',
+          'Plate',
+          'Currency',
+          'Amount',
+          'Issued At',
+        ],
+        filteredDocuments.map((d) => [
+          d.documentNumber,
+          formatEnumLabel(d.documentType),
+          d.reservationNumber,
+          d.customerName,
+          d.vehicleName ?? '',
+          d.licensePlate ?? '',
+          d.currency || 'EUR',
+          formatCsvAmount(d.amount),
+          formatCsvDateTime(d.issuedAt),
+        ]),
+      );
+      if (ok) {
+        toast.success(`Exported ${filteredDocuments.length} document(s).`, 'Export Complete');
+      } else {
+        toast.info('No matching documents to export.', 'Nothing to Export');
+      }
+      return;
+    }
+
+    const ok = downloadCsv(
+      `luxecars-finance-history-${today}.csv`,
+      [
+        'Timestamp',
+        'Badge',
+        'Title',
+        'Reservation #',
+        'Customer',
+        'Vehicle',
+        'Plate',
+        'Reference',
+        'Amount (EUR)',
+        'Actor',
+        'Notes',
+      ],
+      filteredHistory.map((ev) => [
+        formatCsvDateTime(ev.timestamp),
+        formatEnumLabel(ev.badge),
+        ev.title,
+        ev.reservationNumber,
+        ev.customerName,
+        ev.vehicleName ?? '',
+        ev.licensePlate ?? '',
+        ev.reference,
+        formatCsvAmount(ev.amount),
+        ev.actor,
+        ev.notes,
+      ]),
+    );
+    if (ok) {
+      toast.success(`Exported ${filteredHistory.length} history event(s).`, 'Export Complete');
+    } else {
+      toast.info('No matching history events to export.', 'Nothing to Export');
+    }
+  }
 
   const stats = overview?.stats;
   const pendingCount = stats?.pendingRequestsCount ?? 0;
+  const rejectedTxCount =
+    overview?.transactions?.filter((t) => t.integrityStatus === 'FAILED_REJECTED').length || 0;
 
   return (
-    <div className={styles.page}>
+    <main className={styles.page}>
+      <SearchParamsSync onQueryChange={setUrlQuery} />
       {/* ========================================================
           1. HEADER & INTRO
           ======================================================== */}
       <header className={styles.hero}>
-        <h1 className={styles.title}>
-          Payments &amp; <span>Reconciliation</span>
-        </h1>
+        <div>
+          <span className={styles.eyebrow}>
+            <Link href="/admin">Dashboard</Link> · Treasury
+          </span>
+          <h1 className={styles.title}>
+            Payments &amp; <em>Ledger</em>
+          </h1>
+        </div>
+        <div className={styles.heroActions}>
+          <button
+            type="button"
+            className={styles.heroActionBtn}
+            onClick={handleExportCsv}
+            disabled={loading || !overview}
+            title="Export CSV"
+          >
+            <Download size={14} />
+            <span>Export CSV</span>
+          </button>
+          <button
+            type="button"
+            className={styles.heroActionBtn}
+            onClick={() => void loadOverview()}
+            disabled={loading || refreshing}
+            title="Refresh financial ledger"
+          >
+            <RotateCw size={14} className={refreshing ? 'animate-spin' : ''} />
+            <span>{refreshing ? 'Syncing…' : 'Refresh'}</span>
+          </button>
+        </div>
       </header>
 
       {/* ========================================================
           NOTIFICATIONS / ALERTS
           ======================================================== */}
-      {error && (
+      {deepLinkNotice && (
+        <div className="luxDeepLinkBanner" role="status">
+          <span>{deepLinkNotice}</span>
+          <div className="luxDeepLinkBannerActions">
+            {deepLinkResAltId && (
+              <Link
+                href={adminReservationUrl({ reservationId: deepLinkResAltId, tab: 'finance' })}
+                className="luxDeepLinkResetBtn"
+              >
+                Open Reservation Financial Dossier →
+              </Link>
+            )}
+            <button
+              type="button"
+              className="luxDeepLinkResetBtn"
+              onClick={() => {
+                setDeepLinkNotice(null);
+                setDeepLinkResAltId(null);
+                replaceQueryParams({ reservationId: null, transactionId: null, requestId: null });
+              }}
+            >
+              Show All Records
+            </button>
+          </div>
+        </div>
+      )}
+      {error && overview && (
         <div className={styles.error} role="alert">
           <span>{error}</span>
-          <button type="button" className={styles.alertClose} onClick={() => setError('')}>
-            ✕
+          <button type="button" className={styles.alertClose} onClick={() => setError('')} aria-label="Dismiss error">
+            <X size={15} />
           </button>
         </div>
       )}
@@ -447,121 +926,123 @@ export default function AdminFinancePage() {
       {success && (
         <div className={styles.success} role="status">
           <span>{success}</span>
-          <button type="button" className={styles.alertClose} onClick={() => setSuccess('')}>
-            ✕
+          <button type="button" className={styles.alertClose} onClick={() => setSuccess('')} aria-label="Dismiss status message">
+            <X size={15} />
           </button>
         </div>
       )}
 
-      {/* ========================================================
-          2. KPI / METRICS RIBBON
-          ======================================================== */}
-      <section className={styles.kpiRibbon}>
-        <div className={`${styles.kpiCard} ${styles.kpiCardHighlight}`}>
-          <span className={styles.kpiLabel}>Total Verified Revenue</span>
-          <span className={`${styles.kpiValue} ${styles.kpiValueGold}`}>
-            {euro(stats?.totalVerifiedRevenueEur || 0)}
-          </span>
-          <span className={styles.kpiSub}>Stripe gateway + verified counter payments</span>
-        </div>
-
-        <div className={styles.kpiCard}>
-          <span className={styles.kpiLabel}>Verified Stripe Gateway</span>
-          <span className={styles.kpiValue}>
-            {euro(stats?.verifiedStripeEur || 0)}
-          </span>
-          <span className={styles.kpiSub}>
-            {stats?.verifiedStripeCount || 0} external card settlements
-          </span>
-        </div>
-
-        <div className={styles.kpiCard}>
-          <span className={styles.kpiLabel}>Manual Agency Payments</span>
-          <span className={styles.kpiValue}>
-            {euro(stats?.verifiedManualEur || 0)}
-          </span>
-          <span className={styles.kpiSub}>
-            {stats?.verifiedManualCount || 0} physically verified at agency counter
-          </span>
-        </div>
-
-        <div className={`${styles.kpiCard} ${pendingCount > 0 ? styles.kpiCardWarning : ''}`}>
-          <span className={styles.kpiLabel}>
-            Agency Requests
-            {pendingCount > 0 && <span className={styles.badgePending}>{pendingCount} PENDING</span>}
-          </span>
-          <span className={styles.kpiValue}>{pendingCount}</span>
-          <span className={styles.kpiSub}>
-            {pendingCount > 0 ? 'Awaiting administrative verification' : 'All requests decided'}
-          </span>
-        </div>
-      </section>
-
-      {/* ========================================================
-          3. TABS NAVIGATION
-          ======================================================== */}
-      <nav className={styles.tabsNav} aria-label="Finance sections">
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('requests');
-            setSearch('');
+      {loading && !overview ? (
+        <>
+          <section className={styles.kpiRibbon} aria-label="Loading financial metrics">
+            <AppSkeleton height="92px" />
+            <AppSkeleton height="92px" />
+            <AppSkeleton height="92px" />
+            <AppSkeleton height="92px" />
+          </section>
+          <section className={styles.panel} aria-label="Loading financial records">
+            <AppSkeleton height="36px" width="40%" />
+            <AppSkeleton height="240px" />
+          </section>
+        </>
+      ) : error && !overview ? (
+        <AppErrorState
+          title="Could not load financial ledger"
+          message={error}
+          onRetry={() => {
+            setError('');
+            setLoading(true);
+            void loadOverview();
           }}
-          className={`${styles.tabBtn} ${activeTab === 'requests' ? styles.tabBtnActive : ''}`}
-        >
-          <span>Payment Requests</span>
-          {pendingCount > 0 ? (
-            <span className={styles.badgePending}>{pendingCount}</span>
-          ) : (
-            <span className={styles.badgeCount}>{overview?.requests?.length || 0}</span>
-          )}
-        </button>
+          retrying={loading || refreshing}
+        />
+      ) : (
+        <>
+          {/* ========================================================
+              2. KPI / METRICS RIBBON
+              ======================================================== */}
+          <section className={styles.kpiRibbon}>
+            <div className={`${styles.kpiCard} ${styles.kpiCardHighlight}`}>
+              <span className={styles.kpiLabel}>Total Verified Revenue</span>
+              <span className={`${styles.kpiValue} ${styles.kpiValueGold}`}>
+                {formatAdminCurrency(stats?.totalVerifiedRevenueEur || 0)}
+              </span>
+              <span className={styles.kpiSub}>Stripe + counter</span>
+            </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('transactions');
-            setSearch('');
-          }}
-          className={`${styles.tabBtn} ${activeTab === 'transactions' ? styles.tabBtnActive : ''}`}
-        >
-          <span>Transactions Ledger</span>
-          <span className={styles.badgeCount}>{overview?.transactions?.length || 0}</span>
-        </button>
+            <div className={styles.kpiCard}>
+              <span className={styles.kpiLabel}>Verified Stripe Gateway</span>
+              <span className={styles.kpiValue}>
+                {formatAdminCurrency(stats?.verifiedStripeEur || 0)}
+              </span>
+              <span className={styles.kpiSub}>
+                {stats?.verifiedStripeCount || 0} card settlements
+              </span>
+            </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('documents');
-            setSearch('');
-          }}
-          className={`${styles.tabBtn} ${activeTab === 'documents' ? styles.tabBtnActive : ''}`}
-        >
-          <span>Receipts & Invoices</span>
-          <span className={styles.badgeCount}>{overview?.documents?.length || 0}</span>
-        </button>
+            <div className={styles.kpiCard}>
+              <span className={styles.kpiLabel}>Manual Agency Payments</span>
+              <span className={styles.kpiValue}>
+                {formatAdminCurrency(stats?.verifiedManualEur || 0)}
+              </span>
+              <span className={styles.kpiSub}>
+                {stats?.verifiedManualCount || 0} counter receipts
+              </span>
+            </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('history');
-            setSearch('');
-          }}
-          className={`${styles.tabBtn} ${activeTab === 'history' ? styles.tabBtnActive : ''}`}
-        >
-          <span>Payment History</span>
-          <span className={styles.badgeCount}>{overview?.history?.length || 0}</span>
-        </button>
-      </nav>
+            <div className={`${styles.kpiCard} ${pendingCount > 0 ? styles.kpiCardWarning : ''}`}>
+              <span className={styles.kpiLabel}>Agency Requests</span>
+              <span className={styles.kpiValue}>{pendingCount}</span>
+              <span className={styles.kpiSub}>
+                {pendingCount > 0 ? 'Pending review' : 'All settled'}
+              </span>
+            </div>
+          </section>
 
-      {/* ========================================================
-          LOADING STATE
-          ======================================================== */}
-      {loading && !overview && (
-        <div className={styles.loadingSpinner}>
-          <span>Loading financial records...</span>
-        </div>
-      )}
+          {/* ========================================================
+              3. TABS NAVIGATION
+              ======================================================== */}
+          <nav className={styles.tabsNav} aria-label="Finance sections">
+            <button
+              type="button"
+              onClick={() => switchTab('requests')}
+              className={`${styles.tabBtn} ${activeTab === 'requests' ? styles.tabBtnActive : ''}`}
+            >
+              <span>Payment Requests</span>
+              {pendingCount > 0 ? (
+                <span className={styles.badgePending}>{pendingCount}</span>
+              ) : (
+                <span className={styles.badgeCount}>{overview?.requests?.length || 0}</span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => switchTab('transactions')}
+              className={`${styles.tabBtn} ${activeTab === 'transactions' ? styles.tabBtnActive : ''}`}
+            >
+              <span>Transactions Ledger</span>
+              <span className={styles.badgeCount}>{overview?.transactions?.length || 0}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => switchTab('documents')}
+              className={`${styles.tabBtn} ${activeTab === 'documents' ? styles.tabBtnActive : ''}`}
+            >
+              <span>Receipts &amp; Invoices</span>
+              <span className={styles.badgeCount}>{overview?.documents?.length || 0}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => switchTab('history')}
+              className={`${styles.tabBtn} ${activeTab === 'history' ? styles.tabBtnActive : ''}`}
+            >
+              <span>Payment History</span>
+              <span className={styles.badgeCount}>{overview?.history?.length || 0}</span>
+            </button>
+          </nav>
 
       {/* ========================================================
           SECTION A: PAYMENT REQUESTS
@@ -570,41 +1051,90 @@ export default function AdminFinancePage() {
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
             <div className={styles.panelTitleGroup}>
-              <h2 className={styles.panelTitle}>Pay at Agency Requests</h2>
-              <p className={styles.panelSubtitle}>
-                Customer booking requests selecting in-person counter settlement. Approve via verified physical payment attestation, or reject with reason.
-              </p>
+              <h2 className={styles.panelTitle}>Agency Requests</h2>
             </div>
 
             <div className={styles.filterBar}>
-              <div className={styles.searchBox}>
-                <input
-                  type="text"
-                  placeholder="Search reservation, customer, agency..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className={styles.searchInput}
-                />
+              <div className={styles.filterRowPrimary}>
+                <div className={styles.searchBox}>
+                  <Search size={14} className={styles.searchIcon} aria-hidden="true" />
+                  <input
+                    type="text"
+                    placeholder="Search reservation, customer, agency..."
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className={styles.searchInput}
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      className={styles.searchClearBtn}
+                      onClick={() => {
+                        setSearch('');
+                        setCurrentPage(1);
+                      }}
+                      aria-label="Clear search"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+
+                <div className={styles.dateRangeGroup}>
+                  <input
+                    type="date"
+                    aria-label="Filter from date"
+                    value={dateFrom}
+                    onChange={(e) => {
+                      setDateFrom(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className={styles.dateInput}
+                  />
+                  <span className={styles.dateSep} aria-hidden="true">–</span>
+                  <input
+                    type="date"
+                    aria-label="Filter to date"
+                    value={dateTo}
+                    onChange={(e) => {
+                      setDateTo(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className={styles.dateInput}
+                  />
+                </div>
               </div>
 
               <div className={styles.pillGroup}>
                 <button
                   type="button"
-                  onClick={() => setRequestsFilter('pending')}
+                  onClick={() => {
+                    setRequestsFilter('pending');
+                    setCurrentPage(1);
+                  }}
                   className={`${styles.pillBtn} ${requestsFilter === 'pending' ? styles.pillBtnActive : ''}`}
                 >
                   Pending Action ({overview?.requests?.filter((r) => r.agencyPaymentStatus === 'agency_payment_requested').length || 0})
                 </button>
                 <button
                   type="button"
-                  onClick={() => setRequestsFilter('decided')}
+                  onClick={() => {
+                    setRequestsFilter('decided');
+                    setCurrentPage(1);
+                  }}
                   className={`${styles.pillBtn} ${requestsFilter === 'decided' ? styles.pillBtnActive : ''}`}
                 >
                   Decision History ({overview?.requests?.filter((r) => r.agencyPaymentStatus !== 'agency_payment_requested').length || 0})
                 </button>
                 <button
                   type="button"
-                  onClick={() => setRequestsFilter('all')}
+                  onClick={() => {
+                    setRequestsFilter('all');
+                    setCurrentPage(1);
+                  }}
                   className={`${styles.pillBtn} ${requestsFilter === 'all' ? styles.pillBtnActive : ''}`}
                 >
                   All Requests ({overview?.requests?.length || 0})
@@ -620,23 +1150,29 @@ export default function AdminFinancePage() {
                 <tr>
                   <th className={styles.thAgencyRes}>Reservation &amp; Date</th>
                   <th className={styles.thAgencyCust}>Customer &amp; Agency</th>
-                  <th className={styles.thAgencyVeh}>Vehicle &amp; Purpose</th>
+                  <th className={styles.thAgencyVeh}>Vehicle</th>
                   <th className={styles.thAgencyFin}>Amounts &amp; Status</th>
                   <th className={styles.thAgencyAct}>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredRequests.map((req) => {
+                {pagedRequests.items.map((req) => {
                   const isPending = req.agencyPaymentStatus === 'agency_payment_requested';
                   const isApproved = req.agencyPaymentStatus === 'approved';
                   const isRejected = req.agencyPaymentStatus === 'rejected';
 
                   return (
-                    <tr key={req.id}>
+                    <tr key={req.id} data-finance-request-id={req.id}>
                       <td>
-                        <span className={styles.monoRef}>{req.reservationNumber}</span>
+                        <Link
+                          href={adminReservationUrl({ reservationId: req.id, tab: 'finance' })}
+                          className={styles.inlineRefLink}
+                          title={`Open ${req.reservationNumber} Financial Dossier`}
+                        >
+                          {req.reservationNumber}
+                        </Link>
                         <div className={styles.secondaryText}>
-                          {formatDate(req.agencyPaymentRequestedAt || req.createdAt)}
+                          {formatAdminDateTime(req.agencyPaymentRequestedAt || req.createdAt)}
                         </div>
                       </td>
                       <td>
@@ -647,16 +1183,22 @@ export default function AdminFinancePage() {
                         </div>
                       </td>
                       <td>
-                        <div className={styles.primaryText}>{req.vehicleName}</div>
-                        <span className={styles.monoRef}>{req.licensePlate}</span>
-                        <div className={styles.secondaryText} style={{ marginTop: '2px' }}>
-                          Settlement Balance
-                        </div>
+                        <VehicleIdentity
+                          variant="compact"
+                          size="sm"
+                          vehicleId={req.vehicleId}
+                          brandName={req.brandName}
+                          modelName={req.modelName}
+                          vehicleName={req.vehicleName}
+                          brandLogoUrl={req.brandLogoUrl}
+                          imageUrl={req.imageUrl}
+                          licensePlate={req.licensePlate}
+                        />
                       </td>
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                           <span className={`${styles.amountStrong} ${styles.kpiValueGold}`}>
-                            {euro(req.totalDue)}
+                            {formatAdminCurrency(req.totalDue)}
                           </span>
                           {isPending && (
                             <span className={`${styles.badge} ${styles.badgePendingState}`}>
@@ -675,17 +1217,17 @@ export default function AdminFinancePage() {
                           )}
                         </div>
                         <div className={styles.secondaryText} style={{ marginTop: '3px' }}>
-                          Rental: {euro(req.totalAmount)} · Dep: {euro(req.depositAmount)}
+                          Rental: {formatAdminCurrency(req.totalAmount)} · Dep: {formatAdminCurrency(req.depositAmount)}
                         </div>
                         {req.paymentDeadlineAt && (
-                          <div className={styles.secondaryText} style={{ fontSize: '10.5px', color: '#b45309', marginTop: '1px' }}>
-                            Deadline: {formatDate(req.paymentDeadlineAt)}
+                          <div className={styles.secondaryText} style={{ fontSize: '11.5px', color: 'var(--admin-warning-ink)', marginTop: '1px' }}>
+                            Deadline: {formatAdminDateTime(req.paymentDeadlineAt)}
                           </div>
                         )}
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         {isPending ? (
-                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px' }}>
+                          <div className={styles.actionGroup}>
                             <button
                               type="button"
                               onClick={() => {
@@ -695,10 +1237,9 @@ export default function AdminFinancePage() {
                               }}
                               disabled={busy}
                               className={styles.btnPrimary}
-                              style={{ width: '100%', maxWidth: '140px', padding: '6px 10px', fontSize: '11.5px', textAlign: 'center' }}
-                              title="Officially approve with collected payment attestation"
+                              title="Approve with collected counter payment attestation"
                             >
-                              Review &amp; Settle →
+                              Approve Payment
                             </button>
                             <button
                               type="button"
@@ -707,10 +1248,10 @@ export default function AdminFinancePage() {
                                 setRejectReason('');
                               }}
                               disabled={busy}
-                              className={styles.btnLinkDanger}
+                              className={styles.btnDanger}
                               title="Reject request with mandatory reason"
                             >
-                              Reject Request
+                              Reject
                             </button>
                           </div>
                         ) : (
@@ -740,7 +1281,7 @@ export default function AdminFinancePage() {
 
           {/* Mobile & Tablet Responsive Cards */}
           <div className={styles.mobileCardView}>
-            {filteredRequests.map((req) => {
+            {pagedRequests.items.map((req) => {
               const isPending = req.agencyPaymentStatus === 'agency_payment_requested';
               const isApproved = req.agencyPaymentStatus === 'approved';
               const isRejected = req.agencyPaymentStatus === 'rejected';
@@ -749,9 +1290,14 @@ export default function AdminFinancePage() {
                 <div key={req.id} className={styles.recordCard}>
                   <div className={styles.recordCardHeader}>
                     <div className={styles.recordCardHeaderLeft}>
-                      <span className={styles.monoRef}>{req.reservationNumber}</span>
+                      <Link
+                        href={adminReservationUrl({ reservationId: req.id, tab: 'finance' })}
+                        className={styles.inlineRefLink}
+                      >
+                        {req.reservationNumber}
+                      </Link>
                       <span className={styles.secondaryText}>
-                        {formatDate(req.agencyPaymentRequestedAt || req.createdAt)}
+                        {formatAdminDateTime(req.agencyPaymentRequestedAt || req.createdAt)}
                       </span>
                     </div>
                     <div>
@@ -769,18 +1315,48 @@ export default function AdminFinancePage() {
                     </div>
                     <div className={styles.recordCardItem}>
                       <span className={styles.recordCardItemLabel}>Vehicle</span>
-                      <span className={styles.primaryText}>{req.vehicleName}</span>
-                      <span className={styles.monoRef}>{req.licensePlate}</span>
+                      <VehicleIdentity
+                        variant="compact"
+                        size="sm"
+                        vehicleId={req.vehicleId}
+                        brandName={req.brandName}
+                        modelName={req.modelName}
+                        vehicleName={req.vehicleName}
+                        brandLogoUrl={req.brandLogoUrl}
+                        imageUrl={req.imageUrl}
+                        licensePlate={req.licensePlate}
+                      />
                     </div>
                     <div className={styles.recordCardItem}>
                       <span className={styles.recordCardItemLabel}>Agency</span>
                       <span>{req.agencyPaymentAgencyName || 'Agency Counter'}</span>
+                      {req.paymentDeadlineAt && (
+                        <span
+                          className={styles.secondaryText}
+                          style={{ color: 'var(--admin-warning-ink)', marginTop: '2px' }}
+                        >
+                          Deadline: {formatAdminDateTime(req.paymentDeadlineAt)}
+                        </span>
+                      )}
                     </div>
                     <div className={styles.recordCardItem}>
                       <span className={styles.recordCardItemLabel}>Total Due</span>
-                      <span className={`${styles.amountStrong} ${styles.kpiValueGold}`}>{euro(req.totalDue)}</span>
-                      <span className={styles.secondaryText}>Rental: {euro(req.totalAmount)} · Dep: {euro(req.depositAmount)}</span>
+                      <span className={`${styles.amountStrong} ${styles.kpiValueGold}`}>{formatAdminCurrency(req.totalDue)}</span>
+                      <span className={styles.secondaryText}>Rental: {formatAdminCurrency(req.totalAmount)} · Dep: {formatAdminCurrency(req.depositAmount)}</span>
                     </div>
+                  </div>
+
+                  <div className={styles.inlineEntityLinks}>
+                    {req.vehicleId && (
+                      <Link href={adminVehicleUrl(req.vehicleId)} className={styles.inlineEntityLink}>
+                        Vehicle Profile ↗
+                      </Link>
+                    )}
+                    {ACTIVE_RENTAL_STATUSES.has(req.status) && (
+                      <Link href={adminRentalUrl({ reservationId: req.id })} className={styles.inlineEntityLink}>
+                        Active Rental →
+                      </Link>
+                    )}
                   </div>
 
                   {isPending && (
@@ -811,9 +1387,10 @@ export default function AdminFinancePage() {
                     </div>
                   )}
                   {!isPending && (
-                    <div className={styles.secondaryText}>
+                    <div className={`${styles.secondaryText} ${styles.noteWrapText}`}>
                       {req.agencyPaymentDecisionNotes || 'Decision recorded'}
-                      {req.decidedByName && ` by ${req.decidedByName}`}
+                      {req.decidedByName ? ` · By ${req.decidedByName}` : ''}
+                      {req.agencyPaymentDecidedAt ? ` · ${formatAdminDateTime(req.agencyPaymentDecidedAt)}` : ''}
                     </div>
                   )}
                 </div>
@@ -826,6 +1403,17 @@ export default function AdminFinancePage() {
               </div>
             )}
           </div>
+
+          <AppPagination
+            page={pagedRequests.page}
+            totalPages={pagedRequests.totalPages}
+            totalItems={pagedRequests.totalItems}
+            startIndex={pagedRequests.startIndex}
+            endIndex={pagedRequests.endIndex}
+            itemLabel="requests"
+            ariaLabel="Payment requests pagination"
+            onPageChange={setCurrentPage}
+          />
         </section>
       )}
 
@@ -837,43 +1425,115 @@ export default function AdminFinancePage() {
           <div className={styles.panelHeader}>
             <div className={styles.panelTitleGroup}>
               <h2 className={styles.panelTitle}>Transactions Ledger</h2>
-              <p className={styles.panelSubtitle}>
-                Comprehensive financial ledger separating Verified Stripe and Manual Agency entries.
-              </p>
             </div>
 
             <div className={styles.filterBar}>
-              <div className={styles.searchBox}>
-                <input
-                  type="text"
-                  placeholder="Search reference, reservation, customer..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className={styles.searchInput}
-                />
+              <div className={styles.filterRowPrimary}>
+                <div className={styles.searchBox}>
+                  <Search size={14} className={styles.searchIcon} aria-hidden="true" />
+                  <input
+                    type="text"
+                    placeholder="Search reference, reservation, customer..."
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className={styles.searchInput}
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      className={styles.searchClearBtn}
+                      onClick={() => {
+                        setSearch('');
+                        setCurrentPage(1);
+                      }}
+                      aria-label="Clear search"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+
+                <div className={styles.selectFilterWrap}>
+                  <AdminSelect
+                    ariaLabel="Filter by transaction type"
+                    triggerSize="toolbar"
+                    value={transactionTypeFilter}
+                    onChange={(val) => {
+                      setTransactionTypeFilter(val);
+                      setCurrentPage(1);
+                    }}
+                    options={TX_TYPE_FILTER_OPTIONS}
+                  />
+                </div>
+
+                <div className={styles.dateRangeGroup}>
+                  <input
+                    type="date"
+                    aria-label="Filter from date"
+                    value={dateFrom}
+                    onChange={(e) => {
+                      setDateFrom(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className={styles.dateInput}
+                  />
+                  <span className={styles.dateSep} aria-hidden="true">–</span>
+                  <input
+                    type="date"
+                    aria-label="Filter to date"
+                    value={dateTo}
+                    onChange={(e) => {
+                      setDateTo(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className={styles.dateInput}
+                  />
+                </div>
               </div>
 
               <div className={styles.pillGroup}>
                 <button
                   type="button"
-                  onClick={() => setTransactionsFilter('all')}
+                  onClick={() => {
+                    setTransactionsFilter('all');
+                    setCurrentPage(1);
+                  }}
                   className={`${styles.pillBtn} ${transactionsFilter === 'all' ? styles.pillBtnActive : ''}`}
                 >
                   All ({overview?.transactions?.length || 0})
                 </button>
                 <button
                   type="button"
-                  onClick={() => setTransactionsFilter('stripe')}
+                  onClick={() => {
+                    setTransactionsFilter('stripe');
+                    setCurrentPage(1);
+                  }}
                   className={`${styles.pillBtn} ${transactionsFilter === 'stripe' ? styles.pillBtnActive : ''}`}
                 >
                   Stripe Verified ({overview?.transactions?.filter((t) => t.integrityStatus === 'STRIPE_VERIFIED').length || 0})
                 </button>
                 <button
                   type="button"
-                  onClick={() => setTransactionsFilter('manual')}
+                  onClick={() => {
+                    setTransactionsFilter('manual');
+                    setCurrentPage(1);
+                  }}
                   className={`${styles.pillBtn} ${transactionsFilter === 'manual' ? styles.pillBtnActive : ''}`}
                 >
                   Manual Verified ({overview?.transactions?.filter((t) => t.integrityStatus === 'MANUAL_VERIFIED').length || 0})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTransactionsFilter('rejected');
+                    setCurrentPage(1);
+                  }}
+                  className={`${styles.pillBtn} ${transactionsFilter === 'rejected' ? styles.pillBtnActive : ''}`}
+                >
+                  Rejected / Excluded ({rejectedTxCount})
                 </button>
               </div>
             </div>
@@ -892,7 +1552,7 @@ export default function AdminFinancePage() {
                 </tr>
               </thead>
               <tbody>
-                {filteredTransactions.map((tx) => {
+                {pagedTransactions.items.map((tx) => {
                   const isExpanded = expandedTxId === tx.id;
                   const typeLabel = tx.type === 'rental_payment'
                     ? 'Rental Fee'
@@ -905,6 +1565,7 @@ export default function AdminFinancePage() {
                   return (
                     <Fragment key={tx.id}>
                       <tr
+                        data-finance-tx-id={tx.id}
                         style={{ cursor: 'pointer' }}
                         onClick={() => setExpandedTxId(isExpanded ? null : tx.id)}
                       >
@@ -913,26 +1574,48 @@ export default function AdminFinancePage() {
                           <span className={styles.monoRef} title={tx.reference || tx.id}>
                             {tx.reference || '—'}
                           </span>
-                          <div className={styles.secondaryText}>{formatDate(tx.paidAt)}</div>
+                          <div className={styles.secondaryText}>{formatAdminDateTime(tx.paidAt)}</div>
                         </td>
 
                         {/* 2. Customer / Booking */}
                         <td>
                           <div className={styles.primaryText}>{tx.customerName}</div>
-                          <span className={styles.monoRef}>#{tx.reservationNumber}</span>
+                          <Link
+                            href={adminReservationUrl({ reservationId: tx.reservationId, tab: 'finance' })}
+                            className={styles.inlineRefLink}
+                            onClick={(e) => e.stopPropagation()}
+                            title={`Open reservation ${tx.reservationNumber}`}
+                          >
+                            #{tx.reservationNumber}
+                          </Link>
                           <div className={styles.secondaryText}>{tx.customerEmail}</div>
+                          {(tx.vehicleName || tx.brandName || tx.imageUrl || tx.brandLogoUrl) && (
+                            <div style={{ marginTop: '6px' }}>
+                              <VehicleIdentity
+                                variant="compact"
+                                size="sm"
+                                vehicleId={tx.vehicleId}
+                                brandName={tx.brandName}
+                                modelName={tx.modelName}
+                                vehicleName={tx.vehicleName}
+                                brandLogoUrl={tx.brandLogoUrl}
+                                imageUrl={tx.imageUrl}
+                                licensePlate={tx.licensePlate}
+                              />
+                            </div>
+                          )}
                         </td>
 
                         {/* 3. Financial Details */}
                         <td>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                          <div className={styles.txTypeRow}>
                             <span className={styles.primaryText}>{typeLabel}</span>
                             <span className={`${styles.amountStrong} ${tx.integrityStatus !== 'FAILED_REJECTED' ? styles.kpiValueGold : ''}`}>
-                              {euro(tx.amount)}
+                              {formatAdminCurrency(tx.amount)}
                             </span>
                           </div>
                           <div className={styles.secondaryText}>
-                            Rental: {euro(tx.rentalAmount)} · Dep: {euro(tx.depositAmount)}
+                            Rental: {formatAdminCurrency(tx.rentalAmount)} · Dep: {formatAdminCurrency(tx.depositAmount)}
                           </div>
                         </td>
 
@@ -964,7 +1647,6 @@ export default function AdminFinancePage() {
                             type="button"
                             onClick={() => setExpandedTxId(isExpanded ? null : tx.id)}
                             className={styles.inspectBtn}
-                            style={{ minWidth: '110px', padding: '7px 12px', fontSize: '11.5px', textAlign: 'center' }}
                             title="Toggle transaction dossier"
                           >
                             View Details {isExpanded ? '▲' : '▾'}
@@ -984,15 +1666,63 @@ export default function AdminFinancePage() {
                               <div className={styles.expandedItem}>
                                 <span className={styles.expandedLabel}>Customer &amp; Booking</span>
                                 <span>{tx.customerName} ({tx.customerEmail})</span>
-                                <span className={styles.monoRef}>Reservation #{tx.reservationNumber}</span>
+                                {(tx.vehicleName || tx.brandName || tx.imageUrl || tx.brandLogoUrl) && (
+                                  <div style={{ marginTop: '4px', marginBottom: '4px' }}>
+                                    <VehicleIdentity
+                                      variant="compact"
+                                      size="sm"
+                                      vehicleId={tx.vehicleId}
+                                      brandName={tx.brandName}
+                                      modelName={tx.modelName}
+                                      vehicleName={tx.vehicleName}
+                                      brandLogoUrl={tx.brandLogoUrl}
+                                      imageUrl={tx.imageUrl}
+                                      licensePlate={tx.licensePlate}
+                                    />
+                                  </div>
+                                )}
+                                <div className={styles.inlineEntityLinks}>
+                                  <Link
+                                    href={adminReservationUrl({ reservationId: tx.reservationId, tab: 'finance' })}
+                                    className={styles.inlineRefLink}
+                                  >
+                                    Open Reservation #{tx.reservationNumber} →
+                                  </Link>
+                                  {tx.vehicleId && (
+                                    <Link
+                                      href={adminVehicleUrl(tx.vehicleId)}
+                                      className={styles.inlineEntityLink}
+                                    >
+                                      Vehicle ↗
+                                    </Link>
+                                  )}
+                                  {ACTIVE_RENTAL_STATUSES.has(tx.reservationStatus) && (
+                                    <Link
+                                      href={adminRentalUrl({ reservationId: tx.reservationId })}
+                                      className={styles.inlineEntityLink}
+                                    >
+                                      Rentals →
+                                    </Link>
+                                  )}
+                                  {CLOSED_HISTORY_STATUSES.has(tx.reservationStatus) && (
+                                    <Link
+                                      href={adminHistoryUrl({ reservationId: tx.reservationId })}
+                                      className={styles.inlineEntityLink}
+                                    >
+                                      History →
+                                    </Link>
+                                  )}
+                                </div>
                               </div>
+                              {tx.notes && (
+                                <div className={styles.expandedItem}>
+                                  <span className={styles.expandedLabel}>Audit Notes</span>
+                                  <span>{tx.notes}</span>
+                                </div>
+                              )}
                               <div className={styles.expandedItem}>
-                                <span className={styles.expandedLabel}>Audit Notes</span>
-                                <span>{tx.notes || 'Automated payment processing · Verified'}</span>
-                              </div>
-                              <div className={styles.expandedItem}>
-                                <span className={styles.expandedLabel}>Classification &amp; Receipt</span>
-                                <span>{tx.integrityStatus} · {tx.method.toUpperCase()}</span>
+                                <span className={styles.expandedLabel}>Payment Method</span>
+                                <span>{tx.method.toUpperCase()}</span>
                                 {tx.integrityStatus !== 'FAILED_REJECTED' && (
                                   <button
                                     type="button"
@@ -1002,7 +1732,7 @@ export default function AdminFinancePage() {
                                         `receipt-${tx.reference || tx.id.slice(0, 8)}.pdf`,
                                       )
                                     }
-                                    className={styles.btnSecondary}
+                                    className={styles.tableSecondaryBtn}
                                     style={{ alignSelf: 'flex-start', marginTop: '6px' }}
                                   >
                                     Download PDF Receipt ↓
@@ -1033,7 +1763,7 @@ export default function AdminFinancePage() {
 
           {/* Mobile & Tablet Responsive Cards */}
           <div className={styles.mobileCardView}>
-            {filteredTransactions.map((tx) => {
+            {pagedTransactions.items.map((tx) => {
               const typeLabel = tx.type === 'rental_payment'
                 ? 'Rental Fee'
                 : tx.type === 'deposit_payment'
@@ -1047,7 +1777,7 @@ export default function AdminFinancePage() {
                   <div className={styles.recordCardHeader}>
                     <div className={styles.recordCardHeaderLeft}>
                       <span className={styles.primaryText}>{typeLabel}</span>
-                      <span className={styles.secondaryText}>{formatDate(tx.paidAt)}</span>
+                      <span className={styles.secondaryText}>{formatAdminDateTime(tx.paidAt)}</span>
                     </div>
                     <div>
                       {tx.integrityStatus === 'STRIPE_VERIFIED' && (
@@ -1069,18 +1799,61 @@ export default function AdminFinancePage() {
                     </div>
                     <div className={styles.recordCardItem}>
                       <span className={styles.recordCardItemLabel}>Reservation &amp; Customer</span>
-                      <span className={styles.monoRef}>{tx.reservationNumber}</span>
+                      <Link
+                        href={adminReservationUrl({ reservationId: tx.reservationId, tab: 'finance' })}
+                        className={styles.inlineRefLink}
+                      >
+                        #{tx.reservationNumber}
+                      </Link>
                       <span>{tx.customerName}</span>
+                      {(tx.vehicleName || tx.brandName || tx.imageUrl || tx.brandLogoUrl) && (
+                        <div style={{ marginTop: '6px' }}>
+                          <VehicleIdentity
+                            variant="compact"
+                            size="sm"
+                            vehicleId={tx.vehicleId}
+                            brandName={tx.brandName}
+                            modelName={tx.modelName}
+                            vehicleName={tx.vehicleName}
+                            brandLogoUrl={tx.brandLogoUrl}
+                            imageUrl={tx.imageUrl}
+                            licensePlate={tx.licensePlate}
+                          />
+                        </div>
+                      )}
                     </div>
                     <div className={styles.recordCardItem}>
-                      <span className={styles.recordCardItemLabel}>Method</span>
+                      <span className={styles.recordCardItemLabel}>Payment Method</span>
                       <span>{tx.method.toUpperCase()}</span>
+                      {tx.notes && (
+                        <span className={`${styles.secondaryText} ${styles.noteWrapText}`}>
+                          {tx.notes}
+                        </span>
+                      )}
                     </div>
                     <div className={styles.recordCardItem}>
                       <span className={styles.recordCardItemLabel}>Amount</span>
-                      <span className={`${styles.amountStrong} ${styles.kpiValueGold}`}>{euro(tx.amount)}</span>
-                      <span className={styles.secondaryText}>Rental: {euro(tx.rentalAmount)} · Dep: {euro(tx.depositAmount)}</span>
+                      <span className={`${styles.amountStrong} ${styles.kpiValueGold}`}>{formatAdminCurrency(tx.amount)}</span>
+                      <span className={styles.secondaryText}>Rental: {formatAdminCurrency(tx.rentalAmount)} · Dep: {formatAdminCurrency(tx.depositAmount)}</span>
                     </div>
+                  </div>
+
+                  <div className={styles.inlineEntityLinks}>
+                    {tx.vehicleId && (
+                      <Link href={adminVehicleUrl(tx.vehicleId)} className={styles.inlineEntityLink}>
+                        Vehicle Profile ↗
+                      </Link>
+                    )}
+                    {ACTIVE_RENTAL_STATUSES.has(tx.reservationStatus) && (
+                      <Link href={adminRentalUrl({ reservationId: tx.reservationId })} className={styles.inlineEntityLink}>
+                        Active Rental →
+                      </Link>
+                    )}
+                    {CLOSED_HISTORY_STATUSES.has(tx.reservationStatus) && (
+                      <Link href={adminHistoryUrl({ reservationId: tx.reservationId })} className={styles.inlineEntityLink}>
+                        History →
+                      </Link>
+                    )}
                   </div>
 
                   {tx.integrityStatus !== 'FAILED_REJECTED' && (
@@ -1093,7 +1866,7 @@ export default function AdminFinancePage() {
                             `receipt-${tx.reference || tx.id.slice(0, 8)}.pdf`,
                           )
                         }
-                        className={styles.btnSecondary}
+                        className={styles.tableSecondaryBtn}
                       >
                         Download PDF Receipt ↓
                       </button>
@@ -1109,6 +1882,17 @@ export default function AdminFinancePage() {
               </div>
             )}
           </div>
+
+          <AppPagination
+            page={pagedTransactions.page}
+            totalPages={pagedTransactions.totalPages}
+            totalItems={pagedTransactions.totalItems}
+            startIndex={pagedTransactions.startIndex}
+            endIndex={pagedTransactions.endIndex}
+            itemLabel="transactions"
+            ariaLabel="Ledger transactions pagination"
+            onPageChange={setCurrentPage}
+          />
         </section>
       )}
 
@@ -1119,41 +1903,90 @@ export default function AdminFinancePage() {
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
             <div className={styles.panelTitleGroup}>
-              <h2 className={styles.panelTitle}>Official Documents & Invoices</h2>
-              <p className={styles.panelSubtitle}>
-                Official payment receipts and legal fiscal invoices issued for completed and confirmed rentals.
-              </p>
+              <h2 className={styles.panelTitle}>Receipts &amp; Invoices</h2>
             </div>
 
             <div className={styles.filterBar}>
-              <div className={styles.searchBox}>
-                <input
-                  type="text"
-                  placeholder="Search document number, reservation..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className={styles.searchInput}
-                />
+              <div className={styles.filterRowPrimary}>
+                <div className={styles.searchBox}>
+                  <Search size={14} className={styles.searchIcon} aria-hidden="true" />
+                  <input
+                    type="text"
+                    placeholder="Search document number, reservation..."
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className={styles.searchInput}
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      className={styles.searchClearBtn}
+                      onClick={() => {
+                        setSearch('');
+                        setCurrentPage(1);
+                      }}
+                      aria-label="Clear search"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+
+                <div className={styles.dateRangeGroup}>
+                  <input
+                    type="date"
+                    aria-label="Filter from date"
+                    value={dateFrom}
+                    onChange={(e) => {
+                      setDateFrom(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className={styles.dateInput}
+                  />
+                  <span className={styles.dateSep} aria-hidden="true">–</span>
+                  <input
+                    type="date"
+                    aria-label="Filter to date"
+                    value={dateTo}
+                    onChange={(e) => {
+                      setDateTo(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className={styles.dateInput}
+                  />
+                </div>
               </div>
 
               <div className={styles.pillGroup}>
                 <button
                   type="button"
-                  onClick={() => setDocumentsFilter('all')}
+                  onClick={() => {
+                    setDocumentsFilter('all');
+                    setCurrentPage(1);
+                  }}
                   className={`${styles.pillBtn} ${documentsFilter === 'all' ? styles.pillBtnActive : ''}`}
                 >
                   All Documents ({overview?.documents?.length || 0})
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDocumentsFilter('receipt')}
+                  onClick={() => {
+                    setDocumentsFilter('receipt');
+                    setCurrentPage(1);
+                  }}
                   className={`${styles.pillBtn} ${documentsFilter === 'receipt' ? styles.pillBtnActive : ''}`}
                 >
                   Receipts ({overview?.documents?.filter((d) => d.documentType === 'receipt').length || 0})
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDocumentsFilter('invoice')}
+                  onClick={() => {
+                    setDocumentsFilter('invoice');
+                    setCurrentPage(1);
+                  }}
                   className={`${styles.pillBtn} ${documentsFilter === 'invoice' ? styles.pillBtnActive : ''}`}
                 >
                   Invoices ({overview?.documents?.filter((d) => d.documentType === 'invoice').length || 0})
@@ -1170,34 +2003,50 @@ export default function AdminFinancePage() {
                   <th className={styles.thDocNum}>Document &amp; Type</th>
                   <th className={styles.thDocResCust}>Reservation &amp; Customer</th>
                   <th className={styles.thDocDate}>Issue Date</th>
-                  <th className={styles.thDocAmt}>Amount &amp; Status</th>
+                  <th className={styles.thDocAmt}>Amount</th>
                   <th className={styles.thDocAct}>Download</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredDocuments.map((doc) => {
+                {pagedDocuments.items.map((doc) => {
                   return (
                     <tr key={`${doc.documentType}-${doc.id}`}>
                       <td>
-                        <span className={styles.monoRef}>{doc.documentNumber}</span>
+                        <span className={styles.monoRef} title={doc.documentNumber}>{doc.documentNumber}</span>
                         <div className={styles.primaryText}>
                           {doc.documentType === 'receipt' ? 'Payment Receipt' : 'Fiscal Invoice'}
                         </div>
                       </td>
                       <td>
-                        <span className={styles.monoRef}>{doc.reservationNumber}</span>
+                        <Link
+                          href={adminReservationUrl({ focus: doc.reservationNumber, tab: 'finance' })}
+                          className={styles.inlineRefLink}
+                          title={`Open reservation ${doc.reservationNumber}`}
+                        >
+                          {doc.reservationNumber}
+                        </Link>
                         <div className={styles.secondaryText}>{doc.customerName}</div>
+                        {(doc.vehicleName || doc.brandName || doc.imageUrl || doc.brandLogoUrl) && (
+                          <div style={{ marginTop: '6px' }}>
+                            <VehicleIdentity
+                              variant="compact"
+                              size="sm"
+                              vehicleId={doc.vehicleId}
+                              brandName={doc.brandName}
+                              modelName={doc.modelName}
+                              vehicleName={doc.vehicleName}
+                              brandLogoUrl={doc.brandLogoUrl}
+                              imageUrl={doc.imageUrl}
+                              licensePlate={doc.licensePlate}
+                            />
+                          </div>
+                        )}
                       </td>
                       <td>
-                        <span>{formatDate(doc.issuedAt)}</span>
+                        <span>{formatAdminDateTime(doc.issuedAt)}</span>
                       </td>
                       <td>
-                        <span className={styles.amountStrong}>{euro(doc.amount)}</span>
-                        <div>
-                          <span className={`${styles.badge} ${styles.badgeStripe}`}>
-                            Verified Fiscal
-                          </span>
-                        </div>
+                        <span className={styles.amountStrong}>{formatAdminCurrency(doc.amount)}</span>
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         <button
@@ -1208,7 +2057,7 @@ export default function AdminFinancePage() {
                               `${doc.documentType}-${doc.documentNumber}.pdf`,
                             )
                           }
-                          className={styles.btnSecondary}
+                          className={styles.tableSecondaryBtn}
                         >
                           Download PDF ↓
                         </button>
@@ -1233,7 +2082,7 @@ export default function AdminFinancePage() {
 
           {/* Mobile & Tablet Responsive Cards */}
           <div className={styles.mobileCardView}>
-            {filteredDocuments.map((doc) => {
+            {pagedDocuments.items.map((doc) => {
               return (
                 <div key={`${doc.documentType}-${doc.id}`} className={styles.recordCard}>
                   <div className={styles.recordCardHeader}>
@@ -1244,26 +2093,42 @@ export default function AdminFinancePage() {
                       <span className={styles.monoRef}>{doc.documentNumber}</span>
                     </div>
                     <div>
-                      <span className={`${styles.amountStrong} ${styles.kpiValueGold}`}>{euro(doc.amount)}</span>
+                      <span className={`${styles.amountStrong} ${styles.kpiValueGold}`}>{formatAdminCurrency(doc.amount)}</span>
                     </div>
                   </div>
 
                   <div className={styles.recordCardGrid}>
                     <div className={styles.recordCardItem}>
                       <span className={styles.recordCardItemLabel}>Reservation</span>
-                      <span className={styles.monoRef}>{doc.reservationNumber}</span>
+                      <Link
+                        href={adminReservationUrl({ focus: doc.reservationNumber, tab: 'finance' })}
+                        className={styles.inlineRefLink}
+                      >
+                        {doc.reservationNumber}
+                      </Link>
                     </div>
                     <div className={styles.recordCardItem}>
                       <span className={styles.recordCardItemLabel}>Customer</span>
                       <span>{doc.customerName}</span>
+                      {(doc.vehicleName || doc.brandName || doc.imageUrl || doc.brandLogoUrl) && (
+                        <div style={{ marginTop: '6px' }}>
+                          <VehicleIdentity
+                            variant="compact"
+                            size="sm"
+                            vehicleId={doc.vehicleId}
+                            brandName={doc.brandName}
+                            modelName={doc.modelName}
+                            vehicleName={doc.vehicleName}
+                            brandLogoUrl={doc.brandLogoUrl}
+                            imageUrl={doc.imageUrl}
+                            licensePlate={doc.licensePlate}
+                          />
+                        </div>
+                      )}
                     </div>
                     <div className={styles.recordCardItem}>
                       <span className={styles.recordCardItemLabel}>Issue Date</span>
-                      <span>{formatDate(doc.issuedAt)}</span>
-                    </div>
-                    <div className={styles.recordCardItem}>
-                      <span className={styles.recordCardItemLabel}>Status</span>
-                      <span className={`${styles.badge} ${styles.badgeStripe}`}>Verified Fiscal</span>
+                      <span>{formatAdminDateTime(doc.issuedAt)}</span>
                     </div>
                   </div>
 
@@ -1276,7 +2141,7 @@ export default function AdminFinancePage() {
                           `${doc.documentType}-${doc.documentNumber}.pdf`,
                         )
                       }
-                      className={styles.btnSecondary}
+                      className={styles.tableSecondaryBtn}
                     >
                       Download PDF ↓
                     </button>
@@ -1291,6 +2156,17 @@ export default function AdminFinancePage() {
               </div>
             )}
           </div>
+
+          <AppPagination
+            page={pagedDocuments.page}
+            totalPages={pagedDocuments.totalPages}
+            totalItems={pagedDocuments.totalItems}
+            startIndex={pagedDocuments.startIndex}
+            endIndex={pagedDocuments.endIndex}
+            itemLabel="documents"
+            ariaLabel="Receipts and invoices pagination"
+            onPageChange={setCurrentPage}
+          />
         </section>
       )}
 
@@ -1301,27 +2177,120 @@ export default function AdminFinancePage() {
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
             <div className={styles.panelTitleGroup}>
-              <h2 className={styles.panelTitle}>Payment History & Audit Trail</h2>
-              <p className={styles.panelSubtitle}>
-                Immutable chronological log of payment requests, administrative decisions, gateway settlements and refund events.
-              </p>
+              <h2 className={styles.panelTitle}>Payment History</h2>
             </div>
 
             <div className={styles.filterBar}>
-              <div className={styles.searchBox}>
-                <input
-                  type="text"
-                  placeholder="Filter payment events..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className={styles.searchInput}
-                />
+              <div className={styles.filterRowPrimary}>
+                <div className={styles.searchBox}>
+                  <Search size={14} className={styles.searchIcon} aria-hidden="true" />
+                  <input
+                    type="text"
+                    placeholder="Filter payment events..."
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className={styles.searchInput}
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      className={styles.searchClearBtn}
+                      onClick={() => {
+                        setSearch('');
+                        setCurrentPage(1);
+                      }}
+                      aria-label="Clear search"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+
+                <div className={styles.dateRangeGroup}>
+                  <input
+                    type="date"
+                    aria-label="Filter from date"
+                    value={dateFrom}
+                    onChange={(e) => {
+                      setDateFrom(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className={styles.dateInput}
+                  />
+                  <span className={styles.dateSep} aria-hidden="true">–</span>
+                  <input
+                    type="date"
+                    aria-label="Filter to date"
+                    value={dateTo}
+                    onChange={(e) => {
+                      setDateTo(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className={styles.dateInput}
+                  />
+                </div>
+              </div>
+
+              <div className={styles.pillGroup}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistoryFilter('all');
+                    setCurrentPage(1);
+                  }}
+                  className={`${styles.pillBtn} ${historyFilter === 'all' ? styles.pillBtnActive : ''}`}
+                >
+                  All ({overview?.history?.length || 0})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistoryFilter('STRIPE');
+                    setCurrentPage(1);
+                  }}
+                  className={`${styles.pillBtn} ${historyFilter === 'STRIPE' ? styles.pillBtnActive : ''}`}
+                >
+                  Stripe
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistoryFilter('MANUAL');
+                    setCurrentPage(1);
+                  }}
+                  className={`${styles.pillBtn} ${historyFilter === 'MANUAL' ? styles.pillBtnActive : ''}`}
+                >
+                  Manual
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistoryFilter('PENDING');
+                    setCurrentPage(1);
+                  }}
+                  className={`${styles.pillBtn} ${historyFilter === 'PENDING' ? styles.pillBtnActive : ''}`}
+                >
+                  Pending
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHistoryFilter('REJECTED');
+                    setCurrentPage(1);
+                  }}
+                  className={`${styles.pillBtn} ${historyFilter === 'REJECTED' ? styles.pillBtnActive : ''}`}
+                >
+                  Rejected
+                </button>
               </div>
             </div>
           </div>
 
           <div className={styles.historyList}>
-            {filteredHistory.map((ev) => {
+            {pagedHistory.items.map((ev) => {
               let badgeClass = styles.badgeStripe;
               if (ev.badge === 'MANUAL') badgeClass = styles.badgeManual;
               if (ev.badge === 'PENDING') badgeClass = styles.badgePendingState;
@@ -1329,23 +2298,50 @@ export default function AdminFinancePage() {
 
               return (
                 <div key={ev.id} className={styles.historyItem}>
-                  <div className={styles.historyTime}>{formatDate(ev.timestamp)}</div>
-
-                  <div>
+                  <div className={styles.historyBadgeCell}>
                     <span className={`${styles.badge} ${badgeClass}`}>{ev.badge}</span>
                   </div>
 
                   <div className={styles.historyContent}>
-                    <div className={styles.historyTitle}>{ev.title}</div>
-                    <div className={styles.historyMeta}>
-                      <span className={styles.monoRef}>{ev.reservationNumber}</span> · {ev.customerName} · Ref:{' '}
-                      <span className={styles.monoRef}>{ev.reference}</span> · Amount: {euro(ev.amount)}
+                    <div className={styles.historyHeader}>
+                      <div className={styles.historyTitle}>{ev.title}</div>
                     </div>
-                    {ev.notes && <div className={styles.secondaryText}>{ev.notes}</div>}
+                    {(ev.vehicleName || ev.brandName || ev.imageUrl || ev.brandLogoUrl) && (
+                      <div>
+                        <VehicleIdentity
+                          variant="compact"
+                          size="sm"
+                          vehicleId={ev.vehicleId}
+                          brandName={ev.brandName}
+                          modelName={ev.modelName}
+                          vehicleName={ev.vehicleName}
+                          brandLogoUrl={ev.brandLogoUrl}
+                          imageUrl={ev.imageUrl}
+                          licensePlate={ev.licensePlate}
+                        />
+                      </div>
+                    )}
+                    <div className={styles.historyMeta}>
+                      <Link
+                        href={adminReservationUrl({ focus: ev.reservationNumber, tab: 'finance' })}
+                        className={styles.inlineRefLink}
+                      >
+                        {ev.reservationNumber}
+                      </Link>
+                      <span className={styles.historyMetaItem}>{ev.customerName}</span>
+                      {ev.reference && (
+                        <span className={styles.historyMetaRef} title={ev.reference}>
+                          {ev.reference}
+                        </span>
+                      )}
+                      <span className={styles.historyAmount}>{formatAdminCurrency(ev.amount)}</span>
+                    </div>
+                    {ev.notes && <div className={styles.historyNote}>{ev.notes}</div>}
                   </div>
 
-                  <div className={styles.historyActor}>
-                    <span>By: {ev.actor}</span>
+                  <div className={styles.historyAside}>
+                    <div className={styles.historyTime}>{formatAdminDateTime(ev.timestamp)}</div>
+                    <div className={styles.historyActor}>By: {ev.actor}</div>
                   </div>
                 </div>
               );
@@ -1358,176 +2354,188 @@ export default function AdminFinancePage() {
               </div>
             )}
           </div>
+
+          <AppPagination
+            page={pagedHistory.page}
+            totalPages={pagedHistory.totalPages}
+            totalItems={pagedHistory.totalItems}
+            startIndex={pagedHistory.startIndex}
+            endIndex={pagedHistory.endIndex}
+            itemLabel="history events"
+            ariaLabel="Payment history pagination"
+            onPageChange={setCurrentPage}
+          />
         </section>
       )}
+        </>
+      )}
 
-      {/* ========================================================
-          MODAL: APPROVE REAL PAYMENT AT COUNTER
-          ======================================================== */}
-      {approvingReal && (
-        <div className={styles.modalBackdrop} role="dialog" aria-modal="true">
-          <div className={styles.modalContent}>
-            <div className={styles.modalHeader}>
-              <div>
-                <h3 className={styles.modalTitle}>Approve Real Counter Payment</h3>
-                <div className={styles.modalSubtitle}>
-                  Attestation of physical funds collected at agency counter for {approvingReal.reservationNumber}
-                </div>
+      <AppModal
+        open={Boolean(approvingReal)}
+        onClose={() => setApprovingReal(null)}
+        size="md"
+        accent="gold"
+        eyebrow="Counter Payment Attestation"
+        title="Approve counter payment"
+        description={
+          approvingReal
+            ? `Attestation of physical funds collected at agency counter for ${approvingReal.reservationNumber}.`
+            : undefined
+        }
+        dismissDisabled={busy}
+        footer={
+          <>
+            <AppButton
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setApprovingReal(null)}
+            >
+              Cancel
+            </AppButton>
+            <AppButton
+              type="submit"
+              form="approve-real-payment-form"
+              variant="primary"
+              isLoading={busy}
+              loadingLabel="Recording payment…"
+            >
+              Confirm counter payment
+            </AppButton>
+          </>
+        }
+      >
+        {approvingReal && (
+          <form
+            id="approve-real-payment-form"
+            onSubmit={submitApproveReal}
+            style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+          >
+            <div className={styles.infoBox}>
+              <div className={styles.infoRow}>
+                <span className={styles.infoLabel}>Customer:</span>
+                <span className={styles.infoVal}>{approvingReal.customerName}</span>
               </div>
-              <button
-                type="button"
-                className={styles.modalClose}
-                onClick={() => setApprovingReal(null)}
-                disabled={busy}
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={submitApproveReal}>
-              <div className={styles.modalBody}>
-                <div className={styles.infoBox}>
-                  <div className={styles.infoRow}>
-                    <span className={styles.infoLabel}>Customer:</span>
-                    <span className={styles.infoVal}>{approvingReal.customerName}</span>
-                  </div>
-                  <div className={styles.infoRow}>
-                    <span className={styles.infoLabel}>Vehicle:</span>
-                    <span className={styles.infoVal}>
-                      {approvingReal.vehicleName} ({approvingReal.licensePlate})
-                    </span>
-                  </div>
-                  <div className={styles.infoRow}>
-                    <span className={styles.infoLabel}>Rental Fee:</span>
-                    <span className={styles.infoVal}>{euro(approvingReal.totalAmount)}</span>
-                  </div>
-                  <div className={styles.infoRow}>
-                    <span className={styles.infoLabel}>Security Deposit:</span>
-                    <span className={styles.infoVal}>{euro(approvingReal.depositAmount)}</span>
-                  </div>
-                  <div className={styles.infoRow} style={{ borderTop: '1px solid rgba(197, 168, 128, 0.2)', paddingTop: '6px' }}>
-                    <span className={styles.infoLabel}>Total Collected:</span>
-                    <span className={`${styles.infoVal} ${styles.kpiValueGold}`}>{euro(approvingReal.totalDue)}</span>
-                  </div>
-                </div>
-
-                <div className={styles.formGroup}>
-                  <label htmlFor="attestedMethod" className={styles.formLabel}>
-                    Payment Collection Method *
-                  </label>
-                  <select
-                    id="attestedMethod"
-                    value={realMethod}
-                    onChange={(e) => setRealMethod(e.target.value as 'cash' | 'card' | 'bank_transfer')}
-                    className={styles.formSelect}
-                    required
-                  >
-                    <option value="cash">Cash (Collected & Audited at Counter)</option>
-                    <option value="card">Physical POS Card Terminal (Electronic Receipt)</option>
-                    <option value="bank_transfer">Wire / Direct Bank Transfer (Verified Received)</option>
-                  </select>
-                </div>
-
-                <div className={styles.formGroup}>
-                  <label htmlFor="attestedNotes" className={styles.formLabel}>
-                    Attestation Notes & Counter Reference
-                  </label>
-                  <textarea
-                    id="attestedNotes"
-                    placeholder="Enter cashier register receipt #, terminal auth code, or verification notes..."
-                    value={realNotes}
-                    onChange={(e) => setRealNotes(e.target.value)}
-                    className={styles.formTextarea}
+              <div className={styles.infoRow} style={{ alignItems: 'center' }}>
+                <span className={styles.infoLabel}>Vehicle:</span>
+                <div className={styles.infoVal}>
+                  <VehicleIdentity
+                    variant="compact"
+                    size="sm"
+                    vehicleId={approvingReal.vehicleId}
+                    brandName={approvingReal.brandName}
+                    modelName={approvingReal.modelName}
+                    vehicleName={approvingReal.vehicleName}
+                    brandLogoUrl={approvingReal.brandLogoUrl}
+                    imageUrl={approvingReal.imageUrl}
+                    licensePlate={approvingReal.licensePlate}
                   />
                 </div>
               </div>
-
-              <div className={styles.modalFooter}>
-                <button
-                  type="button"
-                  onClick={() => setApprovingReal(null)}
-                  disabled={busy}
-                  className={styles.btnSecondary}
-                >
-                  Cancel
-                </button>
-                <button type="submit" disabled={busy} className={styles.btnPrimary}>
-                  {busy ? 'Recording...' : 'Confirm Real Payment'}
-                </button>
+              <div className={styles.infoRow}>
+                <span className={styles.infoLabel}>Rental Fee:</span>
+                <span className={styles.infoVal}>{formatAdminCurrency(approvingReal.totalAmount)}</span>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================
-          MODAL: REJECT AGENCY PAYMENT REQUEST
-          ======================================================== */}
-      {rejectingRequest && (
-        <div className={styles.modalBackdrop} role="dialog" aria-modal="true">
-          <div className={styles.modalContent}>
-            <div className={styles.modalHeader}>
-              <div>
-                <h3 className={styles.modalTitle}>Reject Pay at Agency Request</h3>
-                <div className={styles.modalSubtitle}>
-                  Provide reason for declining counter payment for {rejectingRequest.reservationNumber}
-                </div>
+              <div className={styles.infoRow}>
+                <span className={styles.infoLabel}>Security Deposit:</span>
+                <span className={styles.infoVal}>{formatAdminCurrency(approvingReal.depositAmount)}</span>
               </div>
-              <button
-                type="button"
-                className={styles.modalClose}
-                onClick={() => setRejectingRequest(null)}
-                disabled={busy}
-              >
-                ✕
-              </button>
+              <div className={styles.infoRow} style={{ borderTop: '1px solid var(--line-soft)', paddingTop: 6 }}>
+                <span className={styles.infoLabel}>Total Collected:</span>
+                <span className={`${styles.infoVal} ${styles.kpiValueGold}`}>{formatAdminCurrency(approvingReal.totalDue)}</span>
+              </div>
             </div>
 
-            <form onSubmit={submitReject}>
-              <div className={styles.modalBody}>
-                <div className={styles.infoBox}>
-                  <div className={styles.infoRow}>
-                    <span className={styles.infoLabel}>Customer:</span>
-                    <span className={styles.infoVal}>{rejectingRequest.customerName}</span>
-                  </div>
-                  <div className={styles.infoRow}>
-                    <span className={styles.infoLabel}>Amount Due:</span>
-                    <span className={styles.infoVal}>{euro(rejectingRequest.totalDue)}</span>
-                  </div>
-                </div>
+            <AppField label="Payment collection method" htmlFor="attestedMethod" required>
+              <AdminSelect
+                id="attestedMethod"
+                ariaLabel="Payment Collection Method"
+                value={realMethod}
+                onChange={(val) => setRealMethod(val as 'cash' | 'card' | 'bank_transfer')}
+                options={ATTESTED_METHOD_OPTIONS}
+              />
+            </AppField>
 
-                <div className={styles.formGroup}>
-                  <label htmlFor="rejectReason" className={styles.formLabel}>
-                    Rejection Reason (Mandatory - Notified to Customer) *
-                  </label>
-                  <textarea
-                    id="rejectReason"
-                    placeholder="e.g. Agency desk does not accept physical cash exceeding limits; please complete payment online via card..."
-                    value={rejectReason}
-                    onChange={(e) => setRejectReason(e.target.value)}
-                    className={styles.formTextarea}
-                    required
-                  />
-                </div>
-              </div>
+            <AppField label="Attestation notes & counter reference" htmlFor="attestedNotes">
+              <textarea
+                id="attestedNotes"
+                placeholder="Enter cashier receipt #, POS terminal code, or audit notes..."
+                value={realNotes}
+                onChange={(e) => setRealNotes(e.target.value)}
+                className={styles.formTextarea}
+              />
+            </AppField>
+          </form>
+        )}
+      </AppModal>
 
-              <div className={styles.modalFooter}>
-                <button
-                  type="button"
-                  onClick={() => setRejectingRequest(null)}
-                  disabled={busy}
-                  className={styles.btnSecondary}
-                >
-                  Cancel
-                </button>
-                <button type="submit" disabled={busy} className={styles.btnDanger}>
-                  {busy ? 'Rejecting...' : 'Reject Request'}
-                </button>
+      <AppModal
+        open={Boolean(rejectingRequest)}
+        onClose={() => setRejectingRequest(null)}
+        size="md"
+        accent="danger"
+        eyebrow="Payment Review"
+        title="Reject agency payment request"
+        description={
+          rejectingRequest
+            ? `Provide a clear reason for declining counter settlement on reservation ${rejectingRequest.reservationNumber}.`
+            : undefined
+        }
+        dismissDisabled={busy}
+        footer={
+          <>
+            <AppButton
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setRejectingRequest(null)}
+            >
+              Cancel
+            </AppButton>
+            <AppButton
+              type="submit"
+              form="reject-agency-payment-form"
+              variant="destructive"
+              isLoading={busy}
+              loadingLabel="Declining request…"
+            >
+              Reject payment request
+            </AppButton>
+          </>
+        }
+      >
+        {rejectingRequest && (
+          <form
+            id="reject-agency-payment-form"
+            onSubmit={submitReject}
+            style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+          >
+            <div className={styles.infoBox}>
+              <div className={styles.infoRow}>
+                <span className={styles.infoLabel}>Customer:</span>
+                <span className={styles.infoVal}>{rejectingRequest.customerName}</span>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
-    </div>
+              <div className={styles.infoRow}>
+                <span className={styles.infoLabel}>Amount Due:</span>
+                <span className={styles.infoVal}>{formatAdminCurrency(rejectingRequest.totalDue)}</span>
+              </div>
+            </div>
+
+            <AppField
+              label="Rejection reason (notified to customer)"
+              htmlFor="rejectReason"
+              required
+            >
+              <textarea
+                id="rejectReason"
+                placeholder="e.g. Please complete settlement online using a verified payment card..."
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                className={styles.formTextarea}
+                required
+              />
+            </AppField>
+          </form>
+        )}
+      </AppModal>
+    </main>
   );
 }

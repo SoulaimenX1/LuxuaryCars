@@ -9,6 +9,7 @@ node_modules/
 
 # Build outputs
 .next/
+.next-verify/
 out/
 build/
 dist/
@@ -62,8 +63,11 @@ dumps/
 *.db
 *.sqlite
 
-# Local audits
+# Local audits & generated screenshots
 audit/
+docs/ui/screenshots/
+docs/ui/audit-results-*.json
+docs/ui/*-verification.json
 
 # Sensitive files
 secrets/
@@ -81,3 +85,4 @@ secrets/
 
 # Temporary screenshots
 current-1440.png
+frontend/home-*.png

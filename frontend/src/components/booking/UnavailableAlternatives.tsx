@@ -3,6 +3,8 @@
 import Link from 'next/link';
 
 import { Price } from '@/components/currency-provider';
+import { VehicleBrandLogo } from '@/components/vehicles/VehicleBrandLogo';
+import { VehicleThumbnail } from '@/components/vehicles/VehicleThumbnail';
 import type { AlternativesResponse } from '@/lib/booking';
 import styles from './booking.module.css';
 
@@ -98,20 +100,23 @@ export default function UnavailableAlternatives({
                   href={`/vehicles/${vehicle.vehicleId}/reserve`}
                   className={styles.altVehicleCard}
                 >
-                  <span className={styles.altVehicleMedia}>
-                    {vehicle.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={vehicle.imageUrl}
-                        alt={label}
-                        className={styles.altVehicleImage}
-                        loading="lazy"
-                      />
-                    ) : (
-                      <span className={styles.altVehiclePlaceholder}>{label}</span>
-                    )}
+                  <span className={styles.altVehicleMedia} style={{ padding: 6 }}>
+                    <VehicleThumbnail
+                      imageUrl={vehicle.imageUrl}
+                      brandName={vehicle.brandName}
+                      modelName={vehicle.modelName}
+                      variant="compact"
+                      size="md"
+                    />
                   </span>
-                  <span className={styles.altVehicleName}>{label}</span>
+                  <span className={styles.altVehicleName} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <VehicleBrandLogo
+                      brandName={vehicle.brandName}
+                      brandLogoUrl={vehicle.brandLogoUrl}
+                      size={16}
+                    />
+                    <span>{label}</span>
+                  </span>
                   {vehicle.dailyPrice != null && (
                     <span className={styles.altVehicleMeta}>
                       <Price value={vehicle.dailyPrice} /> / day

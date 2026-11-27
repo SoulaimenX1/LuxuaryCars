@@ -16,151 +16,6 @@
 }
 
 /* ==============================================================
-   HEADER
-   ============================================================== */
-
-.header {
-  position: sticky;
-  top: 0;
-  z-index: 50;
-  background: var(--header-bg);
-  border-bottom: 1px solid var(--line-soft);
-  backdrop-filter: blur(18px);
-}
-
-.headerInner {
-  width: min(calc(100% - 64px), 1300px);
-  min-height: 84px;
-  margin: 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 30px;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-}
-
-.brandMark {
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--champagne);
-  color: var(--champagne);
-  font-family: var(--sans);
-  font-weight: 700;
-  font-size: 20px;
-  line-height: 1;
-}
-
-.brandText {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.brandText strong {
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 3px;
-}
-
-.brandText em {
-  font-style: normal;
-  color: var(--champagne);
-}
-
-.brandText small {
-  color: var(--muted-2);
-  font-size: 8px;
-  letter-spacing: 2.6px;
-}
-
-.navigation {
-  display: flex;
-  align-items: center;
-  gap: clamp(16px, 2.2vw, 34px);
-}
-
-.navigation a {
-  position: relative;
-  color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.4px;
-  transition: color 0.2s ease;
-}
-
-.navigation a::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -7px;
-  height: 1px;
-  background: var(--champagne);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 0.25s ease;
-}
-
-.navigation a:hover {
-  color: var(--ink);
-}
-
-.navigation a:hover::after {
-  transform: scaleX(1);
-}
-
-.headerActions {
-  display: flex;
-  align-items: center;
-  gap: 22px;
-}
-
-.signIn {
-  color: var(--muted);
-  font-size: 12px;
-  transition: color 0.2s ease;
-}
-
-.signIn:hover {
-  color: var(--ink);
-}
-
-.accountButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 44px;
-  padding: 0 18px;
-  border: 1px solid var(--champagne);
-  color: var(--champagne);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.3px;
-  box-shadow: var(--button-shadow);
-  transition:
-    background 0.2s ease,
-    color 0.2s ease,
-    box-shadow 0.2s ease;
-}
-
-.accountButton span {
-  font-size: 14px;
-}
-
-.accountButton:hover {
-  background: var(--champagne);
-  color: var(--noir);
-  box-shadow: var(--shadow-soft);
-}
-
-/* ==============================================================
    HERO
    ============================================================== */
 
@@ -241,23 +96,8 @@
   padding: 64px 0 42px;
 }
 
-.heroBreadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--gold-text);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 2.4px;
-}
-
-.heroBreadcrumb span {
-  color: var(--champagne-line);
-}
-
 .heroContent {
   max-width: 620px;
-  margin-top: 34px;
 }
 
 .eyebrow {
@@ -318,84 +158,37 @@
 }
 
 .primaryButton {
-  background: var(--champagne);
-  border: 1px solid var(--champagne);
+  background-color: var(--champagne);
+  background-image: var(--gold-metal);
+  border: 1px solid var(--champagne-line);
+  border-radius: var(--radius-button);
   color: var(--noir);
-  box-shadow: var(--button-shadow);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 8px 22px -6px rgba(133, 98, 36, 0.36);
 }
 
 .primaryButton:hover {
-  background: var(--noir);
+  background-color: var(--noir);
+  background-image: var(--obsidian-cta);
   border-color: var(--noir);
   color: var(--champagne-3);
   transform: translateY(-2px);
-  box-shadow: var(--shadow-soft);
+  box-shadow: var(--shadow-luxe);
 }
 
 .secondaryButton {
   background: var(--surface-glass);
   border: 1px solid var(--line-strong);
+  border-radius: var(--radius-button);
   color: var(--ink);
-  box-shadow: var(--button-shadow);
+  box-shadow: var(--shadow-subtle);
 }
 
 .secondaryButton:hover {
   border-color: var(--champagne);
-  color: var(--champagne);
+  color: var(--gold-text);
+  background: var(--champagne-soft);
+  transform: translateY(-2px);
   box-shadow: var(--shadow-soft);
-}
-
-.heroBooking {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 30px;
-  max-width: 720px;
-  margin-top: 62px;
-  padding: 22px 26px;
-  background: var(--surface-glass);
-  border: 1px solid var(--line);
-  backdrop-filter: blur(10px);
-}
-
-.heroBooking > div {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.heroBooking span {
-  color: var(--champagne);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 2.4px;
-}
-
-.heroBooking strong {
-  color: var(--ink);
-  font-family: var(--sans);
-  font-size: 20px;
-  font-weight: 700;
-}
-
-.bookingButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 16px;
-  min-height: 48px;
-  padding: 0 20px;
-  background: var(--champagne);
-  color: var(--noir);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 1px;
-  white-space: nowrap;
-  transition: background 0.2s ease;
-}
-
-.bookingButton:hover {
-  background: var(--champagne-3);
 }
 
 /* ==============================================================
@@ -457,9 +250,9 @@
 
 .sectionLabel {
   color: var(--gold-text);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 2.8px;
+  letter-spacing: 0.16em;
 }
 
 .sectionIntro h2,
@@ -488,9 +281,32 @@
   line-height: 1.9;
 }
 
+.sectionViewAll {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -8px;
+  gap: 10px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--champagne-line);
+  color: var(--gold-text);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.2s ease, gap 0.2s ease;
+}
+
+.sectionViewAll:hover {
+  color: var(--ink);
+  gap: 14px;
+}
+
 .categoryGrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 18px;
 }
 
@@ -499,17 +315,31 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 34px;
-  min-height: 320px;
-  padding: 32px;
+  gap: 36px;
+  min-height: 196px;
+  padding: 26px 28px;
   border: 1px solid var(--panel-border);
-  background: var(--surface-mirror);
-  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-soft);
+  border-radius: var(--radius-card);
+  background: var(--white);
+  box-shadow: var(--shadow-soft);
   overflow: hidden;
   transition:
     transform var(--dur-2) var(--ease-lux),
     border-color var(--dur-2) var(--ease-lux),
     box-shadow var(--dur-2) var(--ease-lux);
+}
+
+.categoryLine {
+  display: block;
+  width: 28px;
+  height: 1.5px;
+  margin-top: 14px;
+  background: var(--champagne);
+  transition: width 0.35s var(--ease-lux);
+}
+
+.categoryCard:hover .categoryLine {
+  width: 64px;
 }
 
 .categoryCard::after {
@@ -526,16 +356,12 @@
   transition: opacity var(--dur-1) ease;
 }
 
-.categoryCard:first-child {
-  grid-column: span 2;
-  background:
-    radial-gradient(120% 100% at 0% 0%, var(--champagne-soft), transparent 60%),
-    var(--surface-mirror);
-}
-
 .categoryCard:hover {
   border-color: var(--champagne);
   transform: translateY(-4px);
+  background:
+    radial-gradient(120% 100% at 0% 0%, var(--champagne-soft), transparent 65%),
+    var(--surface-mirror);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), var(--mirror-glow), var(--shadow-luxe);
 }
 
@@ -544,9 +370,14 @@
   animation: mirror-shimmer 1.1s var(--ease-lux);
 }
 
-.categoryCard:first-child:hover {
-  border-color: var(--champagne);
-  transform: translateY(-4px);
+.categoryMeta {
+  margin-top: 8px;
+  color: var(--muted-text);
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .categoryTop {
@@ -583,21 +414,6 @@
   color: var(--ink);
   font-size: clamp(24px, 2.4vw, 34px);
   letter-spacing: -0.6px;
-}
-
-.categoryCard p {
-  max-width: 420px;
-  margin-top: 12px;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.75;
-}
-
-.discover {
-  color: var(--gold-text);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 1.8px;
 }
 
 /* ==============================================================
@@ -646,10 +462,45 @@
 
 .experienceLead {
   max-width: 440px;
-  margin-top: 30px;
+  margin-top: 24px;
   color: var(--muted-text);
-  font-size: 15px;
-  line-height: 1.9;
+  font-size: 16px;
+  line-height: 1.75;
+}
+
+.experienceStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 28px;
+  padding: 20px 0;
+  border-top: 1px solid var(--champagne-line);
+  border-bottom: 1px solid var(--champagne-line);
+}
+
+.experienceStats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.experienceStats strong {
+  font-family: var(--sans);
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
+}
+
+.experienceStats span {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold-text);
 }
 
 .darkTextLink {
@@ -694,9 +545,15 @@
 }
 
 .advantageCard {
+  position: relative;
   padding: 38px 26px 42px;
   border-right: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
+  transition: background-color var(--dur-2) var(--ease-lux), box-shadow var(--dur-2) var(--ease-lux);
+}
+
+.advantageCard:hover {
+  background: var(--champagne-soft);
 }
 
 .advantageCard:last-child {
@@ -739,13 +596,14 @@
 }
 
 .journeyList {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-top: 1px solid var(--line-strong);
+  border-top: 1px solid var(--champagne-line);
 }
 
 .journeyItem {
-  padding: 36px 28px 10px 0;
+  padding: 36px 28px 16px 0;
   border-right: 1px solid var(--line);
 }
 
@@ -762,11 +620,20 @@
   place-items: center;
   width: 44px;
   height: 44px;
+  border-radius: 50%;
   border: 1px solid var(--champagne-line);
+  background: var(--white);
   color: var(--gold-text);
   font-family: var(--sans);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-soft);
+  transition: border-color var(--dur-2) var(--ease-lux), transform var(--dur-2) var(--ease-lux);
+}
+
+.journeyItem:hover .journeyNumber {
+  border-color: var(--champagne);
+  transform: translateY(-2px);
 }
 
 .journeyItem h3 {
@@ -785,6 +652,8 @@
 
 .journeyAction {
   margin-top: 54px;
+  display: flex;
+  justify-content: flex-start;
 }
 
 .outlineDarkButton {
@@ -792,21 +661,30 @@
   align-items: center;
   gap: 24px;
   min-height: 54px;
-  padding: 0 26px;
+  padding: 0 28px;
+  border-radius: var(--radius-button);
   border: 1px solid var(--champagne-line);
+  background: var(--surface-glass);
   color: var(--gold-text);
   font-size: 12px;
   font-weight: 700;
+  letter-spacing: 0.04em;
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-subtle);
   transition:
-    background 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease;
+    background-color var(--dur-2) var(--ease-lux),
+    border-color var(--dur-2) var(--ease-lux),
+    color var(--dur-2) var(--ease-lux),
+    transform var(--dur-2) var(--ease-lux),
+    box-shadow var(--dur-2) var(--ease-lux);
 }
 
 .outlineDarkButton:hover {
   background: var(--champagne);
+  background-image: var(--gold-metal);
   border-color: var(--champagne);
   color: var(--noir);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-luxe);
 }
 
 /* ==============================================================
@@ -871,18 +749,27 @@
   min-height: 56px;
   margin-top: 40px;
   padding: 0 26px;
-  background: var(--champagne);
+  border-radius: var(--radius-button);
+  border: 1px solid rgba(220, 193, 139, 0.45);
+  background-color: var(--champagne);
+  background-image: var(--gold-metal);
   color: var(--noir);
   font-size: 12px;
   font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 12px 30px -8px rgba(0, 0, 0, 0.55);
   transition:
     background 0.2s ease,
-    transform 0.2s ease;
+    border-color 0.2s ease,
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 .lightButton:hover {
-  background: var(--champagne-3);
+  background-color: var(--champagne-3);
+  background-image: var(--gold-metal-hover);
+  border-color: var(--champagne-3);
   transform: translateY(-2px);
+  box-shadow: 0 16px 36px -8px rgba(204, 177, 129, 0.35);
 }
 
 /* ==============================================================
@@ -947,7 +834,7 @@
 
 .faqItem summary > i {
   margin-left: auto;
-  color: var(--champagne);
+  color: var(--gold-text);
   font-style: normal;
   font-size: 22px;
   transition: transform 0.25s ease;
@@ -968,107 +855,16 @@
 
 
 /* ==============================================================
-   FOOTER
-   ============================================================== */
-
-.footer {
-  background: var(--ivory-2);
-  color: var(--ink);
-}
-
-.footerTop {
-  width: min(calc(100% - 64px), 1300px);
-  margin: 0 auto;
-  display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
-  gap: 50px;
-  padding: 80px 0;
-}
-
-.footerBrand a {
-  color: var(--ink);
-  font-family: var(--sans);
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: 2px;
-}
-
-.footerBrand em {
-  font-style: normal;
-  color: var(--champagne-2);
-}
-
-.footerBrand p {
-  margin-top: 22px;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.9;
-}
-
-.footerColumn {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 15px;
-}
-
-.footerColumn strong {
-  margin-bottom: 8px;
-  color: var(--champagne-2);
-  font-size: 10px;
-  letter-spacing: 2.4px;
-}
-
-.footerColumn a {
-  color: var(--muted);
-  font-size: 13px;
-  transition: color 0.2s ease;
-}
-
-.footerColumn a:hover {
-  color: var(--ink);
-}
-
-.footerBottom {
-  width: min(calc(100% - 64px), 1300px);
-  margin: 0 auto;
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 26px 0 36px;
-  border-top: 1px solid var(--line-soft);
-  color: var(--muted-2);
-  font-size: 11px;
-}
-
-/* ==============================================================
    RESPONSIVE
    ============================================================== */
 
 @media (max-width: 1100px) {
-  .navigation {
-    gap: 15px;
-  }
-
-  .headerActions {
-    gap: 12px;
-  }
-
-  .accountButton {
-    padding: 0 13px;
-    gap: 8px;
-  }
-
   .heroImage {
     width: 68%;
   }
 
   .categoryGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .categoryCard:first-child {
-    grid-column: span 2;
   }
 
   .advantagesGrid,
@@ -1091,20 +887,6 @@
 }
 
 @media (max-width: 900px) {
-  .headerInner {
-    flex-wrap: wrap;
-    padding: 12px 0;
-    gap: 14px;
-  }
-
-  .navigation {
-    order: 3;
-    flex: 1 0 100%;
-    justify-content: center;
-    padding-top: 12px;
-    border-top: 1px solid var(--line-soft);
-  }
-
   .heroMedia {
     width: 100%;
   }
@@ -1113,9 +895,9 @@
     width: 100%;
     background: linear-gradient(
       0deg,
-      var(--ivory) 4%,
-      rgba(var(--ivory-rgb), 0.78) 60%,
-      rgba(var(--ivory-rgb), 0.22) 100%
+      var(--ivory) 8%,
+      rgba(var(--ivory-rgb), 0.9) 64%,
+      rgba(var(--ivory-rgb), 0.52) 100%
     );
   }
 
@@ -1143,35 +925,14 @@
     grid-template-columns: 1fr;
     gap: 40px;
   }
-
-
-  .footerTop {
-    grid-template-columns: 1fr 1fr;
-    gap: 44px 24px;
-  }
-
-  .footerBrand {
-    grid-column: 1 / -1;
-  }
 }
 
 @media (max-width: 600px) {
   .container,
-  .headerInner,
   .heroInner,
   .benefitsInner,
-  .editorialContent,
-  .footerTop,
-  .footerBottom {
+  .editorialContent {
     width: min(calc(100% - 36px), 1300px);
-  }
-
-  .brandText small {
-    display: none;
-  }
-
-  .signIn {
-    display: none;
   }
 
   .heroInner {
@@ -1183,15 +944,26 @@
     letter-spacing: -1.8px;
   }
 
-  .heroBooking {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 18px;
-    padding: 20px;
+  .editorialVideo {
+    object-position: 64% center;
   }
 
-  .bookingButton {
-    justify-content: center;
+  .editorialOverlay {
+    background: linear-gradient(180deg, rgba(15, 15, 15, 0.45) 0%, rgba(15, 15, 15, 0.84) 72%, rgba(15, 15, 15, 0.92) 100%);
+  }
+
+  .experienceStats {
+    gap: 10px;
+  }
+
+  .experienceStats strong {
+    font-size: 22px;
+  }
+
+  .experienceStats span {
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    overflow-wrap: normal;
   }
 
   .benefitsInner {
@@ -1219,7 +991,7 @@
   }
 
   .categoryGrid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .categoryCard:first-child {
@@ -1233,7 +1005,7 @@
 
   .advantagesGrid,
   .journeyList {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .advantageCard,
@@ -1255,30 +1027,18 @@
   .faqItem > p {
     padding-left: 0;
   }
-
-
-  .footerTop {
-    grid-template-columns: 1fr;
-    padding: 60px 0;
-  }
-
-  .footerBottom {
-    flex-direction: column;
-    gap: 8px;
-    line-height: 1.7;
-  }
 }
 
 
 /* MAISON — Accueil éditorial, contrastes premium dans les deux thèmes. */
 .page { background: var(--ivory); }
-.heroContent h1, .sectionHeading h2, .faqHeading h2 { font-family: var(--serif); font-weight: 600; letter-spacing: -.025em; }
-.heroContent h1 { text-shadow: 0 12px 42px rgba(0,0,0,.28); }
+.heroContent h1, .sectionHeading h2, .faqHeading h2 { font-family: var(--serif); font-weight: 600; letter-spacing: -.022em; }
+:global(html[data-theme="dark"]) .heroContent h1 { text-shadow: 0 12px 42px rgba(0,0,0,.45); }
 .sectionLabel, .eyebrow { letter-spacing: .22em; }
 .categoryCard, .advantageCard { border-radius: var(--radius-card); overflow: hidden; }
 .categoryCard, .advantageCard { transition: transform .35s ease, box-shadow .35s ease, border-color .35s ease; }
 .categoryCard:hover, .advantageCard:hover { box-shadow: var(--shadow-soft); }
-.primaryButton, .secondaryButton, .bookingButton, .lightButton, .primaryDarkButton, .secondaryDarkButton, .outlineDarkButton { border-radius: var(--radius-button); }
+.primaryButton, .secondaryButton, .lightButton, .outlineDarkButton { border-radius: var(--radius-button); }
 
 /* Finition maison : lisibilité des titres et détails raffinés en clair/sombre. */
 .sectionLabel, .eyebrow { text-transform:uppercase; }
@@ -1286,7 +1046,6 @@
 .categoryCard:focus-visible, .advantageCard:focus-within { outline:2px solid var(--focus-ring); outline-offset:4px; }
 html[data-theme="dark"] .heroMedia { filter:saturate(.76) brightness(.85); }
 html[data-theme="dark"] .categoryCard { background:linear-gradient(150deg,var(--white-2),var(--white)); }
-html[data-theme="dark"] .journey { border-color:var(--line-soft); }
 
 /* ==============================================================
    COUTURE 2026 — ACCUEIL
@@ -1324,17 +1083,11 @@ html[data-theme="dark"] .journey { border-color:var(--line-soft); }
   color: var(--gold-text);
 }
 
-@supports ((-webkit-background-clip: text) or (background-clip: text)) {
-  .heroContent h1 span,
-  .sectionIntro h2 em,
-  .sectionHeading h2 em,
-  .journeyHeader h2 em,
-  .faqHeading h2 em {
-    background-image: var(--gold-ink);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
+.sectionIntro h2 em,
+.sectionHeading h2 em,
+.journeyHeader h2 em,
+.faqHeading h2 em {
+  color: var(--gold-text);
 }
 
 /* --- Cartes catégories : galerie, filet d'or au survol. --- */
@@ -1406,17 +1159,13 @@ html[data-theme="dark"] .journey { border-color:var(--line-soft); }
 
 /* --- Boutons : lait d'or et reflet au survol. --- */
 .primaryButton,
-.bookingButton,
-.lightButton,
-.primaryDarkButton {
+.lightButton {
   position: relative;
   overflow: hidden;
 }
 
 .primaryButton::after,
-.bookingButton::after,
-.lightButton::after,
-.primaryDarkButton::after {
+.lightButton::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -1427,26 +1176,8 @@ html[data-theme="dark"] .journey { border-color:var(--line-soft); }
 }
 
 .primaryButton:hover::after,
-.bookingButton:hover::after,
-.lightButton:hover::after,
-.primaryDarkButton:hover::after {
+.lightButton:hover::after {
   transform: translateX(140%);
-}
-
-.heroBooking {
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-soft);
-}
-
-
-@media (prefers-reduced-motion: reduce) {
-  .categoryCard::before,
-  .primaryButton::after,
-  .bookingButton::after,
-  .lightButton::after,
-  .primaryDarkButton::after {
-    transition: none !important;
-  }
 }
 
 /* ==============================================================
@@ -1456,12 +1187,12 @@ html[data-theme="dark"] .journey { border-color:var(--line-soft); }
    ============================================================== */
 
 /* --- Scène d'ouverture : plus haute, plus profonde, plus d'or. --- */
-.heroInner { min-height: clamp(680px, 86vh, 860px); }
+.heroInner { min-height: clamp(580px, 76vh, 740px); }
 
 .heroContent h1 {
-  font-size: clamp(56px, 7.4vw, 112px);
-  letter-spacing: -.052em;
-  line-height: 1.02;
+  font-size: clamp(50px, 6.4vw, 94px);
+  letter-spacing: -.028em;
+  line-height: 1.04;
 }
 
 .heroDescription { max-width: 560px; }
@@ -1487,10 +1218,10 @@ html[data-theme="dark"] .journey { border-color:var(--line-soft); }
 }
 .benefitsInner > span {
   text-transform: uppercase;
-  letter-spacing: .16em;
-  font-size: 10.5px;
+  letter-spacing: .12em;
+  font-size: 12px;
 }
-.benefitsInner small { font-size: 15px; }
+.benefitsInner small { font-size: 14px; }
 
 /* --- Rythme des sections : filet d'or en tête de bloc. --- */
 .advantages, .journey, .faq { position: relative; }
@@ -1548,22 +1279,27 @@ html[data-theme="dark"] .journey { border-color:var(--line-soft); }
 
 
 /* --- Or métallique : titre d'accroche et numéros du parcours. --- */
-@supports ((-webkit-background-clip: text) or (background-clip: text)) {
-  .heroContent h1 span,
-  .sectionIntro h2 em,
-  .sectionHeading h2 em,
-  .journeyHeader h2 em,
-  .faqHeading h2 em,
-  .journeyNumber {
-    background-image: var(--gold-ink-strong);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+.heroContent h1 span,
+.sectionIntro h2 em,
+.sectionHeading h2 em,
+.journeyHeader h2 em,
+.faqHeading h2 em,
+.journeyNumber {
+  color: var(--gold-text);
+}
+
+@media (max-width: 600px) {
+  .heroContent h1 {
+    font-size: clamp(38px, 10.5vw, 52px);
+    letter-spacing: -0.03em;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .categoryCard,
+  .categoryCard::before,
+  .primaryButton::after,
+  .lightButton::after,
   .advantageCard::after { transition: none !important; }
 }
 

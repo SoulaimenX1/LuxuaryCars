@@ -95,8 +95,11 @@ export interface ReservationAnalyticsDto {
 
 export interface VehiclePerformanceItemDto {
   vehicleId: string;
+  brandId?: string | null;
   brandName: string;
   modelName: string;
+  brandLogoUrl?: string | null;
+  imageUrl?: string | null;
   categoryName: string;
   status: string;
   dailyPriceEur: number;
@@ -136,6 +139,12 @@ export interface AgencyPerformanceItemDto {
 
 export interface UpcomingReservationItemDto {
   reservationNumber: string;
+  vehicleId?: string | null;
+  brandId?: string | null;
+  brandName?: string | null;
+  modelName?: string | null;
+  brandLogoUrl?: string | null;
+  imageUrl?: string | null;
   vehicleLabel: string;
   categoryName: string;
   status: string;

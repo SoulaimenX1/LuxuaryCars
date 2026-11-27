@@ -1,0 +1,12 @@
+# Roles & Permissions Matrix — LUXUAR
+
+Permissions are enforced across three coordinated layers: Next.js [proxy.ts](../../frontend/src/proxy.ts), Next.js BFF API routes, and NestJS guards (`JwtAuthGuard`, `RolesGuard`, `MfaGuard`) + global `AdminZeroTrustInterceptor`.
+
+| Actor / Tier | `user_role` / State | Accessible Frontend Routes | Backend Endpoints Allowed | Mutations Permitted? |
+| :--- | :--- | :--- | :--- | :--- |
+| **Visitor** | Unauthenticated | Public showcase (`/`, `/vehicles/**`, `/contact`) & auth screens (`/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`) | `27` public endpoints (catalog, availability, auth/passkey login, Stripe webhook, `/health`) | Only public signup/auth/availability queries & webhooks |
+| **Customer** | `customer` (`active`) | Public showcase + `/account/**` (`7` pages) + `/vehicles/[id]/reserve`, `/reservations/**`, `/notifications` | All `CUSTOMER` endpoints + standard `JwtAuthGuard` endpoints (personal bookings, quotes, payments, PDFs, inbox, profile) | Own profile, own bookings/cancellations, checkout/agency payment requests, favorites & reviews |
+| **Staff** | `staff` (`active`) | Redirected away from `/account/**` to `/admin/rentals`; accesses `/admin/**` operational views | `@Roles(ADMIN, STAFF)`: `GET /reservations/admin/all`, `/rentals/admin/**`, `/returns/admin/**`, MFA/passkey routes | **No** without valid `1800s` MFA step-up; **Yes** (rentals start, handover/return photos, return intake & policy) with step-up |
+| **Admin (Read-Only)** | `admin` (`ADMIN_READ_ONLY`) | All `16` `/admin/**` pages in read mode; redirected from `/account` -> `/admin` & `/vehicles/*/reserve` -> `/admin/reservations` | `@Roles(ADMIN)` non-mutating `GET` endpoints (except explicit `@RequireMfa()` `GET` routes like `/returns/admin/policy`, `/returns/admin/:id/damages`, `/premium/admin/*`) | **Blocked** (`403 ADMIN_MFA_STEP_UP_REQUIRED`) on every privileged mutation |
+| **Admin (Elevated)** | `admin` (`ADMIN_VERIFIED`) | Full `/admin/**` control | All `ADMIN` endpoints except `@RequireFreshStepUp` outside `120s` window | **Yes** for `1800s` (`30 min`) via Passkey or Recovery Code |
+| **Admin (Fresh Step-Up)** | `admin` (`step-up <= 120s`) | `/admin/settings`, `/admin/security` | `PATCH /admin/settings` & recovery code generation (`@RequireFreshStepUp({ maxAgeSeconds: 120 })`) | **Yes** (strictly within `120s` of step-up verification) |

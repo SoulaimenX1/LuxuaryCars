@@ -4,38 +4,23 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
-  useRef,
   useState,
   type ReactNode,
 } from 'react';
-
-import styles from './confirm-dialog.module.css';
-
-// ==========================================================
-// CONFIRMATION THÉMÉE
-// ----------------------------------------------------------
-// Remplace la boîte native window.confirm() par une modale
-// aux couleurs de la maison (ivoire, or, encre) affichée sur
-// toute la plateforme (client comme administration).
-//
-// Usage :
-//   const confirm = useConfirm();
-//   if (!(await confirm({ message: 'Supprimer ?', tone: 'danger' }))) return;
-// ==========================================================
+import { AppButton, AppModal } from '@/components/ui';
 
 export type ConfirmTone = 'default' | 'success' | 'danger';
 
 export interface ConfirmOptions {
-  /** Titre affiché ; par défaut « Please confirm ». */
+  /** Heading displayed above the confirmation message; defaults to "Confirm action". */
   title?: string;
-  /** Message principal (les retours à la ligne sont respectés). */
+  /** Clear explanation of what will occur. */
   message: string;
-  /** Libellé du bouton de validation ; par défaut « Confirm ». */
+  /** Explicit action-oriented confirmation label (e.g., "Delete vehicle", "Confirm reservation"). */
   confirmLabel?: string;
-  /** Libellé du bouton d'annulation ; par défaut « Cancel ». */
+  /** Explicit cancel label; defaults to "Cancel". */
   cancelLabel?: string;
-  /** Accent du bouton de validation. */
+  /** Semantic tone driving button & top-border accent. */
   tone?: ConfirmTone;
 }
 
@@ -49,7 +34,6 @@ interface PendingConfirm extends ConfirmOptions {
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<PendingConfirm | null>(null);
-  const confirmButtonRef = useRef<HTMLButtonElement>(null);
 
   const confirm = useCallback<ConfirmFn>((options) => {
     return new Promise<boolean>((resolve) => {
@@ -64,77 +48,38 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  // Focus sur l'action principale, Échap pour annuler, blocage du fond.
-  useEffect(() => {
-    if (!pending) return;
-
-    confirmButtonRef.current?.focus();
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        close(false);
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [pending, close]);
-
   const tone: ConfirmTone = pending?.tone ?? 'default';
 
   return (
     <ConfirmContext.Provider value={confirm}>
       {children}
 
-      {pending && (
-        <div
-          className={styles.overlay}
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) close(false);
-          }}
-        >
-          <div
-            className={styles.dialog}
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="luxury-confirm-title"
-            aria-describedby="luxury-confirm-message"
-          >
-            <h2 id="luxury-confirm-title" className={styles.title}>
-              {pending.title ?? 'Please confirm'}
-            </h2>
-            <p id="luxury-confirm-message" className={styles.message}>
-              {pending.message}
-            </p>
-
-            <div className={styles.actions}>
-              <button
-                type="button"
-                className={styles.cancel}
-                onClick={() => close(false)}
-              >
-                {pending.cancelLabel ?? 'Cancel'}
-              </button>
-              <button
-                type="button"
-                ref={confirmButtonRef}
-                data-tone={tone}
-                className={styles.confirm}
-                onClick={() => close(true)}
-              >
-                {pending.confirmLabel ?? 'Confirm'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <AppModal
+        open={Boolean(pending)}
+        onClose={() => close(false)}
+        role="alertdialog"
+        size="sm"
+        accent={tone === 'danger' ? 'danger' : tone === 'success' ? 'success' : 'gold'}
+        eyebrow={tone === 'danger' ? 'Destructive action' : 'Confirmation required'}
+        title={pending?.title ?? 'Confirm action'}
+        footer={
+          <>
+            <AppButton variant="secondary" onClick={() => close(false)}>
+              {pending?.cancelLabel ?? 'Cancel'}
+            </AppButton>
+            <AppButton
+              variant={tone === 'danger' ? 'destructive' : 'primary'}
+              onClick={() => close(true)}
+            >
+              {pending?.confirmLabel ?? 'Continue'}
+            </AppButton>
+          </>
+        }
+      >
+        <p style={{ margin: 0, lineHeight: 1.65, whiteSpace: 'pre-line' }}>
+          {pending?.message}
+        </p>
+      </AppModal>
     </ConfirmContext.Provider>
   );
 }

@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
 import { Price } from '@/components/currency-provider';
+import { VehicleBrandLogo } from '@/components/vehicles/VehicleBrandLogo';
+import { VehicleThumbnail } from '@/components/vehicles/VehicleThumbnail';
 import type { VehicleItem } from '@/lib/booking';
 import { formatLabel } from '@/lib/format';
 import styles from './booking.module.css';
@@ -15,27 +16,28 @@ import styles from './booking.module.css';
 // par le catalogue. Aucun identifiant n'est inventé ni remplacé.
 
 export default function VehicleBookingSummary({ vehicle }: { vehicle: VehicleItem }) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const hasImage = Boolean(vehicle.imageUrl) && !imageFailed;
-
   return (
     <div className={styles.vehicleSummary}>
-      <div className={styles.vehicleMedia}>
-        {hasImage ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            className={styles.vehicleImage}
-            src={vehicle.imageUrl ?? ''}
-            alt={`${vehicle.brandName} ${vehicle.modelName}`}
-            onError={() => setImageFailed(true)}
-          />
-        ) : (
-          <span className={styles.vehiclePlaceholder}>{vehicle.brandName}</span>
-        )}
+      <div className={styles.vehicleMedia} style={{ padding: 6 }}>
+        <VehicleThumbnail
+          imageUrl={vehicle.imageUrl}
+          brandName={vehicle.brandName}
+          modelName={vehicle.modelName}
+          variant="card"
+          fillContainer
+          priority
+        />
       </div>
 
       <div>
-        <span className={styles.vehicleBrand}>{vehicle.brandName}</span>
+        <span className={styles.vehicleBrand} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <VehicleBrandLogo
+            brandName={vehicle.brandName}
+            brandLogoUrl={vehicle.brandLogoUrl}
+            size={18}
+          />
+          <span>{vehicle.brandName}</span>
+        </span>
         <h3 className={styles.vehicleName}>{vehicle.modelName}</h3>
 
         <div className={styles.vehicleSpecs}>

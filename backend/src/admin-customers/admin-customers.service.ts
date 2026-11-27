@@ -29,11 +29,51 @@ export class AdminCustomersService {
     const profiles = await this.profiles.find();
     const reservations = await this.reservations.find({ order: { createdAt: 'DESC' } });
     const byUser = new Map(profiles.map((profile) => [profile.userId, profile]));
+
+    type VehicleIdentityRow = {
+      vehicleId: string;
+      brandId: string | null;
+      brandName: string | null;
+      modelName: string | null;
+      brandLogoUrl: string | null;
+      categoryName: string | null;
+      licensePlate: string | null;
+      vehicleYear: number | null;
+      imageUrl: string | null;
+    };
+    const vehicleIdentityMap = new Map<string, VehicleIdentityRow>();
+    const vehicleIds = Array.from(new Set(reservations.map((r) => r.vehicleId).filter(Boolean)));
+    if (vehicleIds.length > 0 && typeof this.reservations.manager?.query === 'function') {
+      try {
+        const rows = (await this.reservations.manager.query(
+          `SELECT v.id AS "vehicleId",
+                  b.id AS "brandId",
+                  b.name AS "brandName",
+                  m.name AS "modelName",
+                  b.logo_url AS "brandLogoUrl",
+                  c.name AS "categoryName",
+                  v.license_plate AS "licensePlate",
+                  v.manufacture_year AS "vehicleYear",
+                  (SELECT vi.storage_path FROM vehicle_images vi
+                   WHERE vi.vehicle_id = v.id AND vi.media_type = 'image'
+                   ORDER BY vi.is_primary DESC, vi.sort_order ASC, vi.created_at DESC
+                   LIMIT 1) AS "imageUrl"
+           FROM vehicles v
+           JOIN vehicle_models m ON m.id = v.model_id
+           JOIN brands b ON b.id = m.brand_id
+           LEFT JOIN categories c ON c.id = m.category_id
+           WHERE v.id = ANY($1::uuid[])`,
+          [vehicleIds],
+        )) as VehicleIdentityRow[];
+        for (const row of rows) {
+          vehicleIdentityMap.set(row.vehicleId, row);
+        }
+      } catch {
+        // Non-blocking enrichment if raw query is unavailable in isolated unit tests
+      }
+    }
+
     return users
-      .filter((user) => {
-        const profile = byUser.get(user.id);
-        return Boolean(profile && profile.licenseNumber && profile.licenseNumber.trim());
-      })
       .map(({ id, firstName, lastName, email, phone, status, createdAt }) => ({
         id,
         firstName,
@@ -43,10 +83,27 @@ export class AdminCustomersService {
         status,
         createdAt,
         profile: byUser.get(id) ?? null,
-        reservations: reservations.filter(
-          (reservation) =>
-            reservation.customerId === id && String(reservation.status) !== 'no_show',
-        ),
+        reservations: reservations
+          .filter(
+            (reservation) =>
+              reservation.customerId === id && String(reservation.status) !== 'no_show',
+          )
+          .map((reservation) => {
+            const v = vehicleIdentityMap.get(reservation.vehicleId);
+            if (!v) return reservation;
+            const vehicleName = [v.brandName, v.modelName].filter(Boolean).join(' ').trim();
+            return Object.assign({}, reservation, {
+              vehicleName: vehicleName || null,
+              brandId: v.brandId ?? null,
+              brandName: v.brandName ?? null,
+              modelName: v.modelName ?? null,
+              brandLogoUrl: v.brandLogoUrl ?? null,
+              categoryName: v.categoryName ?? null,
+              licensePlate: v.licensePlate ?? null,
+              vehicleYear: v.vehicleYear ?? null,
+              imageUrl: v.imageUrl ?? null,
+            });
+          }),
       }));
   }
 

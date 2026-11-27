@@ -63,23 +63,37 @@ describe('AdminSecurityService', () => {
     });
 
     describe('getSecurityOverview', () => {
-        it('returns count metrics from audit_logs table', async () => {
-            mockDataSource.query.mockResolvedValueOnce([
-                {
-                    total: 142,
-                    today: 18,
-                    critical: 45,
-                    unique_actors: 4,
-                },
-            ]);
+        it('returns count metrics and reports unencrypted TCP vs TLS accurately', async () => {
+            mockDataSource.query
+                .mockResolvedValueOnce([
+                    {
+                        total: 142,
+                        today: 18,
+                        critical: 45,
+                        unique_actors: 4,
+                        ssl_active: false,
+                    },
+                ])
+                .mockResolvedValueOnce([
+                    {
+                        total: 142,
+                        today: 18,
+                        critical: 45,
+                        unique_actors: 4,
+                        ssl_active: true,
+                    },
+                ]);
 
-            const overview = await service.getSecurityOverview();
+            const overviewTcp = await service.getSecurityOverview();
+            expect(overviewTcp.totalAuditLogs).toBe(142);
+            expect(overviewTcp.todayAuditLogs).toBe(18);
+            expect(overviewTcp.criticalAuditLogs).toBe(45);
+            expect(overviewTcp.uniqueActorsCount).toBe(4);
+            expect(overviewTcp.rbacEnforcement).toContain('Strict RBAC');
+            expect(overviewTcp.databaseStatus).toBe('Online (Unencrypted TCP)');
 
-            expect(overview.totalAuditLogs).toBe(142);
-            expect(overview.todayAuditLogs).toBe(18);
-            expect(overview.criticalAuditLogs).toBe(45);
-            expect(overview.uniqueActorsCount).toBe(4);
-            expect(overview.rbacEnforcement).toContain('Strict RBAC');
+            const overviewTls = await service.getSecurityOverview();
+            expect(overviewTls.databaseStatus).toBe('Online (TLS Encrypted)');
         });
     });
 

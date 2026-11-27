@@ -275,9 +275,10 @@ describe('PremiumService review eligibility',()=>{
   });
 
   it('keeps baseline quotation unchanged when dynamic pricing is disabled', async () => {
+   const calculateSpy = vi.fn();
    const mockDynamicPricing = {
     isEnabled: vi.fn(() => false),
-    calculate: vi.fn(),
+    calculate: calculateSpy,
    } as unknown as DynamicPricingService;
 
    const service = new PremiumService({ query } as unknown as DataSource, mockDynamicPricing);
@@ -288,7 +289,7 @@ describe('PremiumService review eligibility',()=>{
     pickupLocationId: AGENCY,
    });
 
-   expect(mockDynamicPricing.calculate).not.toHaveBeenCalled();
+   expect(calculateSpy).not.toHaveBeenCalled();
    expect(quote.dailyPrice).toBe('500.00');
    expect(quote.rentalDays).toBe(3);
    expect(quote.baseAmount).toBe('1500.00');
@@ -297,26 +298,27 @@ describe('PremiumService review eligibility',()=>{
   });
 
   it('applies dynamic pricing and returns breakdown when enabled', async () => {
+   const calculateSpy = vi.fn(async () => ({
+    effectiveDailyPriceCents: 57500,
+    baseAmountCents: 172500,
+    discountAmountCents: 8625,
+    durationDiscountCents: 8625,
+    promotionDiscountCents: 0,
+    breakdown: {
+     enabled: true,
+     baseDailyRate: '500.00',
+     effectiveDailyRate: '575.00',
+     averageFactor: 1.15,
+     adjustments: [
+      { code: 'SEASONAL_DEMAND', label: 'Summer Peak (+15%)', type: 'seasonal', percentage: 15, amount: '225.00' },
+     ],
+     durationDiscount: { tier: 'Extended Weekend Hire (3+ Days: -5%)', percentage: 5, amount: '86.25' },
+     taxes: { rate: 20, name: 'VAT (20% inclusive)', includedInTotal: true, amount: '273.13' },
+    },
+   }));
    const mockDynamicPricing = {
     isEnabled: vi.fn(() => true),
-    calculate: vi.fn(async () => ({
-     effectiveDailyPriceCents: 57500,
-     baseAmountCents: 172500,
-     discountAmountCents: 8625,
-     durationDiscountCents: 8625,
-     promotionDiscountCents: 0,
-     breakdown: {
-      enabled: true,
-      baseDailyRate: '500.00',
-      effectiveDailyRate: '575.00',
-      averageFactor: 1.15,
-      adjustments: [
-       { code: 'SEASONAL_DEMAND', label: 'Summer Peak (+15%)', type: 'seasonal', percentage: 15, amount: '225.00' },
-      ],
-      durationDiscount: { tier: 'Extended Weekend Hire (3+ Days: -5%)', percentage: 5, amount: '86.25' },
-      taxes: { rate: 20, name: 'VAT (20% inclusive)', includedInTotal: true, amount: '273.13' },
-     },
-    })),
+    calculate: calculateSpy,
    } as unknown as DynamicPricingService;
 
    const service = new PremiumService({ query } as unknown as DataSource, mockDynamicPricing);
@@ -327,7 +329,7 @@ describe('PremiumService review eligibility',()=>{
     pickupLocationId: AGENCY,
    });
 
-   expect(mockDynamicPricing.calculate).toHaveBeenCalled();
+   expect(calculateSpy).toHaveBeenCalled();
    expect(quote.dailyPrice).toBe('575.00');
    expect(quote.rentalDays).toBe(3);
    expect(quote.baseAmount).toBe('1725.00');

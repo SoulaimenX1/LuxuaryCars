@@ -1,7 +1,23 @@
 import { chromium } from '../backend/node_modules/playwright-core/index.mjs';
 import assert from 'node:assert';
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+const rootDir = fileURLToPath(new URL('../', import.meta.url));
 const BASE_URL = 'http://localhost:3000';
+
+async function submitLogin(page, email, password) {
+  await page.goto(`${BASE_URL}/login`, { waitUntil: 'load', timeout: 15000 });
+  await page.waitForSelector('input[type="email"]', { state: 'visible', timeout: 8000 });
+  await page.waitForTimeout(500);
+  await page.fill('input[type="email"]', email);
+  await page.fill('input[type="password"]', password);
+  await Promise.all([
+    page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 15000 }),
+    page.click('button[type="submit"]'),
+  ]);
+}
 
 async function testRealBrowserInteractions() {
   console.log('=== LUXUAR — REAL BROWSER INTERACTIONS & UI VERIFICATION ===\n');
@@ -57,10 +73,7 @@ async function testRealBrowserInteractions() {
     // 2. CUSTOMER PORTAL
     // -------------------------------------------------------------
     console.log('\n[2/3] Testing Customer Login & Portal Navigation...');
-    await page.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded' });
-    await page.fill('input[type="email"]', 'soulaimenbensalah11@gmail.com');
-    await page.fill('input[type="password"]', 'Password123!');
-    await page.click('button[type="submit"]');
+    await submitLogin(page, 'soulaimenbensalah11@gmail.com', 'Password123!');
     await page.waitForURL('**/account**', { timeout: 10000 });
     console.log('  ✓ Customer login succeeded (/account)');
 
@@ -78,8 +91,10 @@ async function testRealBrowserInteractions() {
       const isTextareaReq = await page.locator('div[role="dialog"] textarea').first().getAttribute('required');
       assert.strictEqual(isTextareaReq, null, 'Review experience must NOT be required');
 
-      // Screenshot the modal
-      await dialog.screenshot({ path: 'C:/Users/soulaimen pc/.gemini/antigravity/brain/707867a6-d5c3-4710-977c-aaa9b096b70b/screenshots/optional_review_modal.png' });
+      // Screenshot the modal inside gitignored test-results folder
+      const screenshotPath = resolve(rootDir, 'test-results', 'ui-audit', 'screenshots', 'interactions', 'optional_review_modal.png');
+      mkdirSync(resolve(rootDir, 'test-results', 'ui-audit', 'screenshots', 'interactions'), { recursive: true });
+      await dialog.screenshot({ path: screenshotPath });
       console.log('  ✓ Saved screenshot of optional review modal');
 
       // Click Skip review
@@ -109,12 +124,21 @@ async function testRealBrowserInteractions() {
     // 3. ADMIN PORTAL
     // -------------------------------------------------------------
     console.log('\n[3/3] Testing Admin Login & Complete Management Sections...');
-    await page.goto(`${BASE_URL}/login`, { waitUntil: 'domcontentloaded' });
-    await page.fill('input[type="email"]', 'demo.admin@luxuar.demo');
-    await page.fill('input[type="password"]', 'Password123!');
-    await page.click('button[type="submit"]');
-    await page.waitForURL('**/admin**', { timeout: 10000 });
-    console.log('  ✓ Admin authentication succeeded (/admin)');
+    await page.context().clearCookies();
+    await submitLogin(page, 'demo.admin@luxuar.demo', 'Password123!');
+
+    if (page.url().includes('/mfa/verify')) {
+      const skipBtn = page.locator('button', { hasText: /Skip for now/i }).first();
+      await skipBtn.waitFor({ state: 'visible', timeout: 8000 });
+      await Promise.all([
+        page.waitForURL('**/admin**', { timeout: 12000 }),
+        skipBtn.click(),
+      ]);
+      console.log('  ✓ Admin zero-trust MFA challenge presented & entered read-only (/admin)');
+    } else {
+      await page.waitForURL('**/admin**', { timeout: 10000 });
+      console.log('  ✓ Admin authentication succeeded (/admin)');
+    }
 
     // 1. Dashboard
     await page.goto(`${BASE_URL}/admin`, { waitUntil: 'domcontentloaded' });

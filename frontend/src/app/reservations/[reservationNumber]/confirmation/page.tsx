@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import { Price } from '@/components/currency-provider';
+import { VehicleIdentity } from '@/components/vehicles/VehicleIdentity';
 import type { VehicleItem } from '@/lib/catalog-types';
 import bookingStyles from '@/components/booking/booking.module.css';
 import styles from './confirmation.module.css';
@@ -21,6 +22,13 @@ interface ReservationRow {
   reservationNumber: string;
   status: string;
   vehicleId: string;
+  vehicleName?: string | null;
+  brandId?: string | null;
+  brandName?: string | null;
+  modelName?: string | null;
+  brandLogoUrl?: string | null;
+  vehicleYear?: number | null;
+  imageUrl?: string | null;
   pickupAt: string;
   returnAt: string;
   rentalDays: number;
@@ -172,9 +180,15 @@ export default function ConfirmationPage() {
     );
   }
 
-  const vehicleLabel = vehicle
-    ? `${vehicle.brandName} ${vehicle.modelName}`
-    : 'Selected vehicle';
+  const resolvedBrandName = reservation.brandName || vehicle?.brandName || null;
+  const resolvedModelName = reservation.modelName || vehicle?.modelName || null;
+  const resolvedBrandLogoUrl = reservation.brandLogoUrl ?? vehicle?.brandLogoUrl ?? null;
+  const resolvedImageUrl = reservation.imageUrl ?? vehicle?.imageUrl ?? null;
+  const resolvedYear = reservation.vehicleYear ?? vehicle?.manufactureYear ?? null;
+  const vehicleLabel =
+    reservation.vehicleName ||
+    [resolvedBrandName, resolvedModelName].filter(Boolean).join(' ') ||
+    'Selected vehicle';
 
   return (
     <main className={styles.page}>
@@ -182,12 +196,27 @@ export default function ConfirmationPage() {
         <span className={styles.badge}>Reservation received · Pending Review</span>
         <h1 className={styles.title}>Thank you, your reservation request is received</h1>
         <p className={styles.lead}>
-          Your request has been submitted to LUXUAR concierge team for priority verification. Once reviewed and approved, you will receive an official payment invitation via email with a guaranteed 24-hour payment window to settle your rental and refundable security deposit securely via Stripe Checkout.
+          Your request has been submitted to LUXURY CARS concierge team for priority verification. Once reviewed and approved, you will receive an official payment invitation via email with a guaranteed 24-hour payment window to settle your rental and refundable security deposit securely via Stripe Checkout.
         </p>
 
         <div className={styles.reference}>
           <span>Reservation number</span>
           <strong>{reservation.reservationNumber}</strong>
+        </div>
+
+        <div style={{ marginTop: 14, marginBottom: 14 }}>
+          <VehicleIdentity
+            variant="document"
+            size="md"
+            vehicleId={reservation.vehicleId}
+            brandName={resolvedBrandName}
+            modelName={resolvedModelName}
+            vehicleName={vehicleLabel}
+            brandLogoUrl={resolvedBrandLogoUrl}
+            imageUrl={resolvedImageUrl}
+            year={resolvedYear}
+            href={`/vehicles/${encodeURIComponent(reservation.vehicleId)}`}
+          />
         </div>
 
         <dl className={styles.details}>

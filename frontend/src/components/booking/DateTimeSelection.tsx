@@ -95,7 +95,7 @@ export default function DateTimeSelection({
 
       {agency && (
         <div className={styles.summaryLine}>
-          Collection and return: <strong>LUXUAR Agency — {agency.name}</strong>
+          Collection and return: <strong>LUXURY CARS Agency — {agency.name}</strong>
           {agency.timezone ? ` (${agency.timezone})` : ''}
         </div>
       )}

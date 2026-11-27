@@ -162,13 +162,20 @@ export class SettingsService implements OnModuleInit {
 
         const getVal = (key: string, defaultVal: string): string => map.get(key) ?? defaultVal;
 
+        const parsedHoldHours = parseInt(getVal('payment_hold_window_hours', '24'), 10);
+        const parsedVatRate = parseFloat(getVal('vat_rate_percentage', '20'));
+        const parsedSupercarAge = parseInt(getVal('supercar_min_age', '25'), 10);
+        const parsedHypercarAge = parseInt(getVal('hypercar_min_age', '28'), 10);
+        const parsedLicenceYears = parseInt(getVal('min_licence_years', '2'), 10);
+        const parsedDepositDays = parseInt(getVal('deposit_hold_days', '7'), 10);
+
         return {
-            paymentHoldWindowHours: parseInt(getVal('payment_hold_window_hours', '24'), 10) || 24,
-            vatRatePercentage: parseFloat(getVal('vat_rate_percentage', '20')) || 20,
-            supercarMinAge: parseInt(getVal('supercar_min_age', '25'), 10) || 25,
-            hypercarMinAge: parseInt(getVal('hypercar_min_age', '28'), 10) || 28,
-            minLicenceYears: parseInt(getVal('min_licence_years', '2'), 10) || 2,
-            depositHoldDays: parseInt(getVal('deposit_hold_days', '7'), 10) || 7,
+            paymentHoldWindowHours: Number.isFinite(parsedHoldHours) ? parsedHoldHours : 24,
+            vatRatePercentage: Number.isFinite(parsedVatRate) ? parsedVatRate : 20,
+            supercarMinAge: Number.isFinite(parsedSupercarAge) ? parsedSupercarAge : 25,
+            hypercarMinAge: Number.isFinite(parsedHypercarAge) ? parsedHypercarAge : 28,
+            minLicenceYears: Number.isFinite(parsedLicenceYears) ? parsedLicenceYears : 2,
+            depositHoldDays: Number.isFinite(parsedDepositDays) ? parsedDepositDays : 7,
             showroomOpensAt: getVal('showroom_opens_at', '08:00'),
             showroomClosesAt: getVal('showroom_closes_at', '20:00'),
             supportPhone: getVal('support_phone', '+33 1 42 68 55 00'),

@@ -15,22 +15,33 @@
 }
 
 .header {
-  margin-bottom: 46px;
+  margin-bottom: 32px;
   text-align: center;
 }
 
 .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
   color: var(--gold-text);
-  font-size: 10px;
-  letter-spacing: 3px;
+  font-size: 11.5px;
+  letter-spacing: 0.26em;
   text-transform: uppercase;
+}
+
+.eyebrow::before {
+  content: '';
+  width: 30px;
+  height: 1px;
+  background: var(--gold-rule);
 }
 
 .header h1 {
   margin-top: 16px;
   font-family: var(--serif);
   font-size: clamp(38px, 6vw, 62px);
-  font-weight: 600;
+  font-weight: 400;
+  letter-spacing: -0.04em;
   line-height: 1.05;
 }
 
@@ -47,6 +58,8 @@
   color: var(--muted-text);
   font-size: 14px;
   text-align: center;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-soft);
 }
 
 .list {
@@ -60,18 +73,18 @@
 .card {
   position: relative;
   padding: 26px 28px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-card);
   background: var(--white);
+  box-shadow: var(--shadow-soft);
   transition:
     border-color 0.25s ease,
-    box-shadow 0.3s ease,
-    transform 0.25s ease;
+    box-shadow 0.3s ease;
 }
 
 .card:hover {
   border-color: var(--champagne-line);
-  box-shadow: 0 34px 60px -40px rgba(43, 34, 18, 0.4);
-  transform: translateY(-2px);
+  box-shadow: var(--shadow-luxe);
 }
 
 .cardTop {
@@ -84,13 +97,90 @@
 .badge {
   display: inline-flex;
   align-items: center;
-  padding: 5px 12px;
-  border: 1px solid var(--line-strong);
+  padding: 4px 11px;
+  border: 1px solid var(--champagne-line);
+  border-radius: 999px;
+  background: var(--champagne-soft);
   color: var(--gold-text);
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 2px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
+}
+
+.badge[data-priority='high'],
+.badge[data-priority='urgent'],
+.badge[data-priority='critical'] {
+  border-color: var(--danger-line);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.badge[data-priority='warning'] {
+  border-color: var(--admin-warning-line, var(--warning-line));
+  background: var(--admin-warning-bg, var(--warning-bg));
+  color: var(--admin-warning-ink, var(--warning-text));
+}
+
+.badge[data-priority='success'] {
+  border-color: var(--admin-success-line, var(--success-line));
+  background: var(--admin-success-bg, var(--success-bg));
+  color: var(--admin-success-ink, var(--success-text));
+}
+
+.badge[data-priority='info'] {
+  border-color: var(--info-line, var(--champagne-line));
+  background: var(--info-bg, var(--champagne-soft));
+  color: var(--info-text, var(--gold-text));
+}
+
+.card[data-priority='high'],
+.card[data-priority='urgent'],
+.card[data-priority='critical'] {
+  border-left: 3px solid var(--danger-text);
+}
+
+.card[data-priority='warning'] {
+  border-left: 3px solid var(--admin-warning-ink, var(--warning-text));
+}
+
+.card[data-priority='success'] {
+  border-left: 3px solid var(--admin-success-ink, var(--success-text));
+}
+
+.searchWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-button, 4px);
+  background: var(--white);
+  color: var(--muted-text);
+  margin-right: auto;
+}
+
+.searchInput {
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  min-width: 180px;
+  outline: none;
+}
+
+.tabBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--gold-text);
+  color: var(--on-accent, #ffffff);
+  font-size: 10.5px;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 .badge.new_vehicle {
@@ -99,19 +189,19 @@
 }
 
 .badge.special_edition {
-  border-color: rgba(201, 118, 47, 0.5);
-  color: #c9762f;
+  border-color: var(--admin-warning-line);
+  color: var(--admin-warning-ink);
 }
 
 .badge.limited_edition {
   border-color: var(--danger-line);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .date {
   color: var(--muted-2);
-  font-size: 11px;
-  letter-spacing: 0.5px;
+  font-size: 12px;
+  letter-spacing: 0.4px;
 }
 
 .title {
@@ -132,8 +222,8 @@
 .meta {
   margin-top: 14px;
   color: var(--muted-2);
-  font-size: 11px;
-  letter-spacing: 1px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
@@ -144,11 +234,13 @@
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.4px;
-  transition: color 0.2s ease;
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.2s ease, color 0.2s ease;
 }
 
 .link:hover {
-  color: var(--champagne);
+  color: var(--ink);
+  border-bottom-color: var(--gold-text);
 }
 
 @media (max-width: 600px) {
@@ -166,35 +258,49 @@
 }
 
 
-/* MAISON — Centre de notifications. */
-.header h1 { font-family: var(--serif); font-weight: 400; letter-spacing: -.04em; }
-.card, .state { border-radius: var(--radius-card); box-shadow: var(--shadow-soft); }
 /* Centre privé : styles communs Customer/Admin, compatibles dark/light. */
 .toolbar,.filters,.noticeActions,.pagination { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
 .toolbar { justify-content:flex-end; margin-bottom:20px; }
 .filters { margin-bottom:24px; }
 .toolbar button,.filters button,.noticeActions button,.pagination button,.preferences button {
-  border:1px solid var(--line); padding:10px 16px; background:var(--white); color:var(--ink);
-  cursor:pointer; font:inherit; font-size:12px; border-radius:var(--radius-field);
+  min-height: 40px;
+  border: 1px solid var(--line);
+  padding: 0 16px;
+  background: var(--surface-mirror, var(--white));
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-subtle);
+  transition: border-color .18s ease, background .18s ease, color .18s ease, transform .18s ease, box-shadow .18s ease;
 }
-.filters .selected { border-color:var(--champagne); background:var(--champagne-soft); color:var(--gold-text); }
-.unreadCard { border-left:3px solid var(--champagne); }
-.noticeActions { margin-top:16px; }
-.noticeActions .link { margin:0; padding:10px 0; }
-.pagination { justify-content:center; padding:30px 0; color:var(--muted-text); }
-.pagination button:disabled { opacity:.45; cursor:default; }
-.preferences { padding:20px 24px; background:var(--white); border:1px solid var(--line); margin-bottom:22px; }
-.preferences h2 { font-family:var(--serif); font-size:24px; margin-bottom:16px; }
-.preferences label { display:block; margin:12px 0; color:var(--ink); font-size:13px; }
-.preferences button { margin-top:12px; }
-
-/* ==============================================================
-   VARIANTE — CONTROL CENTRE (admin)
-   Même page, intégrée au shell d'administration : le shell fournit
-   déjà la marge, donc on neutralise la mise en page autonome et on
-   aligne l'en-tête sur les autres pages du Control Centre (filet).
-   La page client (variante par défaut) reste inchangée.
-   ============================================================== */
+.toolbar button:hover:not(:disabled),.filters button:hover,.noticeActions button:hover,.pagination button:hover:not(:disabled),.preferences button:hover:not(:disabled) {
+  border-color: var(--champagne);
+  color: var(--gold-text);
+  background: var(--champagne-soft);
+  transform: translateY(-1px);
+}
+.toolbar button:disabled,.noticeActions button:disabled,.pagination button:disabled,.preferences button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+.filters .selected {
+  border-color: var(--champagne);
+  background: var(--champagne-soft);
+  color: var(--gold-text);
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+}
+.unreadCard {
+  border-left: 3px solid var(--gold-text);
+  background:
+    linear-gradient(135deg, rgba(196, 160, 94, 0.1) 0%, rgba(196, 160, 94, 0.03) 100%),
+    var(--surface-mirror, var(--white));
+}
 
 .page[data-variant='admin'] {
   min-height: 0;
@@ -204,102 +310,218 @@
 
 .page[data-variant='admin'] .container {
   width: 100%;
-  max-width: none;
+  max-width: 1440px;
 }
 
 .page[data-variant='admin'] .header {
-  margin-bottom: 30px;
-  padding-bottom: 30px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+  margin-bottom: 22px;
+  padding-bottom: 20px;
   border-bottom: 1px solid var(--line);
   text-align: left;
 }
 
-.page[data-variant='admin'] .header h1 {
-  margin-top: 14px;
-  font-size: clamp(34px, 4.4vw, 56px);
-  font-weight: 400;
-  letter-spacing: -1.6px;
+.adminHeaderActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
 }
 
-.page[data-variant='admin'] .lead {
-  max-width: 620px;
-  margin-left: 0;
-  color: var(--muted);
-  font-size: 14.5px;
-  line-height: 1.8;
+.adminHeaderBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 15px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-button, 4px);
+  background: var(--surface-mirror, var(--white));
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-subtle);
+  transition: border-color .16s ease, background .16s ease, color .16s ease;
+}
+
+.adminHeaderBtn:hover:not(:disabled) {
+  border-color: var(--champagne);
+  background: var(--champagne-soft);
+  color: var(--gold-text);
+}
+
+.adminHeaderBtn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.toolbarActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.page[data-variant='admin'] .eyebrow a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.page[data-variant='admin'] .eyebrow a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.page[data-variant='admin'] .header h1 {
+  margin-top: 8px;
+  font-family: var(--font-newsreader, var(--serif));
+  font-size: clamp(28px, 3vw, 36px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.page[data-variant='admin'] .header h1 em {
+  font-style: italic;
+  color: var(--gold-text);
+}
+
+.adminSubtitle {
+  margin: 6px 0 0;
+  color: var(--muted-text);
+  font-size: 13.5px;
+  line-height: 1.5;
+  max-width: 640px;
 }
 
 .page[data-variant='admin'] .toolbar {
   justify-content: flex-start;
+  align-items: center;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface-mirror, var(--white));
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-soft);
 }
 
+.page[data-variant='admin'] .searchWrap {
+  min-height: 42px;
+  flex: 1 1 240px;
+  margin-right: 0;
+  background: var(--surface-field, var(--admin-filter-bg));
+  border-color: var(--line-strong);
+}
+
+.page[data-variant='admin'] .searchInput {
+  width: 100%;
+  min-width: 0;
+}
+
+.page[data-variant='admin'] .toolbar button,
+.page[data-variant='admin'] .filters button,
+.page[data-variant='admin'] .noticeActions button,
+.page[data-variant='admin'] .pagination button,
+.page[data-variant='admin'] .preferences button,
+.page[data-variant='admin'] .badge {
+  border-radius: var(--radius-button, 4px);
+}
+
+.page[data-variant='admin'] .filters button.selected,
+.page[data-variant='admin'] .preferences button[data-primary='true'] {
+  background-color: var(--champagne);
+  background-image: var(--gold-metal);
+  border-color: var(--champagne-line);
+  color: var(--on-accent, #070709);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), var(--shadow-subtle);
+}
+
+.page[data-variant='admin'] .toolbar button {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.page[data-variant='admin'] .card {
+  background: var(--surface-mirror, var(--white));
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-soft);
+  overflow: hidden;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 136px;
+}
+
+.page[data-variant='admin'] .card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--gold-rule-strong, linear-gradient(90deg, var(--champagne), transparent 65%));
+  opacity: 0.45;
+  transition: opacity 0.2s ease;
+}
+
+.page[data-variant='admin'] .card:hover::before {
+  opacity: 1;
+}
+
+.page[data-variant='admin'] .unreadCard {
+  background:
+    linear-gradient(135deg, rgba(196, 160, 94, 0.12) 0%, rgba(196, 160, 94, 0.03) 100%),
+    var(--surface-mirror, var(--white));
+  border-left: 3px solid var(--gold-text);
+}
+
+.page[data-variant='admin'] .title {
+  font-family: var(--admin-font-ui, var(--font-manrope), sans-serif);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.noticeActions { margin-top:16px; }
+.noticeActions .link { margin:0; padding:10px 0; }
+.pagination { justify-content:center; padding:24px 0; color:var(--muted-text); }
+.preferences {
+  position: relative;
+  overflow: hidden;
+  padding: 22px 24px;
+  background: var(--surface-mirror, var(--white));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-soft);
+  margin-bottom: 22px;
+}
+.preferences::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--gold-rule-strong);
+  opacity: 0.7;
+}
+.preferences h2 { font-family:var(--font-newsreader, var(--serif)); font-size:22px; font-weight: 600; margin-bottom:14px; }
+.preferencesList { display:flex; flex-direction:column; gap:10px; margin:12px 0; }
+.preferences button { margin-top:12px; }
+
 .page[data-variant='admin'] .state {
-  padding: 34px 0;
-  text-align: left;
+  padding: 34px 20px;
+  text-align: center;
+  border: 1px solid var(--line);
+  background: var(--surface-mirror, var(--white));
 }
 
 .page[data-variant='admin'] .preferences {
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-soft);
-}
-
-/* ==============================================================
-   COUTURE 2026 — CENTRE DE NOTIFICATIONS (client)
-   ============================================================== */
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 14px;
-  letter-spacing: .26em;
-}
-
-.eyebrow::before {
-  content: '';
-  width: 30px;
-  height: 1px;
-  background: var(--gold-rule);
-}
-
-.header h1 {
-  letter-spacing: -.04em;
-}
-
-.card {
-  border-radius: var(--radius-card);
-  border-color: var(--panel-border);
-}
-
-.card:hover {
-  border-color: var(--champagne-line);
-  box-shadow: var(--shadow-luxe);
-}
-
-.badge {
-  border-radius: var(--radius-field);
-  letter-spacing: .16em;
-}
-
-.unreadCard {
-  border-left-width: 3px;
-}
-
-.link {
-  border-bottom: 1px solid transparent;
-  transition: border-color .2s ease, color .2s ease;
-}
-
-.link:hover {
-  border-bottom-color: var(--gold-text);
-}
-
-.toolbar button,
-.filters button,
-.noticeActions button,
-.pagination button,
-.preferences button {
-  border-radius: var(--radius-button);
-}
-
-.preferences {
-  border-radius: var(--radius-card);
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-soft);
 }

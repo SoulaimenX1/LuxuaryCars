@@ -1,0 +1,185 @@
+classDiagram
+    class InboxController {
+        <<SSE + REST Controller>>
+        +stream(req)
+        +list(req, category, unread, page)
+        +unreadCount(req)
+        +preferences(req)
+        +updatePreferences(req, input)
+        +readAll(req)
+        +markRead(req, id)
+        +archive(req, id)
+    }
+    class InboxService {
+        <<Service + Scheduler>>
+        +logger: unknown
+        +timer: ReturnType typeof setInterval undefined
+        +running: unknown
+        +listeners: unknown
+        +subscribe(userId, listener)
+        -publish(userId, item)
+        +list(userId, category, unread, offset)
+        +unreadCount(userId)
+        +markRead(userId, id)
+        +readAll(userId)
+        +archive(userId, id)
+        +preferences(userId)
+        +updatePreferences(userId, values)
+        -insert(recipientId, category, priority, title)
+        -describeReservation(reservation)
+        +reservationEvent(event, reservation)
+    }
+    class NotificationsController {
+        <<Controller>>
+        +findPublished()
+    }
+    class NotificationsService {
+        <<Service>>
+        +logger: unknown
+        +findPublished()
+        +createVehicleNotification(input)
+        +notifyNewVehicle(params)
+    }
+    class AdminCommunicationsController {
+        <<Controller>>
+        +getOverview()
+        +getOutbox(status, search, page, limit)
+        +retryOutbox(id)
+        +triggerWorkerProcess()
+    }
+    class EmailOutboxService {
+        <<Service + Scheduler>>
+        +logger: unknown
+        +timer: ReturnType typeof setInterval undefined
+        +running: unknown
+        +schemaEnsured: unknown
+        +onModuleInit()
+        +onModuleDestroy()
+        +startScheduler(intervalMs)
+        +stopScheduler()
+        +setTransport(transport)
+        +getSmtpConfigSnapshot(recipientEmail)
+        +computeRetryDelayMs(attemptNumber)
+        +sanitizeError(error)
+        +shouldProtectContent(templateType, message, htmlMessage)
+        +encryptOutboxContent(plaintext, aadContext)
+        +decryptOutboxContent(stored, aadContext)
+        +ensureSchema()
+        +enqueueEmail(input)
+        +processOutboxBatch(limit)
+    }
+    class AdminCustomersController {
+        <<Controller>>
+        +findAll()
+        +findById(id)
+        +suspend(id, request)
+        +reactivate(id, request)
+    }
+    class AdminCustomersService {
+        <<Service>>
+        +findAll()
+        +findById(id)
+        +suspendCustomer(id, adminId)
+        +reactivateCustomer(id, adminId)
+        -changeAccountStatus(id, adminId, status)
+    }
+    class AdminSecurityController {
+        <<Controller>>
+        +getOverview()
+        +getSecurityActivity(category, page, limit)
+        +getAuditLogs(action, entityType, search, page)
+    }
+    class AdminSecurityService {
+        <<Service>>
+        +logger: unknown
+        +getSecurityOverview()
+        +getAuditLogs(options)
+        +getSecurityActivity(options)
+    }
+    class SettingsController {
+        <<Controller>>
+        +getSettings()
+        +updateSettings(body, req)
+    }
+    class SettingsService {
+        <<Service>>
+        +logger: unknown
+        +schemaEnsured: unknown
+        +onModuleInit()
+        +ensureSchema()
+        +getSettings()
+        +updateSettings(input, actorId)
+    }
+    class ProfileController {
+        <<Controller>>
+        +getMyProfile(request)
+        +updateMyProfile(request, dto)
+    }
+    class CustomerProfilesController {
+        <<Controller>>
+        +createMyProfile(request, dto)
+        +updateMyProfile(request, dto)
+        +getMyProfile(request)
+    }
+    class CustomerProfilesService {
+        <<Service>>
+        -parseDate(value, fieldName)
+        -buildValidatedProfile(dto)
+        -isUniqueViolation(error)
+        +createProfile(userId, dto)
+        +updateProfile(userId, dto)
+        +findMyProfile(userId)
+    }
+    class PremiumController {
+        <<Controller>>
+        +locations()
+        +options()
+        +quote(body)
+        +reviews(vehicleId)
+        +editorialReviews(vehicleId)
+        +favorites(req)
+        +favorite(req, vehicleId)
+        +loyalty(req)
+        +reviewable(req)
+        +review(req, body)
+        +checkin(req, number, body)
+    }
+    class PremiumAdminController {
+        <<Controller>>
+        +locations()
+        +upsertLocation(body)
+        +deleteLocation(id)
+        +extras()
+        +upsertExtra(body)
+        +deleteExtra(id)
+        +promotions()
+        +upsertPromo(body)
+        +deletePromo(code)
+    }
+    class PremiumService {
+        <<Service>>
+        +quote(input, executor, lockPromotion)
+        +publicLocations()
+        +allLocations()
+        +manageLocation(dto)
+        +deleteLocation(id)
+        +publicOptions()
+        +toggleFavorite(userId, vehicleId)
+        +favorites(userId)
+        +reviews(vehicleId)
+        +editorialReviews(vehicleId)
+        +addReview(userId, input)
+        +reviewableReservations(userId)
+        +loyalty(userId)
+        +checkin(userId, reservationNumber, notes)
+    }
+    InboxController --> InboxService : SSE & preferences
+    NotificationsController --> NotificationsService : announcements
+    AdminCommunicationsController --> EmailOutboxService : outbox retries
+    InboxService --> EmailOutboxService : reminder dispatch
+    AdminCustomersController --> AdminCustomersService : CRM & suspend/reactivate
+    AdminSecurityController --> AdminSecurityService : telemetry & audit logs
+    SettingsController --> SettingsService : platform_settings
+    CustomerProfilesController --> CustomerProfilesService : driver licence KYC
+    PremiumController --> PremiumService : favorites, loyalty, reviews
+    PremiumAdminController --> PremiumService : extras, locations, promotions

@@ -1,24 +1,34 @@
 'use client';
 
 import {
+    Bell,
     CalendarCheck,
+    CalendarDays,
     Car,
     CreditCard,
     History as HistoryIcon,
     Key,
     LayoutDashboard,
     RotateCcw,
+    Settings,
     ShieldCheck,
     TrendingUp,
     Users,
+    Wrench,
 } from 'lucide-react';
 import Link from 'next/link';
 import NotificationBell from '@/components/notification-bell';
 import { notifyAuthChanged } from '@/components/site-chrome';
 import ThemeToggle from '@/components/theme-toggle';
+import {
+    AdminElevationBadge,
+    AdminReadOnlyBanner,
+    AdminStepUpProvider,
+} from '@/components/admin/AdminStepUpProvider';
 import { usePathname, useRouter } from 'next/navigation';
 import {
     useEffect,
+    useRef,
     useState,
     type ReactNode,
 } from 'react';
@@ -66,64 +76,95 @@ const navigation = [
     {
         href: '/admin',
         label: 'Dashboard',
-        number: '01',
+        section: 'Command',
         icon: LayoutDashboard,
     },
     {
         href: '/admin/vehicles',
         label: 'Fleet management',
-        number: '02',
+        section: 'Fleet & Allocation',
         icon: Car,
+    },
+    {
+        href: '/admin/availability',
+        label: 'Availability calendar',
+        section: 'Fleet & Allocation',
+        icon: CalendarDays,
+    },
+    {
+        href: '/admin/maintenance',
+        label: 'Maintenance',
+        section: 'Fleet & Allocation',
+        icon: Wrench,
     },
     {
         href: '/admin/customers',
         label: 'Customers',
-        number: '03',
+        section: 'Clients & Ledger',
         icon: Users,
     },
     {
         href: '/admin/reservations',
         label: 'Reservations',
-        number: '04',
+        section: 'Clients & Ledger',
         icon: CalendarCheck,
     },
     {
         href: '/admin/finance',
         label: 'Payments & Revenue',
-        number: '05',
+        section: 'Clients & Ledger',
         icon: CreditCard,
     },
     {
         href: '/admin/rentals',
         label: 'Active rentals',
-        number: '06',
+        section: 'Clients & Ledger',
         icon: Key,
     },
     {
         href: '/admin/returns',
         label: 'Returns & deposits',
-        number: '07',
+        section: 'Clients & Ledger',
         icon: RotateCcw,
     },
     {
         href: '/admin/history',
         label: 'History & Logs',
-        number: '08',
+        section: 'Clients & Ledger',
         icon: HistoryIcon,
-    },
-    {
-        href: '/admin/security',
-        label: 'Security & Passkeys',
-        number: '09',
-        icon: ShieldCheck,
     },
     {
         href: '/admin/pricing',
         label: 'Pricing & Intelligence',
-        number: '10',
+        section: 'Governance & Trust',
         icon: TrendingUp,
     },
-];
+    {
+        href: '/admin/notifications',
+        label: 'Notifications',
+        section: 'Governance & Trust',
+        icon: Bell,
+    },
+    {
+        href: '/admin/security',
+        label: 'Security & Passkeys',
+        section: 'Governance & Trust',
+        icon: ShieldCheck,
+    },
+    {
+        href: '/admin/settings',
+        label: 'Platform settings',
+        section: 'Governance & Trust',
+        icon: Settings,
+    },
+] as const;
+
+const NAV_SECTIONS = [
+    'Command',
+    'Fleet & Allocation',
+    'Clients & Ledger',
+    'Governance & Trust',
+] as const;
 
 // ==========================================================
 // ADMIN LAYOUT
@@ -153,6 +194,9 @@ export default function AdminLayout({
         setMobileNavOpen(false);
     }
 
+    const lastSessionCheckRef = useRef<number>(0);
+    const verifiedUserRef = useRef<AuthUser | null>(null);
+
     const toast = useToast();
 
     // ========================================================
@@ -161,8 +205,25 @@ export default function AdminLayout({
 
     useEffect(() => {
         let cancelled = false;
+        const SESSION_REVALIDATE_MS = 60_000;
 
         async function checkSession() {
+            const cachedUser = verifiedUserRef.current;
+            const isCacheFresh =
+                cachedUser !== null &&
+                Date.now() - lastSessionCheckRef.current < SESSION_REVALIDATE_MS;
+
+            if (isCacheFresh) {
+                if (cachedUser.role === 'staff' && pathname === '/admin') {
+                    router.replace('/admin/rentals');
+                    return;
+                }
+                if (!cancelled) {
+                    setCheckingSession(false);
+                }
+                return;
+            }
+
             try {
                 const response = await fetch(
                     '/api/auth/me',
@@ -172,16 +233,9 @@ export default function AdminLayout({
                     },
                 );
 
-                // --------------------------------------------------
-                // Aucun utilisateur connecté
-                // --------------------------------------------------
-
-                if (response.status === 401) {
-                    router.replace('/login');
-                    return;
-                }
-
                 if (!response.ok) {
+                    verifiedUserRef.current = null;
+                    lastSessionCheckRef.current = 0;
                     router.replace('/login');
                     return;
                 }
@@ -189,30 +243,21 @@ export default function AdminLayout({
                 const data: AuthResponse =
                     await response.json();
 
-                // --------------------------------------------------
-                // /api/auth/me peut retourner :
-                //
-                // { user: {...} }
-                //
-                // ou directement :
-                //
-                // { id, email, role, ... }
-                // --------------------------------------------------
-
                 const authenticatedUser: AuthUser =
                     data.user ?? data;
-
-                // --------------------------------------------------
-                // PROTECTION DU PORTAIL ADMIN
-                // --------------------------------------------------
 
                 if (
                     authenticatedUser.role !== 'admin' &&
                     authenticatedUser.role !== 'staff'
                 ) {
+                    verifiedUserRef.current = null;
+                    lastSessionCheckRef.current = 0;
                     router.replace('/account');
                     return;
                 }
+
+                verifiedUserRef.current = authenticatedUser;
+                lastSessionCheckRef.current = Date.now();
 
                 if (authenticatedUser.role === 'staff' && pathname === '/admin') {
                     router.replace('/admin/rentals');
@@ -276,9 +321,6 @@ export default function AdminLayout({
         if (href === '/admin') {
             return pathname === '/admin';
         }
-        if (href === '/admin/pricing' && (pathname.startsWith('/admin/pricing') || pathname.startsWith('/admin/analytics'))) {
-            return true;
-        }
 
         return pathname.startsWith(href);
     }
@@ -295,18 +337,40 @@ export default function AdminLayout({
                 </div>
 
                 <p suppressHydrationWarning>
-                    Verifying administrator session
+                    Verifying session
                 </p>
             </div>
         );
     }
+
+    const staffAllowedHrefs = new Set<string>([
+        '/admin/reservations',
+        '/admin/rentals',
+        '/admin/returns',
+        '/admin/availability',
+        '/admin/notifications',
+        '/admin/security',
+    ]);
+    const visibleNavigation =
+        user?.role === 'staff'
+            ? navigation.filter((item) => staffAllowedHrefs.has(item.href))
+            : navigation;
+    const navGroups = NAV_SECTIONS.map((section) => ({
+        section,
+        items: visibleNavigation.filter((item) => item.section === section),
+    })).filter((group) => group.items.length > 0);
+    const activeNavItem = visibleNavigation.find((item) => isActive(item.href)) ?? visibleNavigation[0];
 
     // ========================================================
     // INTERFACE ADMIN
     // ========================================================
 
     return (
+        <AdminStepUpProvider userEmail={user?.email ?? ''}>
         <div className={styles.shell} data-admin-portal="true" suppressHydrationWarning>
+            <a href="#admin-main-content" className={styles.skipLink}>
+                Skip to main content
+            </a>
 
             {/* MOBILE NAV OVERLAY */}
             {mobileNavOpen && (
@@ -345,49 +409,34 @@ export default function AdminLayout({
                             </span>
                         </div>
                     </div>
-
-                    {/* TITRE WORKSPACE */}
-                    <div className={styles.workspace}>
-                        <span>
-                            {user?.role === 'staff' ? 'OPERATIONS' : 'PRIVATE OFFICE'}
-                        </span>
-
-                        <h1>
-                            {user?.role === 'staff' ? 'Staff Portal' : 'Control Centre'}
-                        </h1>
-                    </div>
                 </div>
 
                 {/* NAVIGATION SCROLLABLE INDÉPENDANTE */}
                 <nav className={styles.navigation} aria-label="Admin Navigation">
-                    {(user?.role === 'staff'
-                        ? navigation.filter((item) =>
-                            ['/admin/reservations', '/admin/rentals', '/admin/returns', '/admin/security'].includes(item.href)
-                        )
-                        : navigation
-                    ).map((item) => {
-                        const Icon = item.icon;
-                        const active = isActive(item.href);
-                        return (
-                            <Link
-                                key={item.href}
-                                href={item.href}
-                                className={active ? styles.activeLink : styles.navLink}
-                            >
-                                <span className={styles.navIconWrapper} aria-hidden="true">
-                                    <Icon size={15} strokeWidth={active ? 2.2 : 1.8} />
-                                </span>
+                    {navGroups.map((group) => (
+                        <div key={group.section} className={styles.navGroup}>
+                            <span className={styles.navGroupLabel}>{group.section}</span>
+                            {group.items.map((item) => {
+                                const Icon = item.icon;
+                                const active = isActive(item.href);
+                                return (
+                                    <Link
+                                        key={item.href}
+                                        href={item.href}
+                                        className={active ? styles.activeLink : styles.navLink}
+                                    >
+                                        <span className={styles.navIconWrapper} aria-hidden="true">
+                                            <Icon size={15} strokeWidth={active ? 2.2 : 1.8} />
+                                        </span>
 
-                                <span className={styles.navLabel}>
-                                    {item.label}
-                                </span>
-
-                                <span className={styles.navNumber}>
-                                    {item.number}
-                                </span>
-                            </Link>
-                        );
-                    })}
+                                        <span className={styles.navLabel}>
+                                            {item.label}
+                                        </span>
+                                    </Link>
+                                );
+                            })}
+                        </div>
+                    ))}
                 </nav>
 
                 {/* BAS DE SIDEBAR ANCRÉ SANS TRONCATURE */}
@@ -408,8 +457,9 @@ export default function AdminLayout({
 
                         <div>
                             <strong>
-                                {user?.firstName ||
-                                    'Administrator'}
+                                {user?.firstName
+                                    ? `${user.firstName}${user.lastName ? ` ${user.lastName}` : ''}`
+                                    : 'Administrator'}
                             </strong>
 
                             <span>
@@ -471,51 +521,32 @@ export default function AdminLayout({
                             <span className={styles.hamburgerLine} />
                         </button>
 
-                        <span
-                            className={styles.systemStatus}
-                        >
-                            <i />
-                            SYSTEM ONLINE
-                        </span>
-
-                        <span className={styles.topbarDivider} aria-hidden="true" />
-
-                        <span className={styles.agencyBadge}>
-                            SINGLE AGENCY · BUDAPEST HQ
-                        </span>
+                        {activeNavItem && (
+                            <span className={styles.topbarDeskChip}>
+                                {activeNavItem.label}
+                            </span>
+                        )}
                     </div>
 
                     <div className={styles.topbarActions}>
+                        <AdminElevationBadge />
                         {/* Cloche personnelle de l’administrateur. */}
                         <NotificationBell admin />
                         <ThemeToggle />
-
-                        <div className={styles.topbarRight}>
-                            <span>
-                                {user?.role === 'staff' ? 'STAFF MEMBER' : 'EXECUTIVE ADMIN'}
-                            </span>
-
-                            <strong>
-                                {user?.firstName
-                                    ? `${user.firstName}${user.lastName
-                                        ? ` ${user.lastName}`
-                                        : ''
-                                    }`
-                                    : user?.email ??
-                                    'Admin'}
-                            </strong>
-                        </div>
                     </div>
                 </div>
 
                 {/* PAGES ADMIN */}
 
-                <div className={styles.content}>
+                <AdminReadOnlyBanner />
+
+                <div id="admin-main-content" tabIndex={-1} className={styles.content}>
                     {children}
                 </div>
 
             </section>
 
         </div>
+        </AdminStepUpProvider>
     );
 }

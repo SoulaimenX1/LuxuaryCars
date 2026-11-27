@@ -67,8 +67,10 @@ export interface NextAvailable {
 export interface AlternativeVehicle {
   vehicleId: string;
   modelId: string;
+  brandId?: string;
   brandName?: string;
   modelName?: string;
+  brandLogoUrl?: string | null;
   imageUrl?: string | null;
   dailyPrice?: number | null;
   available: boolean;
@@ -581,8 +583,10 @@ export class AvailabilityService {
       modelId: string;
       status: string;
       dailyPrice: number | null;
+      brandId: string | null;
       brandName: string | null;
       modelName: string | null;
+      brandLogoUrl: string | null;
       categoryName: string | null;
       imageUrl: string | null;
       requestedModelId: string | null;
@@ -592,8 +596,10 @@ export class AvailabilityService {
               v.model_id,
               v.status,
               v.daily_price,
+              b.id AS "brandId",
               b.name AS "brandName",
               m.name AS "modelName",
+              b.logo_url AS "brandLogoUrl",
               c.name AS "categoryName",
               img.storage_path AS "imageUrl",
               req.model_id AS "requestedModelId",
@@ -605,7 +611,8 @@ export class AvailabilityService {
        LEFT JOIN LATERAL (
          SELECT storage_path
          FROM vehicle_images i
-         WHERE i.vehicle_id = v.id AND i.is_primary
+         WHERE i.vehicle_id = v.id AND i.media_type = 'image'
+         ORDER BY i.is_primary DESC, i.sort_order ASC, i.created_at DESC
          LIMIT 1
        ) img ON true
        LEFT JOIN LATERAL (
@@ -632,8 +639,10 @@ export class AvailabilityService {
         result.push({
           vehicleId: v.id,
           modelId: v.modelId,
+          brandId: v.brandId ?? undefined,
           brandName: v.brandName ?? undefined,
           modelName: v.modelName ?? undefined,
+          brandLogoUrl: v.brandLogoUrl ?? null,
           imageUrl: v.imageUrl ?? null,
           dailyPrice: v.dailyPrice ?? null,
           available: true,

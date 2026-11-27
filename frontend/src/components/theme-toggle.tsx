@@ -62,11 +62,15 @@ export default function ThemeToggle() {
     function toggleTheme() {
         const next: Theme =
             theme === 'dark' ? 'light' : 'dark';
+        const root = document.documentElement;
 
-        document.documentElement.setAttribute(
-            'data-theme',
-            next,
-        );
+        // Disable mismatched per-element color transitions across the 1-frame theme swap
+        root.setAttribute('data-theme-switching', 'true');
+        root.setAttribute('data-theme', next);
+        void root.offsetHeight;
+        window.requestAnimationFrame(() => {
+            root.removeAttribute('data-theme-switching');
+        });
 
         try {
             localStorage.setItem(STORAGE_KEY, next);

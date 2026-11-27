@@ -21,16 +21,13 @@ export default function SiteFooter({ user = null }: SiteFooterProps) {
                 {/* En-tête éditorial du pied de page */}
                 <div className={styles.footerBrandRow}>
                     <Link href="/" className={styles.footerBrandLink}>
-                        <span className={styles.footerBrandMark}>L</span>
                         <span className={styles.footerBrandTitle}>
                             LUXURY<em> CARS</em>
                         </span>
                     </Link>
 
                     <p className={styles.footerMotto}>
-                        World-class ultra-luxury automotive experience.
-                        <br />
-                        Single Budapest agency pickup &amp; return.
+                        Single Budapest showroom · Direct delivery.
                     </p>
                 </div>
 
@@ -98,21 +95,6 @@ export default function SiteFooter({ user = null }: SiteFooterProps) {
                                 <Link href="/register">Create account</Link>
                             </>
                         )}
-                    </div>
-
-                    <div className={styles.footerColumn}>
-                        <strong>EXCELLENCE</strong>
-
-                        <p className={styles.manifesto}>
-                            Handcrafted inspection before each departure.
-                            Immediate deposit release upon return.
-                            Exclusive agency collection.
-                        </p>
-
-                        <div className={styles.assuranceBadge}>
-                            <span className={styles.assuranceDot} />
-                            <span>Agency-only verified service</span>
-                        </div>
                     </div>
 
                 </div>

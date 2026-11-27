@@ -15,6 +15,7 @@ export interface PublicVehicleDto {
   id: string;
 
   // Informations commerciales.
+  brandId?: string;
   brandName: string;
   brandLogoUrl?: string | null;
   modelName: string;

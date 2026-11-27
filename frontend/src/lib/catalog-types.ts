@@ -25,6 +25,7 @@ export interface VehicleItem {
 
   description: string | null;
   modelName: string;
+  brandId?: string | null;
   brandName: string;
   brandLogoUrl?: string | null;
   categoryName: string;
@@ -64,8 +65,11 @@ export interface NotificationItem {
   title: string;
   message: string | null;
   vehicleId: string | null;
+  brandId?: string | null;
   brandName: string | null;
   modelName: string | null;
+  brandLogoUrl?: string | null;
+  imageUrl?: string | null;
   categoryName: string | null;
   isSpecial: boolean;
   isLimited: boolean;

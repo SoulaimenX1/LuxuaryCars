@@ -11,7 +11,9 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { MfaGuard } from '../auth/guards/mfa.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
+import { RequireMfa } from '../auth/decorators/require-mfa.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { UserRole } from '../users/entities/user.entity.js';
 import { VehicleMovementsService } from './vehicle-movements.service.js';
@@ -26,7 +28,7 @@ interface AdminRequest { user: { id: string } }
 // positions dérivées du dernier événement vérifié + historique
 // append-only. Aucune donnée d'adresse ici n'est publique.
 @Controller('vehicle-movements/admin')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
 @Roles(UserRole.ADMIN)
 export class VehicleMovementsAdminController {
   constructor(private readonly movements: VehicleMovementsService) {}
@@ -46,12 +48,14 @@ export class VehicleMovementsAdminController {
   }
 
   @Post()
+  @RequireMfa()
   create(@Req() req: AdminRequest, @Body() dto: CreateManualEventDto) {
     return this.movements.createManualEvent(dto, req.user.id);
   }
 
   // Affectation du domicile (≠ position physique courante).
   @Patch('vehicles/:id/home')
+  @RequireMfa()
   setHome(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: SetHomeLocationDto,

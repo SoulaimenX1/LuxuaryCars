@@ -11,7 +11,9 @@ import {
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { MfaGuard } from '../auth/guards/mfa.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
+import { RequireMfa } from '../auth/decorators/require-mfa.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { UserRole } from '../users/entities/user.entity.js';
 import { Reservation, ReservationStatus } from '../reservations/entities/reservation.entity.js';
@@ -183,6 +185,12 @@ export class AgencyPaymentController {
                 u.email AS "customerEmail",
                 CONCAT(u.first_name, ' ', u.last_name) AS "customerName",
                 u.phone AS "customerPhone",
+                v.id AS "vehicleId",
+                b.id AS "brandId",
+                b.name AS "brandName",
+                m.name AS "modelName",
+                b.logo_url AS "brandLogoUrl",
+                (SELECT vi.storage_path FROM vehicle_images vi WHERE vi.vehicle_id = v.id AND vi.media_type = 'image' ORDER BY vi.is_primary DESC, vi.sort_order ASC, vi.created_at DESC LIMIT 1) AS "imageUrl",
                 CONCAT(b.name, ' ', m.name) AS "vehicleName",
                 v.license_plate AS "licensePlate"
             FROM reservations r
@@ -207,8 +215,9 @@ export class AgencyPaymentController {
      * Endpoint: POST /finance/admin/agency-payments/:reservationNumber/approve
      */
     @Post('admin/agency-payments/:reservationNumber/approve')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     async approveAgencyPayment(
         @Param('reservationNumber') reservationNumber: string,
         @Body() body: ApproveAgencyPaymentDto,
@@ -352,8 +361,9 @@ export class AgencyPaymentController {
      * Endpoint: POST /finance/admin/agency-payments/:reservationNumber/reject
      */
     @Post('admin/agency-payments/:reservationNumber/reject')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     async rejectAgencyPayment(
         @Param('reservationNumber') reservationNumber: string,
         @Body() body: RejectAgencyPaymentDto,

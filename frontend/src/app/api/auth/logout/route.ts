@@ -20,11 +20,15 @@ export async function POST() {
     try {
         const cookieStore = await cookies();
         const refreshToken = cookieStore.get('refresh_token')?.value;
-        if (refreshToken) {
+        const accessToken = cookieStore.get('access_token')?.value;
+        if (refreshToken || accessToken) {
             await fetch(buildApiUrl('/auth/logout'), {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ refreshToken }),
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+                },
+                body: JSON.stringify(refreshToken ? { refreshToken } : {}),
                 cache: 'no-store',
             }).catch(() => undefined);
         }

@@ -8,6 +8,7 @@ import type {Category} from './entities/category.entity.js';
 import {MediaType, type VehicleImage} from './entities/vehicle-image.entity.js';
 import type {VehicleModel} from './entities/vehicle-model.entity.js';
 import {VehicleStatus, type Vehicle} from './entities/vehicle.entity.js';
+import {buildPublicVehicleQuery} from './vehicle-media.queries.js';
 import {VehiclesService} from './vehicles.service.js';
 
 const vehicleId = '550e8400-e29b-41d4-a716-446655440000';
@@ -60,17 +61,33 @@ describe('vehicle photo media', () => {
         expect(findOne).not.toHaveBeenCalled();
     });
 
-    it('promotes a selected photo atomically within its vehicle gallery', async () => {
+    it('promotes a selected photo atomically and updates gallery order', async () => {
+        const currentCover = {
+            id: 'cover-id',
+            vehicleId,
+            mediaType: MediaType.IMAGE,
+            isPrimary: true,
+            sortOrder: 0,
+        } as VehicleImage;
         const photo = {
             id: 'photo-id',
             vehicleId,
             mediaType: MediaType.IMAGE,
             isPrimary: false,
+            sortOrder: 2,
+        } as VehicleImage;
+        const other = {
+            id: 'other-id',
+            vehicleId,
+            mediaType: MediaType.IMAGE,
+            isPrimary: false,
+            sortOrder: 1,
         } as VehicleImage;
         const repository = {
             findOne: vi.fn().mockResolvedValue(photo),
+            find: vi.fn().mockResolvedValue([currentCover, other, photo]),
             update: vi.fn().mockResolvedValue({affected: 1}),
-            save: vi.fn().mockImplementation(async (value: VehicleImage) => value),
+            save: vi.fn().mockImplementation(async (value: VehicleImage | VehicleImage[]) => value),
         };
         const manager = {getRepository: vi.fn().mockReturnValue(repository)};
         const transaction = vi.fn().mockImplementation(
@@ -81,13 +98,45 @@ describe('vehicle photo media', () => {
             {manager: {transaction}} as unknown as Partial<Repository<VehicleImage>>,
         );
 
-        await service.setPrimaryVehiclePhoto(photo.id);
+        const result = await service.setPrimaryVehiclePhoto(photo.id);
 
         expect(transaction).toHaveBeenCalledOnce();
         expect(repository.update).toHaveBeenCalledWith(
             {vehicleId, mediaType: MediaType.IMAGE, isPrimary: true},
             {isPrimary: false},
         );
-        expect(repository.save).toHaveBeenCalledWith(expect.objectContaining({isPrimary: true}));
+        expect(repository.save).toHaveBeenCalledWith([
+            expect.objectContaining({id: 'photo-id', isPrimary: true, sortOrder: 0}),
+            expect.objectContaining({id: 'cover-id', isPrimary: false, sortOrder: 1}),
+            expect.objectContaining({id: 'other-id', isPrimary: false, sortOrder: 2}),
+        ]);
+        expect(result.isPrimary).toBe(true);
+        expect(result.sortOrder).toBe(0);
+    });
+
+    it('counts confirmed, converted, active_rental, and completed reservations for catalog popularity', () => {
+        const qb = {
+            innerJoin: vi.fn().mockReturnThis(),
+            select: vi.fn().mockReturnThis(),
+            where: vi.fn().mockReturnThis(),
+            andWhere: vi.fn().mockReturnThis(),
+            addSelect: vi.fn().mockReturnThis(),
+            setParameter: vi.fn().mockReturnThis(),
+        };
+        const vehiclesRepository = {
+            createQueryBuilder: vi.fn().mockReturnValue(qb),
+        } as unknown as Repository<Vehicle>;
+
+        buildPublicVehicleQuery(vehiclesRepository);
+
+        const reservationCall = qb.addSelect.mock.calls.find(
+            ([, alias]) => alias === 'reservationCount',
+        );
+        expect(reservationCall).toBeDefined();
+        const sql = String(reservationCall?.[0] ?? '');
+        expect(sql).toContain("'confirmed'");
+        expect(sql).toContain("'converted'");
+        expect(sql).toContain("'active_rental'");
+        expect(sql).toContain("'completed'");
     });
 });

@@ -1,4 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 
 import {
   ConfigModule,
@@ -42,6 +43,14 @@ import {
 import {
   MfaService,
 } from './mfa/mfa.service.js';
+
+import {
+  AdminStepUpService,
+} from './mfa/admin-step-up.service.js';
+
+import {
+  AdminZeroTrustInterceptor,
+} from './interceptors/admin-zero-trust.interceptor.js';
 
 import {
   MfaGuard,
@@ -108,10 +117,15 @@ import {
     AuthService,
     PasskeysService,
     PasskeyStorageService,
+    AdminStepUpService,
     MfaService,
     MfaGuard,
     JwtAuthGuard,
     RolesGuard,
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: AdminZeroTrustInterceptor,
+    },
 
     // Limitation de débit de l'authentification (login/inscription/reset).
     AuthRateLimiter,
@@ -125,6 +139,7 @@ import {
   exports: [
     AuthService,
     PasskeysService,
+    AdminStepUpService,
     MfaService,
     MfaGuard,
     JwtModule,

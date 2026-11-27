@@ -8,6 +8,12 @@ import { DataSource } from 'typeorm';
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 
+const sslEnabled =
+    process.env.DB_SSL === 'true' || process.env.DB_SSL === '1';
+const sslRejectUnauthorized =
+    process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false' &&
+    process.env.DB_SSL_REJECT_UNAUTHORIZED !== '0';
+
 export default new DataSource({
     type: 'postgres',
 
@@ -17,6 +23,8 @@ export default new DataSource({
     username: process.env.DB_USERNAME,
     password: process.env.DB_PASSWORD,
     database: process.env.DB_DATABASE,
+
+    ssl: sslEnabled ? { rejectUnauthorized: sslRejectUnauthorized } : false,
 
     entities: [
         join(currentDir, '../**/*.entity.js'),

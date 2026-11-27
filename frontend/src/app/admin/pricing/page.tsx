@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function AdminPricingPage() {
   return (
-    <main style={{ width: '100%', maxWidth: '100%', margin: '0', padding: '0', boxSizing: 'border-box', overflowX: 'hidden' }}>
+    <main style={{ width: '100%', maxWidth: '100%', margin: '0', padding: '0', boxSizing: 'border-box', overflowX: 'clip' }}>
       <PricingIntelligenceView />
     </main>
   );

@@ -186,7 +186,7 @@ function VerifyEmailContent() {
         <Link href="/" className={styles.logo}>
           <span className={styles.logoMark}>L</span>
           <span className={styles.logoText}>
-            <strong>LUXUAR</strong>
+            <strong>LUXURY CARS</strong>
             <span>PREMIUM RENTAL</span>
           </span>
         </Link>
@@ -223,7 +223,7 @@ function VerifyEmailContent() {
               <span className={styles.kicker}>AUTHENTICATING LINK</span>
               <h2 className={styles.title}>Verifying Your Email Address…</h2>
               <p className={styles.subtitle}>
-                Validating your luxury credentials and securing your account access with our concierge service.
+                Securing your client portal credentials…
               </p>
             </div>
           )}
@@ -237,7 +237,7 @@ function VerifyEmailContent() {
               <span className={styles.kicker}>MEMBERSHIP CONFIRMED</span>
               <h2 className={styles.title}>Email Verified Successfully</h2>
               <p className={styles.subtitle}>
-                Welcome to LUXUAR. Your email address has been confirmed and your bespoke reservation privileges are now active.
+                Membership verified · Booking privileges active.
               </p>
 
               <div className={styles.infoBox}>
@@ -272,7 +272,7 @@ function VerifyEmailContent() {
               <span className={styles.kicker}>MEMBERSHIP ACTIVE</span>
               <h2 className={styles.title}>Account Already Verified</h2>
               <p className={styles.subtitle}>
-                Your email address has already been verified. You have full access to our vehicle catalog and reservations.
+                Email verified · Full fleet & booking access ready.
               </p>
 
               <div className={styles.infoBox}>
@@ -305,7 +305,7 @@ function VerifyEmailContent() {
                 {status === 'expired' ? 'Verification Link Expired' : 'Invalid Verification Link'}
               </h2>
               <p className={styles.subtitle}>
-                For institutional security, email verification links are single-use and expire 5 minutes after issuance.
+                Single-use token · Valid for 5 minutes.
               </p>
 
               {errorMessage && (
@@ -363,7 +363,7 @@ function VerifyEmailContent() {
               <span className={styles.kicker}>EMAIL VERIFICATION</span>
               <h2 className={styles.title}>Verify Your Email</h2>
               <p className={styles.subtitle}>
-                Enter your registered email address below to receive an instant, one-click verification link.
+                Enter your email for an instant verification link.
               </p>
 
               {resendSuccess && (
@@ -405,9 +405,9 @@ function VerifyEmailContent() {
                 </button>
               </form>
 
-              <p style={{ marginTop: '1.75rem', fontSize: '0.82rem', color: 'var(--muted, #6e675f)', textAlign: 'center' }}>
+              <p style={{ marginTop: '1.75rem', fontSize: '0.82rem', color: 'var(--muted)', textAlign: 'center' }}>
                 Already verified?{' '}
-                <Link href="/login" style={{ color: 'var(--champagne-2, #c5a880)', textDecoration: 'none', fontWeight: 600 }}>
+                <Link href="/login" style={{ color: 'var(--gold-text)', textDecoration: 'none', fontWeight: 600 }}>
                   Sign in directly
                 </Link>
               </p>

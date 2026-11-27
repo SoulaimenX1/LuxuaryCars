@@ -1,75 +1,138 @@
 /* ==============================================================
-   LUXUAR — ACTIVE RENTALS MANAGEMENT
-   Maison 2027 · Ultra-Luxury Identity (Rolls-Royce / Patek Philippe)
+   LUXURYCARS — ACTIVE RENTALS MANAGEMENT
+   Maison 2027 · Luxury Identity (Rolls-Royce / Patek Philippe)
    ============================================================== */
 
 .page {
-  padding: 40px 48px;
+  padding: 0 0 48px;
   max-width: 1400px;
   margin: 0 auto;
 }
 
 @media (max-width: 768px) {
   .page {
-    padding: 24px 16px;
+    padding: 0 0 32px;
   }
 }
 
 .header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: 20px;
-  margin-bottom: 32px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 28px;
   flex-wrap: wrap;
 }
 
 .eyebrow {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-family: var(--sans);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--champagne-2);
+  color: var(--gold-text);
   margin-bottom: 8px;
+}
+
+.eyebrow a {
+  color: inherit;
+  text-decoration: none;
+  transition: color 0.16s ease;
+}
+
+.eyebrow a:hover {
+  color: var(--ink);
+  text-decoration: underline;
 }
 
 .title {
   font-family: var(--font-newsreader, var(--serif));
-  font-size: 30px;
-  font-weight: 550;
+  font-size: clamp(28px, 3vw, 36px);
+  font-weight: 600;
   color: var(--ink);
   letter-spacing: -0.02em;
-  margin: 0 0 8px 0;
+  line-height: 1.15;
+  margin: 0 0 6px 0;
 }
 
-.subtitle {
-  font-size: 14px;
-  color: var(--muted);
-  max-width: 720px;
-  line-height: 1.6;
-  margin: 0;
+.title em {
+  font-style: italic;
+  color: var(--gold-text);
+  font-weight: 500;
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.secondaryButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 15px;
+  background: var(--surface-mirror, var(--white));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-button);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-subtle);
+  transition: background-color var(--dur-1) var(--ease-lux), border-color var(--dur-1) var(--ease-lux), color var(--dur-1) var(--ease-lux), opacity var(--dur-1) var(--ease-lux), transform var(--dur-1) var(--ease-lux), box-shadow var(--dur-1) var(--ease-lux);
+}
+
+.secondaryButton:hover:not(:disabled) {
+  border-color: var(--champagne);
+  color: var(--gold-text);
+}
+
+.secondaryButton:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
 }
 
 .refreshButton {
-  height: 42px;
-  padding: 0 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  height: 40px;
+  padding: 0 16px;
   background: var(--surface);
   border: 1px solid var(--champagne-line);
   border-radius: var(--radius-button);
-  color: var(--champagne-2);
-  font-size: 12px;
+  color: var(--gold-text);
+  font-size: 12.5px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-lux);
+  transition: background-color var(--dur-1) var(--ease-lux), border-color var(--dur-1) var(--ease-lux), color var(--dur-1) var(--ease-lux), opacity var(--dur-1) var(--ease-lux), transform var(--dur-1) var(--ease-lux), box-shadow var(--dur-1) var(--ease-lux);
 }
 
-.refreshButton:hover {
-  background: var(--champagne);
+.refreshButton:hover:not(:disabled) {
+  background-color: var(--champagne);
+  background-image: var(--gold-metal);
   color: var(--on-accent, #070709);
   border-color: var(--champagne);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), var(--shadow-subtle);
+}
+
+.refreshButton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .summaryGrid {
@@ -80,14 +143,43 @@
 }
 
 .summaryCard {
-  background: var(--surface);
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-mirror, var(--surface));
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   padding: 20px 24px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  box-shadow: var(--shadow-subtle);
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-soft);
+  transition: transform var(--dur-1) var(--ease-lux), border-color var(--dur-1) var(--ease-lux);
+}
+
+.summaryCard::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--gold-rule);
+}
+
+.summaryCard:hover {
+  border-color: var(--champagne-line);
+  transform: translateY(-1px);
+}
+
+.summaryCardBtn {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
+.summaryCardSelected {
+  border-color: var(--champagne);
+  background: var(--champagne-soft);
 }
 
 .summaryLabel {
@@ -102,28 +194,15 @@
   font-family: var(--font-manrope, var(--sans));
   font-size: 26px;
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
   color: var(--ink);
 }
 
-.errorBanner {
-  background: rgba(220, 38, 38, 0.08);
-  border: 1px solid rgba(220, 38, 38, 0.25);
-  color: #ef4444;
-  padding: 14px 20px;
-  border-radius: var(--radius-button);
+.summarySub {
   font-size: 13px;
-  margin-bottom: 24px;
-}
-
-.successBanner {
-  background: rgba(16, 185, 129, 0.08);
-  border: 1px solid rgba(16, 185, 129, 0.25);
-  color: #10b981;
-  padding: 14px 20px;
-  border-radius: var(--radius-button);
-  font-size: 13px;
-  margin-bottom: 24px;
+  font-weight: 500;
+  color: var(--muted);
 }
 
 .toolbar {
@@ -136,23 +215,46 @@
 }
 
 .searchWrap {
-  flex: 1;
-  min-width: 280px;
-  max-width: 480px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 260px;
+  min-width: 0;
+  max-width: 520px;
 }
 
 .searchInput {
   width: 100%;
   height: 42px;
-  padding: 0 16px;
+  padding: 0 36px 0 16px;
   background: var(--admin-filter-bg);
   border: 1px solid var(--admin-filter-border);
-  border-radius: var(--admin-filter-radius, 0px);
+  border-radius: var(--admin-filter-radius, 4px);
   color: var(--admin-filter-text);
   font-size: 13.5px;
   font-weight: 500;
   outline: none;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.searchClearBtn {
+  position: absolute;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.searchClearBtn:hover {
+  color: var(--ink);
+  background: var(--surface-hover);
 }
 
 .searchInput::placeholder {
@@ -166,20 +268,22 @@
 
 .filterPills {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .pill {
   height: 42px;
-  padding: 0 18px;
+  padding: 0 16px;
   background: var(--admin-filter-bg);
   border: 1px solid var(--admin-filter-border);
-  border-radius: var(--admin-filter-radius, 0px);
-  color: var(--admin-filter-placeholder);
+  border-radius: var(--admin-filter-radius, 4px);
+  color: var(--muted-text, var(--admin-filter-placeholder));
   font-size: 12.5px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums lining-nums;
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-lux);
+  transition: background-color var(--dur-1) var(--ease-lux), border-color var(--dur-1) var(--ease-lux), color var(--dur-1) var(--ease-lux), opacity var(--dur-1) var(--ease-lux), transform var(--dur-1) var(--ease-lux), box-shadow var(--dur-1) var(--ease-lux);
 }
 
 .pill:hover {
@@ -188,16 +292,11 @@
 }
 
 .pillActive {
-  background: var(--ink);
-  color: var(--ivory);
-  border-color: var(--ink);
-}
-
-:global(html[data-theme="dark"]) .pillActive {
-  background: #2A2417;
-  color: #F5F2EB;
-  border-color: #544936;
-  box-shadow: none;
+  background: var(--champagne-soft);
+  color: var(--gold-text);
+  border-color: var(--champagne);
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
 }
 
 .rentalList {
@@ -207,19 +306,24 @@
 }
 
 .card {
-  background: var(--surface);
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-mirror, var(--surface));
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   padding: 24px;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  box-shadow: var(--shadow-subtle);
-  transition: border-color var(--dur-1) var(--ease-lux);
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-soft);
+  transition: border-color var(--dur-1) var(--ease-lux), box-shadow var(--dur-2) var(--ease-lux);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
 }
 
 .card:hover {
-  border-color: var(--line-active);
+  border-color: var(--champagne-line);
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--mirror-glow), var(--shadow-soft);
 }
 
 .cardHeader {
@@ -233,17 +337,10 @@
 .contractNumber {
   font-family: var(--mono);
   font-size: 11px;
-  color: var(--champagne-2);
+  color: var(--gold-text);
   letter-spacing: 0.1em;
   text-transform: uppercase;
-}
-
-.vehicleName {
-  font-family: var(--font-manrope, var(--sans));
-  font-size: 17px;
-  font-weight: 600;
-  color: var(--ink);
-  margin: 2px 0 0 0;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .resNumber {
@@ -254,6 +351,7 @@
   background: var(--surface-2);
   border: 1px solid var(--line);
   color: var(--muted);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .badgeActive {
@@ -263,8 +361,9 @@
   letter-spacing: 0.1em;
   padding: 4px 10px;
   border-radius: var(--radius-field);
-  background: rgba(16, 185, 129, 0.12);
-  color: #10b981;
+  background: var(--admin-success-bg);
+  color: var(--admin-success-ink);
+  border: 1px solid var(--admin-success-line);
 }
 
 .badgeOverdue {
@@ -274,8 +373,21 @@
   letter-spacing: 0.1em;
   padding: 4px 10px;
   border-radius: var(--radius-field);
-  background: rgba(220, 38, 38, 0.12);
-  color: #ef4444;
+  background: var(--admin-danger-bg);
+  color: var(--admin-danger-ink);
+  border: 1px solid var(--admin-danger-line);
+}
+
+.badgeNeutral {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  padding: 4px 10px;
+  border-radius: var(--radius-field);
+  background: var(--surface-2);
+  color: var(--muted-text, var(--muted));
+  border: 1px solid var(--line);
 }
 
 .grid {
@@ -288,10 +400,10 @@
 
 .label {
   display: block;
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   color: var(--muted-2);
   margin-bottom: 2px;
 }
@@ -300,18 +412,21 @@
   font-size: 13.5px;
   color: var(--ink);
   font-weight: 500;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .valMono {
   font-family: var(--mono);
   font-size: 13px;
   color: var(--ink);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .valOverdue {
   font-size: 13.5px;
-  color: #ef4444;
+  color: var(--admin-danger-ink);
   font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .cardFooter {
@@ -327,55 +442,30 @@
 .returnButton {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  height: 38px;
+  min-height: 40px;
+  height: 40px;
   padding: 0 18px;
-  background: var(--ink);
-  color: var(--ivory);
-  border: 1px solid var(--ink);
+  background-color: var(--champagne);
+  background-image: var(--gold-metal);
+  color: var(--on-accent);
+  border: 1px solid var(--champagne-line);
   border-radius: var(--radius-button);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  white-space: nowrap;
   text-decoration: none;
-  transition: all var(--dur-1) var(--ease-lux);
+  box-shadow: var(--shadow-subtle);
+  transition: background-image var(--dur-1) var(--ease-lux), border-color var(--dur-1) var(--ease-lux), color var(--dur-1) var(--ease-lux), opacity var(--dur-1) var(--ease-lux), transform var(--dur-1) var(--ease-lux), box-shadow var(--dur-1) var(--ease-lux);
 }
 
 .returnButton:hover {
-  background: transparent;
-  color: var(--ink);
+  background-image: var(--gold-metal-hover);
+  color: var(--on-accent);
+  border-color: var(--champagne);
+  box-shadow: var(--shadow-soft);
 }
 
-:global(html[data-theme="dark"]) .returnButton {
-  background: linear-gradient(135deg, #dfc593 0%, #c4a46a 50%, #9e7f45 100%);
-  color: #08080a;
-  border-color: #dfc593;
-  box-shadow: 0 4px 18px rgba(196, 164, 106, 0.3);
-}
-
-:global(html[data-theme="dark"]) .returnButton:hover {
-  background: linear-gradient(135deg, #edd6ad 0%, #d4b57e 50%, #b29053 100%);
-  color: #08080a;
-  border-color: #dfc593;
-  box-shadow: 0 6px 24px rgba(196, 164, 106, 0.45);
-}
-
-.emptyCard {
-  text-align: center;
-  padding: 72px 24px;
-  background: var(--white);
-  border: 1px solid var(--champagne-line);
-  border-radius: var(--radius-card);
-  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-soft);
-  position: relative;
-}
-
-.emptyCard::before {
-  content: '';
-  display: block;
-  width: 36px;
-  height: 1px;
-  background: var(--champagne);
-  margin: 0 auto 20px auto;
-}

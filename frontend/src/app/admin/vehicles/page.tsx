@@ -1,20 +1,65 @@
 'use client';
 
+import dynamic from 'next/dynamic';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
     useCallback,
+    useDeferredValue,
     useEffect,
     useMemo,
+    useRef,
     useState,
     type FormEvent,
 } from 'react';
 
 import styles from './vehicles.module.css';
 
+const PublicCatalogView = dynamic(() => import('./PublicCatalogView'), {
+    ssr: false,
+    loading: () => <AppSkeleton height="320px" />,
+});
+import {
+    imageCountOf,
+    primaryImageOf,
+    type Brand,
+    type Category,
+    type FleetVehicleOps,
+    type Vehicle,
+    type VehicleMaintenanceSummary,
+    type VehicleModel,
+    type VehiclePhoto,
+} from './catalog-types';
+
 import { formatAmount } from '@/lib/format';
 import { useConfirm } from '@/components/confirm-dialog';
 import { useToast } from '@/components/toast';
+import { useAdminStepUp } from '@/components/admin/AdminStepUpProvider';
+import { AppErrorState, AppPagination, AppSkeleton } from '@/components/ui';
+import {
+    downloadCsv,
+    formatAdminDate,
+    formatAdminDateTime,
+    formatAdminNumber,
+    formatCsvAmount,
+    formatEnumLabel,
+    paginateItems,
+} from '@/lib/admin-utils';
+import { readApiError, readApiErrorMessage } from '@/lib/error-messages';
+import { AdminCheckbox, AdminSelect } from '@/components/admin-controls';
+import VehicleBrandLogo from '@/components/vehicles/VehicleBrandLogo';
+import VehicleThumbnail from '@/components/vehicles/VehicleThumbnail';
+import { SearchParamsSync, useSyncedSearchQuery } from '@/components/SearchParamsSync';
+import {
+    adminAvailabilityUrl,
+    adminMaintenanceUrl,
+    adminRentalUrl,
+    adminReservationUrl,
+    cleanSafeId,
+    replaceQueryParams,
+    scrollAndHighlightElement,
+} from '@/lib/deep-links';
 import {
     List,
     LayoutGrid,
@@ -37,85 +82,24 @@ import {
     Maximize2,
     CheckCircle2,
     AlertCircle,
+    Archive,
     ArrowLeft,
     ArrowRight,
+    Download,
     Layers,
+    RotateCw,
     Trash2,
     Sliders,
     ChevronDown,
     ChevronUp,
-    EyeOff,
     Save,
+    Wrench,
+    PauseCircle,
 } from 'lucide-react';
 
 // ==========================================================
 // TYPES DES DONNÉES DU BACKEND
 // ==========================================================
-
-interface Brand {
-    id: string;
-    name: string;
-    logoUrl?: string | null;
-}
-
-interface Category {
-    id: string;
-    name: string;
-    description?: string | null;
-}
-
-interface VehicleModel {
-    id: string;
-    brandId: string;
-    categoryId: string;
-    name: string;
-}
-
-interface Vehicle {
-    id: string;
-    modelId: string;
-
-    model: {
-        id: string;
-        brandId: string;
-        categoryId: string;
-        name: string;
-    };
-
-    manufactureYear: number;
-    licensePlate: string;
-    vin: string;
-
-    color: string | null;
-    transmission: string;
-    fuelType: string;
-
-    seats: number;
-    powerHp: number | null;
-
-    dailyPrice: string;
-    securityDeposit: string;
-    vehicleValue: string;
-    mileageKm: number;
-
-    description: string | null;
-    status: string;
-
-    createdAt: string;
-    updatedAt: string;
-
-    // Photos associées (table vehicle_images).
-    images?: VehiclePhoto[];
-}
-
-interface VehiclePhoto {
-    id: string;
-    storagePath: string;
-    mediaType: 'image';
-    altText: string | null;
-    isPrimary: boolean;
-    sortOrder: number;
-}
 
 interface ManagementData {
     vehicles: Vehicle[];
@@ -124,59 +108,41 @@ interface ManagementData {
     models: VehicleModel[];
 }
 
-interface ApiError {
-    message?: string | string[];
-}
+const MAINTENANCE_PRESET_REASONS = [
+    'Periodic Service',
+    'Mechanical Issue',
+    'Engine',
+    'Brakes',
+    'Tires',
+    'Accident / Damage',
+    'Inspection',
+    'Other',
+] as const;
 
 // ==========================================================
 // OUTILS
 // ==========================================================
 
-async function readError(
-    response: Response,
-): Promise<string> {
-    try {
-        const body: ApiError = await response.json();
+const FLEET_UPDATE_ERROR = 'Unable to update fleet information right now. Please try again.';
 
-        if (Array.isArray(body.message)) {
-            return body.message.join(' ');
-        }
+const VIN_PATTERN = /^[A-HJ-NPR-Z0-9]{17}$/;
+const ALLOWED_UPLOAD_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+const FLEET_PAGE_SIZE = 20;
 
-        if (typeof body.message === 'string') {
-            return body.message;
-        }
-    } catch {
-        // Réponse non JSON.
+function validateVehicleImageFile(file: File): string | null {
+    if (!ALLOWED_UPLOAD_MIME_TYPES.has(file.type)) {
+        return 'Invalid image format. Please choose a JPEG, PNG, or WebP photograph.';
     }
-
-    return `Request failed (HTTP ${response.status}).`;
+    if (file.size > MAX_UPLOAD_BYTES) {
+        return 'Image exceeds the 8 MB upload limit. Please compress or choose a smaller file.';
+    }
+    return null;
 }
 
 // Accord simple (« 1 model » / « 3 models »).
 function pluralize(count: number, singular: string): string {
     return `${count} ${singular}${count === 1 ? '' : 's'}`;
-}
-
-// Photo de couverture d'un véhicule : la photo principale si
-// elle existe, sinon la première photo disponible. Renvoie
-// `null` lorsqu'aucune photo n'est associée.
-function primaryImageOf(vehicle: Vehicle): VehiclePhoto | null {
-    const images = vehicle.images ?? [];
-
-    return (
-        images.find(
-            (item) => item.mediaType === 'image' && item.isPrimary,
-        ) ??
-        images.find((item) => item.mediaType === 'image') ??
-        null
-    );
-}
-
-// Nombre de photos associées à un véhicule.
-function imageCountOf(vehicle: Vehicle): number {
-    return (vehicle.images ?? []).filter(
-        (item) => item.mediaType === 'image',
-    ).length;
 }
 
 // ==========================================================
@@ -235,6 +201,7 @@ function CatalogManager({
     uploadingLogoId?: string | null;
 }) {
     const [query, setQuery] = useState('');
+    const [brokenLogos, setBrokenLogos] = useState<Record<string, boolean>>({});
 
     const visibleRows = useMemo(() => {
         const needle = query.trim().toLowerCase();
@@ -287,11 +254,21 @@ function CatalogManager({
                                 >
                                     {row.logoUrl !== undefined && (
                                         <div className={styles.catalogLogoBox}>
-                                            {row.logoUrl ? (
-                                                <img
+                                            {row.logoUrl && !brokenLogos[row.logoUrl] ? (
+                                                <Image
                                                     src={row.logoUrl}
                                                     alt={row.name}
+                                                    width={44}
+                                                    height={44}
+                                                    unoptimized
+                                                    style={{ width: 'auto', height: 'auto', maxWidth: '100%', maxHeight: '100%' }}
                                                     className={styles.catalogLogoImg}
+                                                    onError={() =>
+                                                        setBrokenLogos((prev) => ({
+                                                            ...prev,
+                                                            [row.logoUrl!]: true,
+                                                        }))
+                                                    }
                                                 />
                                             ) : (
                                                 <div className={styles.catalogLogoPlaceholder} title="No logo uploaded">
@@ -406,10 +383,36 @@ function CatalogManager({
 // PAGE ADMIN VEHICLES
 // ==========================================================
 
+function formatFleetSpecLabel(raw: string): string {
+    switch (raw) {
+        case 'automatic':
+            return 'Auto';
+        case 'semi_automatic':
+            return 'Semi-auto';
+        case 'manual':
+            return 'Manual';
+        case 'plug_in_hybrid':
+            return 'Plug-in hybrid';
+        case 'hybrid':
+            return 'Hybrid';
+        case 'petrol':
+            return 'Petrol';
+        case 'gasoline':
+            return 'Gasoline';
+        case 'diesel':
+            return 'Diesel';
+        case 'electric':
+            return 'Electric';
+        default:
+            return raw.replace(/_/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
+    }
+}
+
 export default function AdminVehiclesPage() {
     const router = useRouter();
     const confirm = useConfirm();
     const toast = useToast();
+    const { ensureVerified } = useAdminStepUp();
 
     // ========================================================
     // DONNÉES PRINCIPALES
@@ -506,6 +509,7 @@ export default function AdminVehiclesPage() {
     // ========================================================
 
     const [fleetSearch, setFleetSearch] = useState('');
+    const deferredFleetSearch = useDeferredValue(fleetSearch);
     const [fleetBrand, setFleetBrand] = useState('all');
     const [fleetCategory, setFleetCategory] = useState('all');
     const [fleetStatus, setFleetStatus] = useState('all');
@@ -516,6 +520,7 @@ export default function AdminVehiclesPage() {
 
     // Recherche libre (marque, modèle, plaque, VIN).
     const [mediaSearch, setMediaSearch] = useState('');
+    const deferredMediaSearch = useDeferredValue(mediaSearch);
 
     // Portée : tous les véhicules, avec ou sans photo.
     const [mediaScope, setMediaScope] = useState<
@@ -545,6 +550,13 @@ export default function AdminVehiclesPage() {
     // Média en cours de suppression, même format.
     const [deletingKey, setDeletingKey] = useState('');
 
+    // Verrou synchrone + cible précise pour empêcher les soumissions en double.
+    const mediaActionLockRef = useRef(false);
+    const [activePhotoAction, setActivePhotoAction] = useState<{
+        kind: 'primary' | 'delete';
+        photoId: string;
+    } | null>(null);
+
     // Onglet actif de la page : flotte, médias, catalogue ou formulaires.
     const [activeTab, setActiveTab] = useState<
         'fleet' | 'media' | 'catalog' | 'forms'
@@ -557,25 +569,89 @@ export default function AdminVehiclesPage() {
 
     // Visionneuse Lightbox plein écran pour le Studio Média.
     const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+    const [brokenImageSrcs, setBrokenImageSrcs] = useState<Record<string, boolean>>({});
+    const markBrokenImage = useCallback((src: string) => {
+        setBrokenImageSrcs((prev) => (prev[src] ? prev : { ...prev, [src]: true }));
+    }, []);
 
     // Dropzone drag-and-drop & cible d'envoi.
     const [isDraggingOver, setIsDraggingOver] = useState(false);
     const [dropzoneTarget, setDropzoneTarget] = useState<'gallery' | 'cover'>('gallery');
+    const [dropzonePreview, setDropzonePreview] = useState<{
+        file: File;
+        url: string;
+    } | null>(null);
 
-    // Filtres et affichage du Catalogue Public.
-    const [catalogSearch, setCatalogSearch] = useState('');
-    const [catalogCategory, setCatalogCategory] = useState('all');
-    const [catalogStatusFilter, setCatalogStatusFilter] = useState<'all' | 'published' | 'unpublished'>('all');
-    const [catalogViewMode, setCatalogViewMode] = useState<'table' | 'cards'>('table');
+    useEffect(() => {
+        return () => {
+            if (dropzonePreview?.url) {
+                URL.revokeObjectURL(dropzonePreview.url);
+            }
+        };
+    }, [dropzonePreview]);
+
+    const handleSelectDropzoneFile = useCallback(
+        (file: File | null, target: 'gallery' | 'cover', plate: string) => {
+            if (!file) {
+                setDropzonePreview(null);
+                if (target === 'gallery') {
+                    setGalleryFile(null);
+                } else if (plate) {
+                    setImageFiles((prev) => ({ ...prev, [plate]: null }));
+                }
+                return;
+            }
+            const validationError = validateVehicleImageFile(file);
+            if (validationError) {
+                setError(validationError);
+                toast.error(validationError, 'Media Upload');
+                return;
+            }
+            setError('');
+            const previewUrl = URL.createObjectURL(file);
+            setDropzonePreview({ file, url: previewUrl });
+            if (target === 'gallery') {
+                setGalleryFile(file);
+            } else if (plate) {
+                setImageFiles((prev) => ({ ...prev, [plate]: file }));
+            }
+        },
+        [toast],
+    );
+
+    // Gestion du tiroir Catalogue Public et télémétrie flotte.
+    const [catalogManageVehicleId, setCatalogManageVehicleId] = useState<string | null>(null);
+    const [fleetOpsByVehicleId, setFleetOpsByVehicleId] = useState<Map<string, FleetVehicleOps>>(
+        () => new Map(),
+    );
+    const [fleetOpsError, setFleetOpsError] = useState('');
+    const [refreshing, setRefreshing] = useState(false);
+    const [fleetPage, setFleetPage] = useState(1);
+
+    const initialQuery = useSyncedSearchQuery();
+    const [urlQuery, setUrlQuery] = useState(initialQuery);
+    const [deepLinkNotice, setDeepLinkNotice] = useState<string | null>(null);
+
+    const handleQueryChange = useCallback((next: string) => {
+        setUrlQuery(next);
+    }, []);
 
     // Nouveaux états UX : Mode d'affichage, Tri, et Tiroir de Détails
     const [viewMode, setViewMode] = useState<'list' | 'gallery'>('list');
+    const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
     const [fleetSort, setFleetSort] = useState<
         'default' | 'price-asc' | 'price-desc' | 'year-desc' | 'year-asc' | 'name-asc' | 'mileage-asc'
     >('default');
     const [inspectingVehicleId, setInspectingVehicleId] = useState<string | null>(null);
     const [copiedVin, setCopiedVin] = useState(false);
     const [drawerActivePhotoIndex, setDrawerActivePhotoIndex] = useState(0);
+    const [maintenanceSummary, setMaintenanceSummary] = useState<VehicleMaintenanceSummary | null>(null);
+    const [maintenanceLoading, setMaintenanceLoading] = useState(false);
+    const [maintenanceSummaryError, setMaintenanceSummaryError] = useState('');
+    const [maintenanceReasonPreset, setMaintenanceReasonPreset] = useState<string>(MAINTENANCE_PRESET_REASONS[0]);
+    const [maintenanceCustomReason, setMaintenanceCustomReason] = useState('');
+    const [repairsConfirmed, setRepairsConfirmed] = useState(false);
+    const [safetyChecksConfirmed, setSafetyChecksConfirmed] = useState(false);
     const inspectingVehicle = useMemo(
         () => (inspectingVehicleId ? data.vehicles.find((v) => v.id === inspectingVehicleId) ?? null : null),
         [data.vehicles, inspectingVehicleId],
@@ -583,8 +659,73 @@ export default function AdminVehiclesPage() {
     const setInspectingVehicle = useCallback((vehicle: Vehicle | null) => {
         setDrawerActivePhotoIndex(0);
         setCopiedVin(false);
+        setRepairsConfirmed(false);
+        setSafetyChecksConfirmed(false);
+        setMaintenanceReasonPreset(MAINTENANCE_PRESET_REASONS[0]);
+        setMaintenanceCustomReason('');
         setInspectingVehicleId(vehicle?.id ?? null);
     }, [setDrawerActivePhotoIndex, setCopiedVin, setInspectingVehicleId]);
+
+    const handleAuthResponse = useCallback(
+        (response: Response): boolean => {
+            if (response.status === 401) {
+                router.replace('/login');
+                return true;
+            }
+            if (response.status === 403) {
+                router.replace('/account');
+                return true;
+            }
+            return false;
+        },
+        [router],
+    );
+
+    const loadMaintenanceSummary = useCallback(async (vehicleId: string) => {
+        setMaintenanceLoading(true);
+        setMaintenanceSummaryError('');
+        try {
+            const response = await fetch(
+                `/api/admin/vehicles?maintenanceVehicleId=${encodeURIComponent(vehicleId)}`,
+                { method: 'GET', cache: 'no-store' },
+            );
+            if (handleAuthResponse(response)) return;
+            if (!response.ok) {
+                throw new Error(await readApiErrorMessage(response, FLEET_UPDATE_ERROR));
+            }
+            const summary = (await response.json()) as VehicleMaintenanceSummary;
+            setMaintenanceSummary(summary);
+        } catch (caught) {
+            setMaintenanceSummary(null);
+            setMaintenanceSummaryError(
+                caught instanceof Error
+                    ? caught.message
+                    : 'Unable to load maintenance summary for this unit.',
+            );
+        } finally {
+            setMaintenanceLoading(false);
+        }
+    }, [handleAuthResponse]);
+
+    const activeMaintenanceVehicleId =
+        inspectingVehicleId ?? catalogManageVehicleId ?? (editVehicleId || null);
+
+    const [prevMaintVehId, setPrevMaintVehId] = useState<string | null>(null);
+    if (activeMaintenanceVehicleId !== prevMaintVehId) {
+        setPrevMaintVehId(activeMaintenanceVehicleId);
+        setMaintenanceSummaryError('');
+        if (!activeMaintenanceVehicleId) {
+            setMaintenanceSummary(null);
+        }
+    }
+
+    useEffect(() => {
+        if (!activeMaintenanceVehicleId) return;
+        const timer = window.setTimeout(() => {
+            void loadMaintenanceSummary(activeMaintenanceVehicleId);
+        }, 0);
+        return () => window.clearTimeout(timer);
+    }, [activeMaintenanceVehicleId, loadMaintenanceSummary]);
 
     // ========================================================
     // CHARGEMENT DES DONNÉES
@@ -593,28 +734,25 @@ export default function AdminVehiclesPage() {
     const loadData = useCallback(
         async () => {
             setError('');
+            setFleetOpsError('');
+            setRefreshing(true);
 
             try {
-                const response = await fetch(
-                    '/api/admin/vehicles',
-                    {
+                const [response, overviewResponse] = await Promise.all([
+                    fetch('/api/admin/vehicles', {
                         method: 'GET',
                         cache: 'no-store',
-                    },
-                );
+                    }),
+                    fetch('/api/admin/vehicles?maintenanceOverview=1', {
+                        method: 'GET',
+                        cache: 'no-store',
+                    }).catch(() => null),
+                ]);
 
-                if (response.status === 401) {
-                    router.replace('/login');
-                    return;
-                }
-
-                if (response.status === 403) {
-                    router.replace('/account');
-                    return;
-                }
+                if (handleAuthResponse(response)) return;
 
                 if (!response.ok) {
-                    throw new Error(await readError(response));
+                    throw new Error(await readApiErrorMessage(response, FLEET_UPDATE_ERROR));
                 }
 
                 const result: ManagementData =
@@ -637,6 +775,25 @@ export default function AdminVehiclesPage() {
                         ? result.models
                         : [],
                 });
+
+                if (overviewResponse && overviewResponse.ok) {
+                    const overviewPayload = (await overviewResponse.json()) as {
+                        fleetVehicles?: FleetVehicleOps[];
+                    };
+                    const nextMap = new Map<string, FleetVehicleOps>();
+                    if (Array.isArray(overviewPayload.fleetVehicles)) {
+                        for (const item of overviewPayload.fleetVehicles) {
+                            if (item?.id) {
+                                nextMap.set(item.id, item);
+                            }
+                        }
+                    }
+                    setFleetOpsByVehicleId(nextMap);
+                } else {
+                    setFleetOpsError(
+                        'Live rental & maintenance occupancy indicators could not be refreshed.',
+                    );
+                }
             } catch (caught) {
                 setError(
                     caught instanceof Error
@@ -645,9 +802,10 @@ export default function AdminVehiclesPage() {
                 );
             } finally {
                 setLoading(false);
+                setRefreshing(false);
             }
         },
-        [router],
+        [handleAuthResponse],
     );
 
     useEffect(() => {
@@ -849,11 +1007,14 @@ export default function AdminVehiclesPage() {
     const fleetStatuses = useMemo(
         () =>
             Array.from(
-                new Set(
-                    data.vehicles.map(
+                new Set([
+                    'active',
+                    'maintenance',
+                    'inactive',
+                    ...data.vehicles.map(
                         (vehicle) => vehicle.status,
                     ),
-                ),
+                ]),
             ).sort(),
         [data.vehicles],
     );
@@ -866,7 +1027,7 @@ export default function AdminVehiclesPage() {
         fleetSort !== 'default';
 
     const filteredFleet = useMemo(() => {
-        const query = fleetSearch.trim().toLowerCase();
+        const query = deferredFleetSearch.trim().toLowerCase();
 
         return data.vehicles.filter((vehicle) => {
             const brandName =
@@ -903,7 +1064,11 @@ export default function AdminVehiclesPage() {
 
             const matchesStatus =
                 fleetStatus === 'all' ||
-                vehicle.status === fleetStatus;
+                (fleetStatus === 'missing_photos'
+                    ? (vehicle.images ?? []).filter((img) => img.mediaType === 'image').length === 0
+                    : fleetStatus === 'active_rental'
+                        ? Boolean(fleetOpsByVehicleId.get(vehicle.id)?.hasActiveRental)
+                        : vehicle.status === fleetStatus);
 
             return (
                 matchesSearch &&
@@ -914,12 +1079,13 @@ export default function AdminVehiclesPage() {
         });
     }, [
         data.vehicles,
-        fleetSearch,
+        deferredFleetSearch,
         fleetBrand,
         fleetCategory,
         fleetStatus,
         brandsById,
         categoriesById,
+        fleetOpsByVehicleId,
     ]);
 
     const sortedFilteredFleet = useMemo(() => {
@@ -948,12 +1114,76 @@ export default function AdminVehiclesPage() {
         }
     }, [filteredFleet, fleetSort, brandsById]);
 
+    const pagedFleet = useMemo(
+        () => paginateItems(sortedFilteredFleet, fleetPage, FLEET_PAGE_SIZE),
+        [sortedFilteredFleet, fleetPage],
+    );
+
     function resetFleetFilters() {
         setFleetSearch('');
         setFleetBrand('all');
         setFleetCategory('all');
         setFleetStatus('all');
         setFleetSort('default');
+        setFleetPage(1);
+    }
+
+    function handleExportFleetCsv() {
+        const ok = downloadCsv(
+            `luxecars-fleet-${new Date().toISOString().slice(0, 10)}.csv`,
+            [
+                'Brand',
+                'Model',
+                'Category',
+                'Year',
+                'Plate',
+                'VIN',
+                'Transmission',
+                'Fuel Type',
+                'Seats',
+                'Catalog Status',
+                'Operational State',
+                'Mileage (km)',
+                'Daily Rate (EUR)',
+                'Deposit (EUR)',
+                'Vehicle Value (EUR)',
+                'Photos Count',
+            ],
+            sortedFilteredFleet.map((v) => {
+                const brand = brandsById.get(v.model.brandId)?.name ?? '';
+                const category = categoriesById.get(v.model.categoryId)?.name ?? '';
+                const ops = fleetOpsByVehicleId.get(v.id);
+                const opState = ops?.hasActiveRental
+                    ? 'On Active Rental'
+                    : ops?.hasActiveManualMaintenance
+                        ? 'Maintenance Block'
+                        : 'Available';
+                const photoCount = (v.images ?? []).filter((img) => img.mediaType === 'image').length;
+                return [
+                    brand,
+                    v.model.name,
+                    category,
+                    v.manufactureYear,
+                    v.licensePlate,
+                    v.vin,
+                    formatEnumLabel(v.transmission),
+                    formatEnumLabel(v.fuelType),
+                    v.seats,
+                    formatEnumLabel(v.status),
+                    opState,
+                    v.mileageKm,
+                    formatCsvAmount(v.dailyPrice),
+                    formatCsvAmount(v.securityDeposit),
+                    formatCsvAmount(v.vehicleValue),
+                    photoCount,
+                ];
+            }),
+        );
+        if (ok) {
+            toast.success(`Exported ${sortedFilteredFleet.length} fleet vehicle(s).`, 'Export Complete');
+        } else {
+            toast.info('No matching fleet vehicles to export.', 'Nothing to Export');
+        }
     }
 
     const activeVehiclesCount = useMemo(
@@ -966,6 +1196,22 @@ export default function AdminVehiclesPage() {
         [data.vehicles]
     );
 
+    const maintenanceVehiclesCount = useMemo(
+        () => data.vehicles.filter((v) => v.status === 'maintenance').length,
+        [data.vehicles]
+    );
+
+    const retiredVehiclesCount = useMemo(
+        () => data.vehicles.filter((v) => v.status === 'retired').length,
+        [data.vehicles]
+    );
+
+    function statusPillClass(status: string): string {
+        if (status === 'active') return styles.fleetStatusPillActive;
+        if (status === 'maintenance') return styles.fleetStatusPillMaintenance;
+        return styles.fleetStatusPillInactive;
+    }
+
     const handleCopyVin = useCallback(async (vinToCopy: string) => {
         try {
             await navigator.clipboard.writeText(vinToCopy);
@@ -977,31 +1223,194 @@ export default function AdminVehiclesPage() {
         }
     }, [setCopiedVin, toast]);
 
+    const applyEditFormVehicle = useCallback((vehicle: Vehicle) => {
+        setEditVehicleId(vehicle.id);
+        setRepairsConfirmed(false);
+        setSafetyChecksConfirmed(false);
+        setMaintenanceReasonPreset(MAINTENANCE_PRESET_REASONS[0]);
+        setMaintenanceCustomReason('');
+        setEditDailyPrice(vehicle.dailyPrice);
+        setEditDeposit(vehicle.securityDeposit);
+        setEditValue(vehicle.vehicleValue);
+        setEditMileage(String(vehicle.mileageKm));
+        setEditColor(vehicle.color ?? '');
+        setEditDescription(vehicle.description ?? '');
+        setEditStatus(vehicle.status);
+    }, []);
+
+    const openVehicleDrawer = useCallback((vehicle: Vehicle) => {
+        setDeepLinkNotice(null);
+        setInspectingVehicle(vehicle);
+        replaceQueryParams({ vehicleId: vehicle.id, action: 'inspect' }, 'push');
+    }, [setInspectingVehicle]);
+
+    const closeVehicleDrawer = useCallback(() => {
+        setInspectingVehicle(null);
+        replaceQueryParams({ vehicleId: null, action: null }, 'replace');
+    }, [setInspectingVehicle]);
+
+    useEffect(() => {
+        if (!inspectingVehicle && lightboxIndex === null) return;
+        const previousOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.body.style.overflow = previousOverflow;
+        };
+    }, [inspectingVehicle, lightboxIndex]);
+
     useEffect(() => {
         function handleKeyDown(e: KeyboardEvent) {
-            if (e.key === 'Escape' && inspectingVehicle) {
-                setInspectingVehicle(null);
+            if (e.key === 'Escape' && lightboxIndex === null && inspectingVehicle) {
+                closeVehicleDrawer();
             }
         }
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [inspectingVehicle, setInspectingVehicle]);
+    }, [inspectingVehicle, lightboxIndex, closeVehicleDrawer]);
 
-    function handleOpenEditVehicle(vehicle: Vehicle) {
-        selectVehicleForEdit(vehicle.id);
+    useEffect(() => {
+        const params = new URLSearchParams(urlQuery);
+        const tabParam = params.get('tab');
+        if (
+            !params.get('vehicleId') &&
+            (tabParam === 'fleet' ||
+                tabParam === 'media' ||
+                tabParam === 'catalog' ||
+                tabParam === 'forms')
+        ) {
+            const timerId = window.setTimeout(() => {
+                setActiveTab(tabParam);
+            }, 0);
+            return () => window.clearTimeout(timerId);
+        }
+    }, [urlQuery]);
+
+    useEffect(() => {
+        if (loading) return;
+        let innerTimer: number | undefined;
+        const syncTimer = window.setTimeout(() => {
+            const params = new URLSearchParams(urlQuery);
+            const rawVehicleId = params.get('vehicleId');
+            const safeVehicleId = cleanSafeId(rawVehicleId);
+            const actionParam = params.get('action');
+            const filterParam = params.get('filter');
+
+            if (
+                filterParam &&
+                [
+                    'all',
+                    'active',
+                    'inactive',
+                    'maintenance',
+                    'retired',
+                    'active_rental',
+                    'missing_photos',
+                ].includes(filterParam)
+            ) {
+                setFleetStatus(filterParam);
+            }
+
+            if (!rawVehicleId) {
+                setDeepLinkNotice(null);
+                return;
+            }
+
+            if (!safeVehicleId) {
+                setInspectingVehicle(null);
+                setDeepLinkNotice(
+                    `Invalid vehicle identifier "${rawVehicleId}". Select a vehicle from the fleet list below.`,
+                );
+                return;
+            }
+
+            const matched = data.vehicles.find((v) => v.id === safeVehicleId);
+            if (!matched) {
+                setInspectingVehicle(null);
+                setDeepLinkNotice(
+                    `Vehicle "${safeVehicleId}" was not found in the fleet catalog.`,
+                );
+                return;
+            }
+
+            setDeepLinkNotice(null);
+
+            if (actionParam === 'edit') {
+                applyEditFormVehicle(matched);
+                setFormsMode('edit');
+                setActiveTab('forms');
+                setInspectingVehicle(null);
+                setCatalogManageVehicleId(null);
+                innerTimer = window.setTimeout(() => {
+                    const formEl = document.querySelector(`.${styles.formsSectionCard}`);
+                    formEl?.scrollIntoView({ behavior: 'smooth' });
+                }, 120);
+                return;
+            }
+
+            if (actionParam === 'media') {
+                setSelectedMediaVehicleId(matched.id);
+                setActiveTab('media');
+                setInspectingVehicle(null);
+                setCatalogManageVehicleId(null);
+                innerTimer = window.setTimeout(() => {
+                    const mediaStudioEl = document.querySelector(`.${styles.mediaStudio}`);
+                    mediaStudioEl?.scrollIntoView({ behavior: 'smooth' });
+                }, 120);
+                return;
+            }
+
+            if (actionParam === 'manage') {
+                setActiveTab('catalog');
+                setInspectingVehicle(null);
+                setCatalogManageVehicleId(matched.id);
+                return;
+            }
+
+            const matchedBrandName = brandsById.get(matched.model.brandId)?.name ?? '';
+            const matchedCategoryName = categoriesById.get(matched.model.categoryId)?.name ?? '';
+
+            setActiveTab('fleet');
+            setFleetSearch((prev) => (prev !== '' ? '' : prev));
+            setFleetBrand((prev) => (prev !== 'all' && prev !== matchedBrandName ? 'all' : prev));
+            setFleetCategory((prev) =>
+                prev !== 'all' && prev !== matchedCategoryName ? 'all' : prev,
+            );
+            setFleetStatus((prev) => (prev !== 'all' && prev !== matched.status ? 'all' : prev));
+            setFleetPage(1);
+            setInspectingVehicle(matched);
+
+            const targetId = matched.id;
+            innerTimer = window.setTimeout(() => {
+                scrollAndHighlightElement(`[data-vehicle-id="${targetId}"]`);
+            }, 120);
+        }, 0);
+        return () => {
+            window.clearTimeout(syncTimer);
+            if (innerTimer) window.clearTimeout(innerTimer);
+        };
+    }, [loading, data.vehicles, urlQuery, brandsById, categoriesById, applyEditFormVehicle, setInspectingVehicle]);
+
+    async function handleOpenEditVehicle(vehicle: Vehicle) {
+        if (!(await ensureVerified({ actionLabel: `Edit vehicle ${vehicle.licensePlate}` }))) return;
+        applyEditFormVehicle(vehicle);
         setFormsMode('edit');
         setActiveTab('forms');
         setInspectingVehicle(null);
+        setCatalogManageVehicleId(null);
+        replaceQueryParams({ vehicleId: vehicle.id, action: 'edit' }, 'push');
         setTimeout(() => {
             const formEl = document.querySelector(`.${styles.formsSectionCard}`);
             formEl?.scrollIntoView({ behavior: 'smooth' });
         }, 120);
     }
 
-    function handleOpenMediaVehicle(vehicle: Vehicle) {
+    async function handleOpenMediaVehicle(vehicle: Vehicle) {
+        if (!(await ensureVerified({ actionLabel: `Manage media for ${vehicle.licensePlate}` }))) return;
         setSelectedMediaVehicleId(vehicle.id);
         setActiveTab('media');
         setInspectingVehicle(null);
+        setCatalogManageVehicleId(null);
+        replaceQueryParams({ vehicleId: vehicle.id, action: 'media' }, 'push');
         setTimeout(() => {
             const mediaStudioEl = document.querySelector(`.${styles.mediaStudio}`);
             mediaStudioEl?.scrollIntoView({ behavior: 'smooth' });
@@ -1017,7 +1426,7 @@ export default function AdminVehiclesPage() {
         mediaScope !== 'all';
 
     const filteredMedia = useMemo(() => {
-        const query = mediaSearch.trim().toLowerCase();
+        const query = deferredMediaSearch.trim().toLowerCase();
 
         return data.vehicles.filter((vehicle) => {
             const brandName =
@@ -1054,7 +1463,7 @@ export default function AdminVehiclesPage() {
         });
     }, [
         data.vehicles,
-        mediaSearch,
+        deferredMediaSearch,
         mediaScope,
         brandsById,
     ]);
@@ -1176,42 +1585,6 @@ export default function AdminVehiclesPage() {
         return { totalVehicles, totalPhotos, coveredVehicles, missingVehicles, coverageRate };
     }, [data.vehicles]);
 
-    // Métriques du Catalogue Public
-    const catalogStats = useMemo(() => {
-        const total = data.vehicles.length;
-        const published = data.vehicles.filter((v) => v.status === 'active').length;
-        const unpublished = total - published;
-        const rates = data.vehicles.map((v) => Number(v.dailyPrice) || 0).filter((r) => r > 0);
-        const avgRate = rates.length ? Math.round(rates.reduce((a, b) => a + b, 0) / rates.length) : 0;
-        const minRate = rates.length ? Math.min(...rates) : 0;
-        const maxRate = rates.length ? Math.max(...rates) : 0;
-        const totalAssetVal = data.vehicles.reduce((acc, v) => acc + (Number(v.vehicleValue) || 0), 0);
-
-        return { total, published, unpublished, avgRate, minRate, maxRate, totalAssetVal };
-    }, [data.vehicles]);
-
-    // Véhicules filtrés pour le Catalogue Public
-    const filteredCatalogVehicles = useMemo(() => {
-        const q = catalogSearch.trim().toLowerCase();
-        return data.vehicles.filter((v) => {
-            const brand = brandsById.get(v.model.brandId)?.name ?? '';
-            const category = categoriesById.get(v.model.categoryId)?.name ?? '';
-            const searchMatches =
-                !q ||
-                brand.toLowerCase().includes(q) ||
-                v.model.name.toLowerCase().includes(q) ||
-                v.licensePlate.toLowerCase().includes(q) ||
-                category.toLowerCase().includes(q);
-
-            const categoryMatches = catalogCategory === 'all' || v.model.categoryId === catalogCategory;
-            const statusMatches =
-                catalogStatusFilter === 'all' ||
-                (catalogStatusFilter === 'published' ? v.status === 'active' : v.status !== 'active');
-
-            return searchMatches && categoryMatches && statusMatches;
-        });
-    }, [data.vehicles, catalogSearch, catalogCategory, catalogStatusFilter, brandsById, categoriesById]);
-
     // ========================================================
     // VÉHICULE SÉLECTIONNÉ POUR MODIFICATION
     // ========================================================
@@ -1233,7 +1606,7 @@ export default function AdminVehiclesPage() {
             | 'vehicle',
         payload: Record<string, unknown>,
         successMessage: string,
-    ) {
+    ): Promise<boolean> {
         setActionLoading(true);
         setError('');
         setSuccess('');
@@ -1255,14 +1628,17 @@ export default function AdminVehiclesPage() {
                 },
             );
 
+            if (handleAuthResponse(response)) return false;
+
             if (!response.ok) {
-                throw new Error(await readError(response));
+                throw new Error(await readApiErrorMessage(response, FLEET_UPDATE_ERROR));
             }
 
             setSuccess(successMessage);
             toast.success(successMessage, 'Catalogue');
 
             await loadData();
+            return true;
         } catch (caught) {
             const message =
                 caught instanceof Error
@@ -1270,6 +1646,7 @@ export default function AdminVehiclesPage() {
                     : 'Operation failed.';
             setError(message);
             toast.error(message, 'Catalogue');
+            return false;
         } finally {
             setActionLoading(false);
         }
@@ -1293,13 +1670,15 @@ export default function AdminVehiclesPage() {
             return;
         }
 
-        await createResource(
+        const ok = await createResource(
             'brand',
             { name },
             `Brand ${name} created successfully.`,
         );
 
-        setBrandName('');
+        if (ok) {
+            setBrandName('');
+        }
     }
 
     // ========================================================
@@ -1320,7 +1699,7 @@ export default function AdminVehiclesPage() {
             return;
         }
 
-        await createResource(
+        const ok = await createResource(
             'category',
             {
                 name,
@@ -1335,8 +1714,10 @@ export default function AdminVehiclesPage() {
             `Category ${name} created successfully.`,
         );
 
-        setCategoryName('');
-        setCategoryDescription('');
+        if (ok) {
+            setCategoryName('');
+            setCategoryDescription('');
+        }
     }
 
     // ========================================================
@@ -1359,7 +1740,7 @@ export default function AdminVehiclesPage() {
             return;
         }
 
-        await createResource(
+        const ok = await createResource(
             'model',
             {
                 brandName: modelBrandName,
@@ -1369,7 +1750,9 @@ export default function AdminVehiclesPage() {
             `Model ${modelName.trim()} created successfully.`,
         );
 
-        setModelName('');
+        if (ok) {
+            setModelName('');
+        }
     }
 
     // ========================================================
@@ -1387,6 +1770,14 @@ export default function AdminVehiclesPage() {
 
         if (!selectedModel) {
             setError('Please select a vehicle model.');
+            return;
+        }
+
+        const normalizedVin = vin.trim().toUpperCase();
+        if (!VIN_PATTERN.test(normalizedVin)) {
+            const msg = 'VIN must be 17 alphanumeric characters (excluding I, O, and Q).';
+            setError(msg);
+            toast.error(msg, 'Vehicle Validation');
             return;
         }
 
@@ -1494,29 +1885,31 @@ export default function AdminVehiclesPage() {
             payload.isSpecial = true;
         }
 
-        await createResource(
+        const created = await createResource(
             'vehicle',
             payload,
             'Vehicle added to the fleet.',
         );
 
-        setLicensePlate('');
-        setVin('');
-        setColor('');
-        setPowerHp('');
-        setDailyPrice('');
-        setSecurityDeposit('');
-        setVehicleValue('');
-        setMileageKm('0');
-        setDescription('');
-        setEngine('');
-        setTorqueNm('');
-        setAcceleration('');
-        setTopSpeed('');
-        setConsumption('');
-        setIsSpecial(false);
-        setIsLimited(false);
-        setEditionSize('');
+        if (created) {
+            setLicensePlate('');
+            setVin('');
+            setColor('');
+            setPowerHp('');
+            setDailyPrice('');
+            setSecurityDeposit('');
+            setVehicleValue('');
+            setMileageKm('0');
+            setDescription('');
+            setEngine('');
+            setTorqueNm('');
+            setAcceleration('');
+            setTopSpeed('');
+            setConsumption('');
+            setIsSpecial(false);
+            setIsLimited(false);
+            setEditionSize('');
+        }
     }
 
     // ========================================================
@@ -1524,27 +1917,16 @@ export default function AdminVehiclesPage() {
     // ========================================================
 
     function selectVehicleForEdit(vehicleId: string) {
-        setEditVehicleId(vehicleId);
-
         const vehicle = data.vehicles.find(
             (item) => item.id === vehicleId,
         );
 
         if (!vehicle) {
+            setEditVehicleId(vehicleId);
             return;
         }
 
-        setEditDailyPrice(vehicle.dailyPrice);
-        setEditDeposit(vehicle.securityDeposit);
-        setEditValue(vehicle.vehicleValue);
-        setEditMileage(
-            String(vehicle.mileageKm),
-        );
-        setEditColor(vehicle.color ?? '');
-        setEditDescription(
-            vehicle.description ?? '',
-        );
-        setEditStatus(vehicle.status);
+        applyEditFormVehicle(vehicle);
     }
 
     // ========================================================
@@ -1552,6 +1934,11 @@ export default function AdminVehiclesPage() {
     // ========================================================
 
     async function toggleVehicleStatus(vehicle: Vehicle) {
+        if (vehicle.status === 'maintenance') {
+            openVehicleDrawer(vehicle);
+            return;
+        }
+
         const nextStatus =
             vehicle.status === 'active'
                 ? 'inactive'
@@ -1600,8 +1987,10 @@ export default function AdminVehiclesPage() {
                 },
             );
 
+            if (handleAuthResponse(response)) return;
+
             if (!response.ok) {
-                throw new Error(await readError(response));
+                throw new Error(await readApiErrorMessage(response, FLEET_UPDATE_ERROR));
             }
 
             const message =
@@ -1624,6 +2013,214 @@ export default function AdminVehiclesPage() {
         }
     }
 
+    async function saveCatalogPricing(
+        vehicle: Vehicle,
+        dailyPrice: number,
+        securityDeposit: number,
+    ): Promise<boolean> {
+        setActionLoading(true);
+        setError('');
+        setSuccess('');
+
+        try {
+            const response = await fetch('/api/admin/vehicles', {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    licensePlate: vehicle.licensePlate,
+                    data: {
+                        dailyPrice: Number(dailyPrice),
+                        securityDeposit: Number(securityDeposit),
+                    },
+                }),
+            });
+
+            if (handleAuthResponse(response)) return false;
+
+            if (!response.ok) {
+                throw new Error(await readApiErrorMessage(response, FLEET_UPDATE_ERROR));
+            }
+
+            if (editVehicleId === vehicle.id) {
+                setEditDailyPrice(String(dailyPrice));
+                setEditDeposit(String(securityDeposit));
+            }
+
+            const message = `${vehicle.licensePlate} pricing updated (€${formatAmount(dailyPrice)}/day · €${formatAmount(securityDeposit)} deposit).`;
+            setSuccess(message);
+            toast.success(message, 'Public Catalogue');
+
+            await loadData();
+            return true;
+        } catch (caught) {
+            const failure =
+                caught instanceof Error
+                    ? caught.message
+                    : 'Unable to update vehicle pricing.';
+            setError(failure);
+            toast.error(failure, 'Public Catalogue');
+            return false;
+        } finally {
+            setActionLoading(false);
+        }
+    }
+
+    async function handlePutInMaintenance(vehicle: Vehicle) {
+        if (maintenanceSummary?.otherActiveBlocks.includes('active_rental_in_progress')) {
+            const msg = 'Cannot put this vehicle into maintenance while it has an active rental.';
+            setError(msg);
+            toast.error(msg, 'Maintenance');
+            return;
+        }
+
+        const resolvedReason =
+            maintenanceReasonPreset === 'Other'
+                ? maintenanceCustomReason.trim()
+                : maintenanceReasonPreset;
+
+        if (resolvedReason.length < 3) {
+            toast.error('Please enter a maintenance reason (at least 3 characters).', 'Maintenance');
+            return;
+        }
+
+        const affectedCount = maintenanceSummary?.affectedReservations.length ?? 0;
+        const warningNote =
+            affectedCount > 0
+                ? ` Warning: ${affectedCount} existing reservation(s) are scheduled for this vehicle and will NOT be cancelled automatically.`
+                : '';
+
+        const approved = await confirm({
+            title: `Put ${vehicle.licensePlate} in maintenance?`,
+            message: `Reason: "${resolvedReason}". This vehicle will become unavailable for new bookings immediately.${warningNote}`,
+            confirmLabel: 'Put in Maintenance',
+            tone: 'danger',
+        });
+
+        if (!approved) {
+            return;
+        }
+
+        setActionLoading(true);
+        setError('');
+        setSuccess('');
+
+        try {
+            const response = await fetch('/api/admin/vehicles', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    resource: 'maintenance-start',
+                    data: {
+                        vehicleId: vehicle.id,
+                        reason: resolvedReason,
+                    },
+                }),
+            });
+
+            if (handleAuthResponse(response)) return;
+
+            if (!response.ok) {
+                throw new Error(await readApiErrorMessage(response, FLEET_UPDATE_ERROR));
+            }
+
+            const result = (await response.json()) as { warning?: string | null };
+            const msg = result.warning
+                ? `${vehicle.licensePlate} placed in maintenance. ${result.warning}`
+                : `${vehicle.licensePlate} placed in maintenance (${resolvedReason}).`;
+
+            setSuccess(msg);
+            toast.success(msg, 'Maintenance');
+            setMaintenanceCustomReason('');
+            if (editVehicleId === vehicle.id) {
+                setEditStatus('maintenance');
+            }
+            await loadData();
+            await loadMaintenanceSummary(vehicle.id);
+        } catch (caught) {
+            const failure =
+                caught instanceof Error
+                    ? caught.message
+                    : 'Unable to put vehicle in maintenance.';
+            setError(failure);
+            toast.error(failure, 'Maintenance');
+        } finally {
+            setActionLoading(false);
+        }
+    }
+
+    async function handleFinishMaintenance(vehicle: Vehicle) {
+        if (!repairsConfirmed || !safetyChecksConfirmed) {
+            toast.error('Confirm both repairs and safety checks before finishing maintenance.', 'Maintenance');
+            return;
+        }
+
+        const approved = await confirm({
+            title: `Finish maintenance for ${vehicle.licensePlate}?`,
+            message: 'Repairs and safety checks are confirmed. Availability will be restored only if no other block exists.',
+            confirmLabel: 'Finish Maintenance',
+            tone: 'success',
+        });
+
+        if (!approved) {
+            return;
+        }
+
+        setActionLoading(true);
+        setError('');
+        setSuccess('');
+
+        try {
+            const response = await fetch('/api/admin/vehicles', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    resource: 'maintenance-finish',
+                    data: {
+                        vehicleId: vehicle.id,
+                        repairsConfirmed: true,
+                        safetyChecksConfirmed: true,
+                    },
+                }),
+            });
+
+            if (handleAuthResponse(response)) return;
+
+            if (!response.ok) {
+                throw new Error(await readApiErrorMessage(response, FLEET_UPDATE_ERROR));
+            }
+
+            const result = (await response.json()) as {
+                restored: boolean;
+                blockingReasons?: string[];
+            };
+
+            const msg = result.restored
+                ? `Maintenance finished for ${vehicle.licensePlate}. Vehicle is active and available.`
+                : `Maintenance finished for ${vehicle.licensePlate}, but availability remains blocked (${(result.blockingReasons ?? []).join(', ')}).`;
+
+            setSuccess(msg);
+            toast.success(msg, 'Maintenance');
+            setRepairsConfirmed(false);
+            setSafetyChecksConfirmed(false);
+            if (editVehicleId === vehicle.id) {
+                setEditStatus(result.restored ? 'active' : 'maintenance');
+            }
+            await loadData();
+            await loadMaintenanceSummary(vehicle.id);
+        } catch (caught) {
+            const failure =
+                caught instanceof Error
+                    ? caught.message
+                    : 'Unable to finish maintenance.';
+            setError(failure);
+            toast.error(failure, 'Maintenance');
+        } finally {
+            setActionLoading(false);
+        }
+    }
+
     // ========================================================
     // MODIFIER UN VÉHICULE
     // ========================================================
@@ -1638,11 +2235,44 @@ export default function AdminVehiclesPage() {
             return;
         }
 
+        if (
+            selectedEditVehicle.status !== 'maintenance' &&
+            editStatus === 'maintenance'
+        ) {
+            const msg = 'Use Put in Maintenance with a reason instead of the generic status selector.';
+            setError(msg);
+            toast.error(msg, 'Maintenance');
+            return;
+        }
+
+        if (
+            selectedEditVehicle.status === 'maintenance' &&
+            editStatus !== 'maintenance'
+        ) {
+            const msg = 'Use Finish Maintenance after confirming repairs and safety checks to exit maintenance.';
+            setError(msg);
+            toast.error(msg, 'Maintenance');
+            return;
+        }
+
         setActionLoading(true);
         setError('');
         setSuccess('');
 
         try {
+            const patchData: Record<string, unknown> = {
+                dailyPrice: Number(editDailyPrice),
+                securityDeposit: Number(editDeposit),
+                vehicleValue: Number(editValue),
+                mileageKm: Number(editMileage),
+                color: editColor.trim(),
+                description: editDescription.trim(),
+            };
+
+            if (editStatus !== selectedEditVehicle.status) {
+                patchData.status = editStatus;
+            }
+
             const response = await fetch(
                 '/api/admin/vehicles',
                 {
@@ -1656,33 +2286,15 @@ export default function AdminVehiclesPage() {
                         licensePlate:
                             selectedEditVehicle.licensePlate,
 
-                        data: {
-                            dailyPrice:
-                                Number(editDailyPrice),
-
-                            securityDeposit:
-                                Number(editDeposit),
-
-                            vehicleValue:
-                                Number(editValue),
-
-                            mileageKm:
-                                Number(editMileage),
-
-                            color:
-                                editColor.trim(),
-
-                            description:
-                                editDescription.trim(),
-
-                            status: editStatus,
-                        },
+                        data: patchData,
                     }),
                 },
             );
 
+            if (handleAuthResponse(response)) return;
+
             if (!response.ok) {
-                throw new Error(await readError(response));
+                throw new Error(await readApiErrorMessage(response, FLEET_UPDATE_ERROR));
             }
 
             const message = `${selectedEditVehicle.licensePlate} updated successfully.`;
@@ -1741,7 +2353,7 @@ export default function AdminVehiclesPage() {
             }
 
             if (!response.ok) {
-                throw new Error(await readError(response));
+                throw new Error(await readApiErrorMessage(response, FLEET_UPDATE_ERROR));
             }
 
             const message = `Photo updated for ${plate}.`;
@@ -1749,6 +2361,7 @@ export default function AdminVehiclesPage() {
             toast.success(message, 'Vehicle photo');
 
             setImageFiles((previous) => ({...previous, [plate]: null}));
+            setDropzonePreview(null);
             await loadData();
         } catch (caught) {
             const failure =
@@ -1760,6 +2373,201 @@ export default function AdminVehiclesPage() {
         } finally {
             setUploadingKey('');
         }
+    }
+
+    function renderMaintenanceControls(vehicle: Vehicle) {
+        const summaryForVehicle =
+            maintenanceSummary && maintenanceSummary.vehicleId === vehicle.id
+                ? maintenanceSummary
+                : null;
+        const hasActiveManualMaintenance = summaryForVehicle
+            ? Boolean(summaryForVehicle.activeMaintenance)
+            : false;
+        const hasActiveRentalBlock = Boolean(
+            summaryForVehicle?.otherActiveBlocks.includes('active_rental_in_progress'),
+        );
+
+        return (
+            <div className={styles.maintenanceControlGroup}>
+                {maintenanceSummaryError && (
+                    <div className={styles.maintenanceWarningBox} role="alert">
+                        <strong>Maintenance Check Issue</strong>
+                        <span>{maintenanceSummaryError}</span>
+                    </div>
+                )}
+                {hasActiveRentalBlock && (
+                    <div className={styles.maintenanceWarningBox} role="alert">
+                        <strong>Active Rental Restriction</strong>
+                        <span>
+                            Cannot put this vehicle into maintenance while it has an active rental.
+                        </span>
+                    </div>
+                )}
+
+                {summaryForVehicle && summaryForVehicle.affectedReservations.length > 0 && (
+                    <div className={styles.maintenanceWarningBox} role="status">
+                        <strong>
+                            <AlertCircle size={13} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+                            {summaryForVehicle.affectedReservations.length} existing reservation(s) affected (never auto-cancelled):
+                        </strong>
+                        <ul className={styles.maintenanceWarningList}>
+                            {summaryForVehicle.affectedReservations.slice(0, 4).map((res) => (
+                                <li key={res.id}>
+                                    <Link
+                                        href={adminReservationUrl({ reservationId: res.id })}
+                                        className="luxEntityLink"
+                                    >
+                                        {formatAdminDate(res.pickupAt)} → {formatAdminDate(res.returnAt)} • {res.status.toUpperCase()} ({res.customerName})
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
+
+                {summaryForVehicle && summaryForVehicle.otherActiveBlocks.length > 0 && (
+                    <div className={styles.maintenanceWarningBox}>
+                        <span>
+                            Independent active block(s): <strong>{summaryForVehicle.otherActiveBlocks.join(', ')}</strong>.
+                        </span>
+                    </div>
+                )}
+
+                {vehicle.status === 'maintenance' && !hasActiveManualMaintenance && !maintenanceLoading && (
+                    <div className={styles.maintenanceWarningBox}>
+                        <strong>Existing Maintenance — No Manual Record</strong>
+                        <span>
+                            This vehicle is currently marked as Maintenance without an active manual maintenance log.
+                        </span>
+                    </div>
+                )}
+
+                {!hasActiveManualMaintenance ? (
+                    <div className={styles.maintenanceControlGroup}>
+                        <span className={styles.vehicleDrawerLabel}>Maintenance Reason</span>
+                        <AdminSelect
+                            id={`fleet-maint-reason-${vehicle.id}`}
+                            ariaLabel="Maintenance reason"
+                            value={maintenanceReasonPreset}
+                            options={MAINTENANCE_PRESET_REASONS.map((preset) => ({
+                                value: preset,
+                                label: preset,
+                            }))}
+                            disabled={actionLoading || vehicle.status === 'retired'}
+                            onChange={(nextReason) => setMaintenanceReasonPreset(nextReason)}
+                        />
+
+                        {maintenanceReasonPreset === 'Other' && (
+                            <input
+                                type="text"
+                                className={styles.maintenanceInput}
+                                placeholder="Enter custom maintenance reason..."
+                                value={maintenanceCustomReason}
+                                maxLength={200}
+                                onChange={(e) => setMaintenanceCustomReason(e.target.value)}
+                                disabled={actionLoading}
+                            />
+                        )}
+
+                        <button
+                            type="button"
+                            className={styles.vehicleDrawerSecondaryBtn}
+                            disabled={actionLoading || vehicle.status === 'retired' || hasActiveRentalBlock}
+                            onClick={() => void handlePutInMaintenance(vehicle)}
+                        >
+                            <AlertCircle size={15} />
+                            Put in Maintenance
+                        </button>
+                    </div>
+                ) : (
+                    <div className={styles.maintenanceControlGroup}>
+                        {summaryForVehicle?.activeMaintenance && (
+                            <div className={styles.vehicleDrawerItem}>
+                                <span className={styles.vehicleDrawerLabel}>Active Maintenance</span>
+                                <span className={styles.vehicleDrawerValue}>
+                                    {summaryForVehicle.activeMaintenance.reason}
+                                </span>
+                                <span className={styles.maintenanceHistoryMeta}>
+                                    Started {formatAdminDateTime(summaryForVehicle.activeMaintenance.startedAt)} by {summaryForVehicle.activeMaintenance.startedByName}
+                                </span>
+                            </div>
+                        )}
+
+                        <AdminCheckbox
+                            id={`fleet-repairs-confirmed-${vehicle.id}`}
+                            checked={repairsConfirmed}
+                            onChange={setRepairsConfirmed}
+                            disabled={actionLoading}
+                            label="Repairs/service completed."
+                        />
+
+                        <AdminCheckbox
+                            id={`fleet-safety-confirmed-${vehicle.id}`}
+                            checked={safetyChecksConfirmed}
+                            onChange={setSafetyChecksConfirmed}
+                            disabled={actionLoading}
+                            label="Vehicle safety checks passed."
+                        />
+
+                        <button
+                            type="button"
+                            className={styles.vehicleDrawerPrimaryBtn}
+                            disabled={actionLoading || !repairsConfirmed || !safetyChecksConfirmed}
+                            onClick={() => void handleFinishMaintenance(vehicle)}
+                        >
+                            <CheckCircle2 size={15} />
+                            Finish Maintenance
+                        </button>
+                    </div>
+                )}
+
+                <Link
+                    href={adminMaintenanceUrl({ vehicleId: vehicle.id })}
+                    className={styles.vehicleDrawerSecondaryBtn}
+                    style={{ textDecoration: 'none' }}
+                >
+                    <ExternalLink size={14} />
+                    View Maintenance Details
+                </Link>
+
+                <div className={styles.vehicleDrawerItem}>
+                    <span className={styles.vehicleDrawerLabel}>
+                        Maintenance History {maintenanceLoading ? '(Loading...)' : `(${summaryForVehicle?.history.length ?? 0})`}
+                    </span>
+                    {summaryForVehicle && summaryForVehicle.history.length > 0 ? (
+                        <ul className={styles.maintenanceHistoryList}>
+                            {summaryForVehicle.history.slice(0, 5).map((entry) => (
+                                <li key={entry.id} className={styles.maintenanceHistoryItem}>
+                                    <Link
+                                        href={adminMaintenanceUrl({
+                                            recordId: entry.id,
+                                            tab: entry.endedAt ? 'history' : 'active',
+                                        })}
+                                        className="luxEntityLink"
+                                        style={{ display: 'block', width: '100%' }}
+                                    >
+                                        <div className={styles.maintenanceHistoryTop}>
+                                            <span>{entry.reason}</span>
+                                            <span>{entry.endedAt ? 'Completed' : 'In Maintenance'}</span>
+                                        </div>
+                                        <span className={styles.maintenanceHistoryMeta} style={{ display: 'block' }}>
+                                            {formatAdminDateTime(entry.startedAt)} → {entry.endedAt ? formatAdminDateTime(entry.endedAt) : 'Ongoing'}
+                                        </span>
+                                        <span className={styles.maintenanceHistoryMeta} style={{ display: 'block' }}>
+                                            Admin: {entry.startedByName}{entry.endedByName ? ` • Released by ${entry.endedByName}` : ''}
+                                        </span>
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <span className={styles.maintenanceHistoryMeta}>
+                            No maintenance records yet.
+                        </span>
+                    )}
+                </div>
+            </div>
+        );
     }
 
     async function uploadGalleryPhoto(plate: string) {
@@ -1788,12 +2596,13 @@ export default function AdminVehiclesPage() {
                 return;
             }
             if (!response.ok) {
-                throw new Error(await readError(response));
+                throw new Error(await readApiErrorMessage(response, FLEET_UPDATE_ERROR));
             }
             const message = `Photograph added to ${plate}.`;
             setSuccess(message);
             toast.success(message, 'Vehicle photo');
             setGalleryFile(null);
+            setDropzonePreview(null);
             await loadData();
         } catch (caught) {
             const failure = caught instanceof Error ? caught.message : 'Unable to add photograph.';
@@ -1804,26 +2613,84 @@ export default function AdminVehiclesPage() {
         }
     }
 
+    async function assertMediaResponseAuthorized(response: Response): Promise<boolean> {
+        if (response.status === 401) {
+            router.replace('/login');
+            return false;
+        }
+        if (response.status === 403) {
+            const apiError = await readApiError(response, FLEET_UPDATE_ERROR);
+            if (
+                apiError.code === 'ADMIN_MFA_STEP_UP_REQUIRED' ||
+                apiError.code === 'FRESH_PASSKEY_REQUIRED' ||
+                /verification/i.test(apiError.message)
+            ) {
+                throw new Error(apiError.message);
+            }
+            router.replace('/account');
+            return false;
+        }
+        if (!response.ok) {
+            throw new Error(await readApiErrorMessage(response, FLEET_UPDATE_ERROR));
+        }
+        return true;
+    }
+
     async function setPrimaryPhoto(photo: VehiclePhoto, plate: string) {
+        if (
+            mediaActionLockRef.current ||
+            uploadingKey !== '' ||
+            deletingKey !== '' ||
+            activePhotoAction !== null
+        ) {
+            return;
+        }
+        if (photo.isPrimary || photo.id === selectedMediaCover?.id) {
+            return;
+        }
+
+        mediaActionLockRef.current = true;
+        setActivePhotoAction({ kind: 'primary', photoId: photo.id });
         setUploadingKey(`${plate}:primary`);
         setError('');
         setSuccess('');
         try {
             const response = await fetch(
                 `/api/admin/vehicles/media/${encodeURIComponent(photo.id)}`,
-                {method: 'PATCH'},
+                { method: 'PATCH' },
             );
-            if (response.status === 401) {
-                router.replace('/login');
+            const authorized = await assertMediaResponseAuthorized(response);
+            if (!authorized) {
                 return;
             }
-            if (response.status === 403) {
-                router.replace('/account');
-                return;
+
+            setData((prev) => ({
+                ...prev,
+                vehicles: prev.vehicles.map((vehicle) => {
+                    if (vehicle.licensePlate !== plate || !vehicle.images) {
+                        return vehicle;
+                    }
+                    const promoted = vehicle.images.find((img) => img.id === photo.id);
+                    if (!promoted) {
+                        return vehicle;
+                    }
+                    const remaining = vehicle.images
+                        .filter((img) => img.id !== photo.id)
+                        .map((img, index) => ({
+                            ...img,
+                            isPrimary: false,
+                            sortOrder: index + 1,
+                        }));
+                    return {
+                        ...vehicle,
+                        images: [{ ...promoted, isPrimary: true, sortOrder: 0 }, ...remaining],
+                    };
+                }),
+            }));
+            if (lightboxIndex !== null) {
+                setLightboxIndex(0);
             }
-            if (!response.ok) {
-                throw new Error(await readError(response));
-            }
+
             const message = `Primary photograph updated for ${plate}.`;
             setSuccess(message);
             toast.success(message, 'Vehicle photo');
@@ -1833,46 +2700,92 @@ export default function AdminVehiclesPage() {
             setError(failure);
             toast.error(failure, 'Vehicle photo');
         } finally {
+            mediaActionLockRef.current = false;
+            setActivePhotoAction(null);
             setUploadingKey('');
         }
     }
 
     async function deletePhoto(photo: VehiclePhoto, plate: string) {
-        const approved = await confirm({
-            title: 'Remove photograph',
-            message: `This photograph will be permanently removed from ${plate}. This action cannot be undone.`,
-            confirmLabel: 'Remove photo',
-            tone: 'danger',
-        });
-        if (!approved) {
+        if (
+            mediaActionLockRef.current ||
+            uploadingKey !== '' ||
+            deletingKey !== '' ||
+            activePhotoAction !== null
+        ) {
             return;
         }
 
-        setDeletingKey(`${plate}:image`);
-        setError('');
-        setSuccess('');
+        mediaActionLockRef.current = true;
 
         try {
-            const response = await fetch(
-                `/api/admin/vehicles/media/${encodeURIComponent(photo.id)}`,
-                {method: 'DELETE'},
+            const targetVehicle = data.vehicles.find((vehicle) => vehicle.licensePlate === plate);
+            const vehicleImages = (targetVehicle?.images ?? []).filter(
+                (img) => img.mediaType === 'image',
+            );
+            const isPrimaryPhoto = Boolean(
+                photo.isPrimary || photo.id === selectedMediaCover?.id,
+            );
+            const remainingCount = Math.max(
+                0,
+                vehicleImages.filter((img) => img.id !== photo.id).length,
             );
 
-            if (response.status === 401) {
-                router.replace('/login');
+            const approved = await confirm({
+                title: isPrimaryPhoto
+                    ? 'Remove primary cover photograph?'
+                    : 'Remove gallery photograph',
+                message: isPrimaryPhoto
+                    ? `This is the current primary cover image for ${plate}. ${
+                          remainingCount > 0
+                              ? 'Removing it will automatically promote the next gallery photograph as the new cover image.'
+                              : 'Removing it will leave this vehicle without a cover image.'
+                      } This action cannot be undone.`
+                    : `This photograph will be permanently removed from ${plate}. This action cannot be undone.`,
+                confirmLabel: isPrimaryPhoto ? 'Remove primary photo' : 'Remove photo',
+                tone: 'danger',
+            });
+            if (!approved) {
                 return;
             }
 
-            if (response.status === 403) {
-                router.replace('/account');
+            setActivePhotoAction({ kind: 'delete', photoId: photo.id });
+            setDeletingKey(`${plate}:image`);
+            setError('');
+            setSuccess('');
+
+            const response = await fetch(
+                `/api/admin/vehicles/media/${encodeURIComponent(photo.id)}`,
+                { method: 'DELETE' },
+            );
+            const authorized = await assertMediaResponseAuthorized(response);
+            if (!authorized) {
                 return;
             }
 
-            if (!response.ok) {
-                throw new Error(await readError(response));
-            }
+            setData((prev) => ({
+                ...prev,
+                vehicles: prev.vehicles.map((vehicle) => {
+                    if (vehicle.licensePlate !== plate || !vehicle.images) {
+                        return vehicle;
+                    }
+                    const nextImages = vehicle.images
+                        .filter((img) => img.id !== photo.id)
+                        .map((img, index) => ({
+                            ...img,
+                            isPrimary: isPrimaryPhoto ? index === 0 : img.isPrimary,
+                            sortOrder: index,
+                        }));
+                    return {
+                        ...vehicle,
+                        images: nextImages,
+                    };
+                }),
+            }));
 
-            const message = `Photograph removed from ${plate}.`;
+            const message = isPrimaryPhoto
+                ? `Primary photograph removed from ${plate}.`
+                : `Photograph removed from ${plate}.`;
             setSuccess(message);
             toast.success(message, 'Vehicle photo');
 
@@ -1885,6 +2798,8 @@ export default function AdminVehiclesPage() {
             setError(failure);
             toast.error(failure, 'Vehicle photo');
         } finally {
+            mediaActionLockRef.current = false;
+            setActivePhotoAction(null);
             setDeletingKey('');
         }
     }
@@ -1976,7 +2891,7 @@ export default function AdminVehiclesPage() {
             }
 
             if (!response.ok) {
-                throw new Error(await readError(response));
+                throw new Error(await readApiErrorMessage(response, FLEET_UPDATE_ERROR));
             }
 
             const message = `${label} deleted successfully.`;
@@ -2014,8 +2929,10 @@ export default function AdminVehiclesPage() {
                 body: formData,
             });
 
+            if (handleAuthResponse(response)) return;
+
             if (!response.ok) {
-                const err = await readError(response);
+                const err = await readApiErrorMessage(response, FLEET_UPDATE_ERROR);
                 toast.error(err || 'Unable to upload logo file.', 'Brand Registry');
                 return;
             }
@@ -2057,8 +2974,10 @@ export default function AdminVehiclesPage() {
                 },
             );
 
+            if (handleAuthResponse(response)) return;
+
             if (!response.ok) {
-                const err = await readError(response);
+                const err = await readApiErrorMessage(response, FLEET_UPDATE_ERROR);
                 toast.error(err || 'Unable to delete logo.', 'Brand Registry');
                 return;
             }
@@ -2094,6 +3013,7 @@ export default function AdminVehiclesPage() {
 
     return (
         <main className={styles.page}>
+            <SearchParamsSync onQueryChange={handleQueryChange} />
 
             <div className={styles.container}>
 
@@ -2102,51 +3022,62 @@ export default function AdminVehiclesPage() {
                 {/* ================================================= */}
 
                 <header className={styles.fleetHeader}>
-                    <div className={styles.fleetHeaderLeft}>
-                        <div className={styles.fleetHeaderTopNav}>
-                            <Link href="/admin" className={styles.back}>
-                                ← Back to overview
-                            </Link>
-                        </div>
+                    <div className={styles.fleetHeaderTopRow}>
+                        <div className={styles.fleetHeaderLeft}>
+                            <p className={styles.eyebrow}>
+                                <Link href="/admin">Dashboard</Link> · Fleet Operations
+                            </p>
 
-                        <div className={styles.fleetHeaderTitleRow}>
-                            <h1 className={styles.fleetHeaderTitle}>
-                                Fleet <em>atelier</em>
-                            </h1>
-
-                            <div className={styles.fleetHeaderMetrics}>
-                                <div className={styles.fleetMetricPill}>
-                                    <strong>{data.vehicles.length}</strong>
-                                    <span>Vehicles</span>
-                                </div>
-                                <div className={`${styles.fleetMetricPill} ${styles.fleetMetricPillActive}`}>
-                                    <strong>{activeVehiclesCount}</strong>
-                                    <span>Active</span>
-                                </div>
-                                <div className={`${styles.fleetMetricPill} ${styles.fleetMetricPillInactive}`}>
-                                    <strong>{inactiveVehiclesCount}</strong>
-                                    <span>Inactive</span>
-                                </div>
+                            <div className={styles.fleetHeaderTitleBlock}>
+                                <h1 className={styles.fleetHeaderTitle}>
+                                    Fleet
+                                </h1>
                             </div>
                         </div>
-                    </div>
 
-                    <div className={styles.fleetHeaderRight}>
-                        <button
-                            type="button"
-                            className={styles.fleetBtnAdd}
-                            onClick={() => {
-                                setFormsMode('create');
-                                setActiveTab('forms');
-                                setTimeout(() => {
-                                    const formEl = document.querySelector(`.${styles.formsSectionCard}`);
-                                    formEl?.scrollIntoView({ behavior: 'smooth' });
-                                }, 100);
-                            }}
-                        >
-                            <Plus size={16} />
-                            New Vehicle
-                        </button>
+                        <div className={styles.fleetHeaderRight}>
+                            {activeTab !== 'catalog' && (
+                                <button
+                                    type="button"
+                                    className={styles.headerActionSecondary}
+                                    onClick={handleExportFleetCsv}
+                                    disabled={loading || sortedFilteredFleet.length === 0}
+                                    title="Export filtered fleet inventory to CSV"
+                                >
+                                    <Download size={14} />
+                                    Export CSV
+                                </button>
+                            )}
+
+                            <button
+                                type="button"
+                                className={styles.headerActionSecondary}
+                                onClick={() => void loadData()}
+                                disabled={loading || refreshing}
+                                title="Refresh fleet database"
+                            >
+                                <RotateCw size={14} className={refreshing ? 'animate-spin' : ''} />
+                                {refreshing ? 'Syncing…' : 'Refresh'}
+                            </button>
+
+                            <button
+                                type="button"
+                                className={styles.fleetBtnAdd}
+                                onClick={async () => {
+                                    if (!(await ensureVerified({ actionLabel: 'Create new fleet vehicle' }))) return;
+                                    setCatalogManageVehicleId(null);
+                                    setFormsMode('create');
+                                    setActiveTab('forms');
+                                    setTimeout(() => {
+                                        const formEl = document.querySelector(`.${styles.formsSectionCard}`);
+                                        formEl?.scrollIntoView({ behavior: 'smooth' });
+                                    }, 100);
+                                }}
+                            >
+                                <Plus size={16} />
+                                New Vehicle
+                            </button>
+                        </div>
                     </div>
                 </header>
 
@@ -2154,7 +3085,28 @@ export default function AdminVehiclesPage() {
                 {/* MESSAGES                                         */}
                 {/* ================================================= */}
 
-                {error && (
+                {error && data.vehicles.length === 0 && !loading && (
+                    <div style={{ marginTop: 18 }}>
+                        <AppErrorState
+                            title="Could not load fleet inventory"
+                            message={error}
+                            onRetry={() => {
+                                setError('');
+                                setLoading(true);
+                                void loadData();
+                            }}
+                            retrying={refreshing}
+                        />
+                    </div>
+                )}
+
+                {fleetOpsError && (
+                    <div className={styles.error} role="status">
+                        {fleetOpsError}
+                    </div>
+                )}
+
+                {error && (data.vehicles.length > 0 || loading) && (
                     <div className={styles.error} role="alert">
                         {error}
                     </div>
@@ -2163,6 +3115,22 @@ export default function AdminVehiclesPage() {
                 {success && (
                     <div className={styles.success} role="status">
                         {success}
+                    </div>
+                )}
+
+                {deepLinkNotice && (
+                    <div className="luxDeepLinkBanner" role="status">
+                        <span>{deepLinkNotice}</span>
+                        <button
+                            type="button"
+                            className="luxDeepLinkResetBtn"
+                            onClick={() => {
+                                setDeepLinkNotice(null);
+                                replaceQueryParams({ vehicleId: null, action: null }, 'replace');
+                            }}
+                        >
+                            Clear deep link
+                        </button>
                     </div>
                 )}
 
@@ -2175,8 +3143,12 @@ export default function AdminVehiclesPage() {
                         type="button"
                         className={activeTab === 'fleet' ? styles.tabActive : undefined}
                         aria-current={activeTab === 'fleet' ? 'page' : undefined}
-                        onClick={() => setActiveTab('fleet')}
+                        onClick={() => {
+                            setCatalogManageVehicleId(null);
+                            setActiveTab('fleet');
+                        }}
                     >
+                        <Car size={15} />
                         Fleet
                         <span>{data.vehicles.length}</span>
                     </button>
@@ -2185,11 +3157,17 @@ export default function AdminVehiclesPage() {
                         type="button"
                         className={activeTab === 'media' ? styles.tabActive : undefined}
                         aria-current={activeTab === 'media' ? 'page' : undefined}
-                        onClick={() => setActiveTab('media')}
+                        onClick={() => {
+                            setCatalogManageVehicleId(null);
+                            setActiveTab('media');
+                        }}
                     >
-                        Media Studio
+                        <Camera size={15} />
+                        Media
                         {mediaDamStats.missingVehicles > 0 ? (
-                            <span title="Vehicles without a photo">{mediaDamStats.missingVehicles}</span>
+                            <span title={`${mediaDamStats.missingVehicles} vehicles missing cover photo`}>
+                                {mediaDamStats.totalPhotos}
+                            </span>
                         ) : (
                             <span>{mediaDamStats.totalPhotos}</span>
                         )}
@@ -2201,17 +3179,24 @@ export default function AdminVehiclesPage() {
                         aria-current={activeTab === 'catalog' ? 'page' : undefined}
                         onClick={() => setActiveTab('catalog')}
                     >
-                        Public Catalog
-                        <span>{catalogStats.published}</span>
+                        <Eye size={15} />
+                        Public Catalogue
+                        <span>{activeVehiclesCount}</span>
                     </button>
 
                     <button
                         type="button"
                         className={activeTab === 'forms' ? styles.tabActive : undefined}
                         aria-current={activeTab === 'forms' ? 'page' : undefined}
-                        onClick={() => setActiveTab('forms')}
+                        onClick={async () => {
+                            if (!(await ensureVerified({ actionLabel: 'Open fleet creation & edit forms' }))) return;
+                            setCatalogManageVehicleId(null);
+                            setActiveTab('forms');
+                        }}
                     >
-                        Atelier Forms
+                        <Edit3 size={15} />
+                        Forms &amp; Taxonomy
+                        <span>{data.models.length}</span>
                     </button>
                 </nav>
 
@@ -2220,13 +3205,100 @@ export default function AdminVehiclesPage() {
                 {/* ================================================= */}
 
                 <section className={tabClass('fleet')}>
+                    <div className={styles.fleetKpiGrid} aria-label="Fleet inventory summary" style={{ marginBottom: 18 }}>
+                        <button
+                            type="button"
+                            className={`${styles.fleetKpiCard} ${fleetStatus === 'all' ? styles.fleetKpiCardSelected : ''}`}
+                            onClick={() => {
+                                setFleetStatus('all');
+                                setFleetPage(1);
+                                setActiveTab('fleet');
+                            }}
+                        >
+                            <div className={styles.fleetKpiTop}>
+                                <span className={styles.fleetKpiLabel}>Total Vehicles</span>
+                                <span className={styles.fleetKpiIcon}><Car size={15} /></span>
+                            </div>
+                            <strong className={styles.fleetKpiValue}>{data.vehicles.length}</strong>
+                        </button>
+
+                        <button
+                            type="button"
+                            className={`${styles.fleetKpiCard} ${styles.fleetKpiCardActive} ${fleetStatus === 'active' ? styles.fleetKpiCardSelected : ''}`}
+                            onClick={() => {
+                                setFleetStatus('active');
+                                setFleetPage(1);
+                                setActiveTab('fleet');
+                            }}
+                        >
+                            <div className={styles.fleetKpiTop}>
+                                <span className={styles.fleetKpiLabel}>Active</span>
+                                <span className={`${styles.fleetKpiIcon} ${styles.fleetKpiIconActive}`}><CheckCircle2 size={15} /></span>
+                            </div>
+                            <strong className={styles.fleetKpiValue}>{activeVehiclesCount}</strong>
+                        </button>
+
+                        <button
+                            type="button"
+                            className={`${styles.fleetKpiCard} ${styles.fleetKpiCardMaintenance} ${fleetStatus === 'maintenance' ? styles.fleetKpiCardSelected : ''}`}
+                            onClick={() => {
+                                setFleetStatus('maintenance');
+                                setFleetPage(1);
+                                setActiveTab('fleet');
+                            }}
+                        >
+                            <div className={styles.fleetKpiTop}>
+                                <span className={styles.fleetKpiLabel}>Maintenance</span>
+                                <span className={`${styles.fleetKpiIcon} ${styles.fleetKpiIconMaintenance}`}><Wrench size={15} /></span>
+                            </div>
+                            <strong className={styles.fleetKpiValue}>{maintenanceVehiclesCount}</strong>
+                        </button>
+
+                        <button
+                            type="button"
+                            className={`${styles.fleetKpiCard} ${styles.fleetKpiCardInactive} ${fleetStatus === 'inactive' ? styles.fleetKpiCardSelected : ''}`}
+                            onClick={() => {
+                                setFleetStatus('inactive');
+                                setFleetPage(1);
+                                setActiveTab('fleet');
+                            }}
+                        >
+                            <div className={styles.fleetKpiTop}>
+                                <span className={styles.fleetKpiLabel}>Inactive</span>
+                                <span className={`${styles.fleetKpiIcon} ${styles.fleetKpiIconInactive}`}><PauseCircle size={15} /></span>
+                            </div>
+                            <strong className={styles.fleetKpiValue}>{inactiveVehiclesCount}</strong>
+                        </button>
+
+                        <button
+                            type="button"
+                            className={`${styles.fleetKpiCard} ${styles.fleetKpiCardRetired} ${fleetStatus === 'retired' ? styles.fleetKpiCardSelected : ''}`}
+                            onClick={() => {
+                                setFleetStatus('retired');
+                                setFleetPage(1);
+                                setActiveTab('fleet');
+                            }}
+                        >
+                            <div className={styles.fleetKpiTop}>
+                                <span className={styles.fleetKpiLabel}>Retired</span>
+                                <span className={`${styles.fleetKpiIcon} ${styles.fleetKpiIconRetired}`}><Archive size={15} /></span>
+                            </div>
+                            <strong className={styles.fleetKpiValue}>{retiredVehiclesCount}</strong>
+                        </button>
+                    </div>
+
                     {loading ? (
-                        <p className={styles.loading}>Loading collection...</p>
+                        <div className={styles.loadingStack} aria-label="Loading fleet collection">
+                            <AppSkeleton height="64px" />
+                            <AppSkeleton height="64px" />
+                            <AppSkeleton height="64px" />
+                            <AppSkeleton height="64px" />
+                        </div>
                     ) : (
                         <>
-                            {/* Toolbar de Recherche, Filtres, Tri & Mode d'Affichage */}
+                            {/* Toolbar compact : Row 1 Recherche | Row 2 Filtres & Affichage */}
                             <div className={styles.fleetToolbar}>
-                                <div className={styles.fleetToolbarControls}>
+                                <div className={styles.fleetSearchRow}>
                                     <div className={styles.fleetSearchBox}>
                                         <Search className={styles.fleetSearchIcon} />
                                         <input
@@ -2234,14 +3306,21 @@ export default function AdminVehiclesPage() {
                                             type="search"
                                             className={styles.fleetSearchInput}
                                             placeholder="Search brand, model, plate or VIN..."
+                                            aria-label="Search fleet vehicles by brand, model, plate or VIN"
                                             value={fleetSearch}
-                                            onChange={(e) => setFleetSearch(e.target.value)}
+                                            onChange={(e) => {
+                                                setFleetSearch(e.target.value);
+                                                setFleetPage(1);
+                                            }}
                                         />
                                         {fleetSearch && (
                                             <button
                                                 type="button"
                                                 className={styles.fleetSearchClear}
-                                                onClick={() => setFleetSearch('')}
+                                                onClick={() => {
+                                                    setFleetSearch('');
+                                                    setFleetPage(1);
+                                                }}
                                                 aria-label="Clear search"
                                             >
                                                 <X size={14} />
@@ -2249,60 +3328,101 @@ export default function AdminVehiclesPage() {
                                         )}
                                     </div>
 
-                                    <select
+                                    <button
+                                        type="button"
+                                        className={styles.fleetMobileFilterToggle}
+                                        aria-expanded={mobileFiltersOpen}
+                                        onClick={() => setMobileFiltersOpen((prev) => !prev)}
+                                    >
+                                        <Filter size={14} />
+                                        Filters
+                                        {hasFleetFilters ? (
+                                            <span className={styles.fleetMobileFilterBadge}>Active</span>
+                                        ) : null}
+                                        {mobileFiltersOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                    </button>
+                                </div>
+
+                                <div
+                                    className={`${styles.fleetFilterRow} ${
+                                        mobileFiltersOpen ? styles.fleetFilterRowOpen : ''
+                                    }`}
+                                >
+                                    <AdminSelect
                                         id="fleet-brand"
-                                        className={styles.fleetSelect}
+                                        className={styles.fleetFilterControl}
+                                        triggerSize="toolbar"
+                                        ariaLabel="Filter by brand"
                                         value={fleetBrand}
-                                        onChange={(e) => setFleetBrand(e.target.value)}
-                                        aria-label="Filter by brand"
-                                    >
-                                        <option value="all">All brands ({data.brands.length})</option>
-                                        {data.brands.map((b) => (
-                                            <option key={b.id} value={b.name}>{b.name}</option>
-                                        ))}
-                                    </select>
+                                        onChange={(val) => {
+                                            setFleetBrand(val);
+                                            setFleetPage(1);
+                                        }}
+                                        options={[
+                                            { value: 'all', label: `All brands (${data.brands.length})` },
+                                            ...data.brands.map((b) => ({
+                                                value: b.name,
+                                                label: b.name,
+                                                brandLogoUrl: b.logoUrl ?? null,
+                                                brandName: b.name,
+                                            })),
+                                        ]}
+                                    />
 
-                                    <select
+                                    <AdminSelect
                                         id="fleet-category"
-                                        className={styles.fleetSelect}
+                                        className={styles.fleetFilterControl}
+                                        triggerSize="toolbar"
+                                        ariaLabel="Filter by category"
                                         value={fleetCategory}
-                                        onChange={(e) => setFleetCategory(e.target.value)}
-                                        aria-label="Filter by category"
-                                    >
-                                        <option value="all">All categories ({data.categories.length})</option>
-                                        {data.categories.map((c) => (
-                                            <option key={c.id} value={c.name}>{c.name}</option>
-                                        ))}
-                                    </select>
+                                        onChange={(val) => {
+                                            setFleetCategory(val);
+                                            setFleetPage(1);
+                                        }}
+                                        options={[
+                                            { value: 'all', label: `All categories (${data.categories.length})` },
+                                            ...data.categories.map((c) => ({ value: c.name, label: c.name })),
+                                        ]}
+                                    />
 
-                                    <select
+                                    <AdminSelect
                                         id="fleet-status"
-                                        className={styles.fleetSelect}
+                                        className={styles.fleetFilterControl}
+                                        triggerSize="toolbar"
+                                        ariaLabel="Filter by status"
                                         value={fleetStatus}
-                                        onChange={(e) => setFleetStatus(e.target.value)}
-                                        aria-label="Filter by status"
-                                    >
-                                        <option value="all">All statuses</option>
-                                        {fleetStatuses.map((s) => (
-                                            <option key={s} value={s}>{s.toUpperCase()}</option>
-                                        ))}
-                                    </select>
+                                        onChange={(val) => {
+                                            setFleetStatus(val);
+                                            setFleetPage(1);
+                                        }}
+                                        options={[
+                                            { value: 'all', label: 'All statuses' },
+                                            ...fleetStatuses.map((s) => ({ value: s, label: s.toUpperCase() })),
+                                            { value: 'active_rental', label: 'ON ACTIVE RENTAL' },
+                                            { value: 'missing_photos', label: 'MISSING PHOTOS' },
+                                        ]}
+                                    />
 
-                                    <select
+                                    <AdminSelect
                                         id="fleet-sort"
-                                        className={styles.fleetSelect}
+                                        className={styles.fleetFilterControl}
+                                        triggerSize="toolbar"
+                                        ariaLabel="Sort fleet"
                                         value={fleetSort}
-                                        onChange={(e) => setFleetSort(e.target.value as 'default' | 'price-asc' | 'price-desc' | 'year-desc' | 'year-asc' | 'name-asc' | 'mileage-asc')}
-                                        aria-label="Sort fleet"
-                                    >
-                                        <option value="default">Default Order</option>
-                                        <option value="price-asc">Price: Low to High</option>
-                                        <option value="price-desc">Price: High to Low</option>
-                                        <option value="year-desc">Year: Newest First</option>
-                                        <option value="year-asc">Year: Oldest First</option>
-                                        <option value="name-asc">Brand & Model (A-Z)</option>
-                                        <option value="mileage-asc">Mileage: Lowest First</option>
-                                    </select>
+                                        onChange={(val) => {
+                                            setFleetSort(val as 'default' | 'price-asc' | 'price-desc' | 'year-desc' | 'year-asc' | 'name-asc' | 'mileage-asc');
+                                            setFleetPage(1);
+                                        }}
+                                        options={[
+                                            { value: 'default', label: 'Sort: Default Order' },
+                                            { value: 'price-asc', label: 'Price: Low to High' },
+                                            { value: 'price-desc', label: 'Price: High to Low' },
+                                            { value: 'year-desc', label: 'Year: Newest First' },
+                                            { value: 'year-asc', label: 'Year: Oldest First' },
+                                            { value: 'name-asc', label: 'Brand & Model (A-Z)' },
+                                            { value: 'mileage-asc', label: 'Mileage: Lowest First' },
+                                        ]}
+                                    />
 
                                     {/* Segmented Control List / Gallery */}
                                     <div className={styles.fleetViewSwitcher} role="group" aria-label="Display mode">
@@ -2311,7 +3431,7 @@ export default function AdminVehiclesPage() {
                                             className={`${styles.fleetViewBtn} ${viewMode === 'list' ? styles.fleetViewBtnActive : ''}`}
                                             onClick={() => setViewMode('list')}
                                             aria-pressed={viewMode === 'list'}
-                                            title="Compact List View"
+                                            title="Table List View"
                                         >
                                             <List size={15} />
                                             List
@@ -2321,7 +3441,7 @@ export default function AdminVehiclesPage() {
                                             className={`${styles.fleetViewBtn} ${viewMode === 'gallery' ? styles.fleetViewBtnActive : ''}`}
                                             onClick={() => setViewMode('gallery')}
                                             aria-pressed={viewMode === 'gallery'}
-                                            title="Premium Gallery View"
+                                            title="Luxury Showroom Gallery"
                                         >
                                             <LayoutGrid size={15} />
                                             Gallery
@@ -2366,59 +3486,78 @@ export default function AdminVehiclesPage() {
                                 <div className={styles.fleetTableCard}>
                                     <div className={styles.fleetTableWrapper}>
                                         <table className={styles.fleetTable}>
-                                            <thead>
-                                                <tr>
-                                                    <th className={styles.fleetTh}>Vehicle</th>
-                                                    <th className={styles.fleetTh}>Plate & VIN</th>
-                                                    <th className={styles.fleetTh}>Key Specs</th>
-                                                    <th className={styles.fleetTh}>Mileage</th>
-                                                    <th className={styles.fleetTh}>Status</th>
-                                                    <th className={styles.fleetTh}>Daily Rate</th>
-                                                    <th className={`${styles.fleetTh} ${styles.fleetThActions}`}>Actions</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {sortedFilteredFleet.map((vehicle) => {
-                                                    const brand = brandsById.get(vehicle.model.brandId);
-                                                    const category = categoriesById.get(vehicle.model.categoryId);
-                                                    const brandName = brand?.name ?? 'Luxury';
-                                                    const categoryName = category?.name ?? 'Supercar';
-                                                    const primaryImage = primaryImageOf(vehicle);
+                                             <colgroup>
+                                                 <col className={styles.fleetColVehicle} />
+                                                 <col className={styles.fleetColIdent} />
+                                                 <col className={styles.fleetColSpecs} />
+                                                 <col className={styles.fleetColMileage} />
+                                                 <col className={styles.fleetColStatus} />
+                                                 <col className={styles.fleetColPricing} />
+                                                 <col className={styles.fleetColActions} />
+                                             </colgroup>
+                                             <thead>
+                                                 <tr>
+                                                     <th className={styles.fleetTh}>Vehicle</th>
+                                                     <th className={styles.fleetTh}>Identification</th>
+                                                     <th className={styles.fleetTh}>Specifications</th>
+                                                     <th className={styles.fleetTh}>Mileage</th>
+                                                     <th className={styles.fleetTh}>Status</th>
+                                                     <th className={styles.fleetTh}>Pricing</th>
+                                                     <th className={`${styles.fleetTh} ${styles.fleetThActions}`}>Actions</th>
+                                                 </tr>
+                                             </thead>
+                                             <tbody>
+                                                 {pagedFleet.items.map((vehicle) => {
+                                                     const brand = brandsById.get(vehicle.model.brandId);
+                                                     const category = categoriesById.get(vehicle.model.categoryId);
+                                                     const brandName = brand?.name ?? 'Luxury';
+                                                     const brandLogoUrl = brand?.logoUrl ?? null;
+                                                     const categoryName = category?.name ?? 'Supercar';
+                                                     const primaryImage = primaryImageOf(vehicle);
+                                                     const ops = fleetOpsByVehicleId.get(vehicle.id);
 
-                                                    return (
-                                                        <tr key={vehicle.id} className={styles.fleetRow}>
-                                                            <td>
-                                                                <div className={styles.fleetTdVehicle}>
-                                                                    {primaryImage ? (
-                                                                        <img
-                                                                            src={primaryImage.storagePath}
-                                                                            alt={primaryImage.altText ?? `${brandName} ${vehicle.model.name}`}
-                                                                            className={styles.fleetThumb}
-                                                                            loading="lazy"
-                                                                        />
-                                                                    ) : (
-                                                                        <div className={styles.fleetThumbFallback}>
-                                                                            {brandName.substring(0, 2).toUpperCase()}
-                                                                        </div>
-                                                                    )}
-                                                                    <div className={styles.fleetVehicleMeta}>
-                                                                        <span
-                                                                            className={styles.fleetVehicleTitle}
-                                                                            onClick={() => setInspectingVehicle(vehicle)}
-                                                                            title="View vehicle details"
-                                                                        >
-                                                                            {brandName} {vehicle.model.name}
-                                                                        </span>
-                                                                        <span className={styles.fleetVehicleSubtitle}>
-                                                                            <span>{vehicle.manufactureYear}</span>
-                                                                            <span>•</span>
-                                                                            <span>{categoryName}</span>
-                                                                        </span>
-                                                                    </div>
-                                                                </div>
-                                                            </td>
+                                                     return (
+                                                         <tr
+                                                             key={vehicle.id}
+                                                             data-vehicle-id={vehicle.id}
+                                                             className={styles.fleetRow}
+                                                         >
+                                                             <td className={styles.fleetTdVehicleCell}>
+                                                                 <div className={styles.fleetTdVehicle}>
+                                                                     <VehicleThumbnail
+                                                                         imageUrl={primaryImage?.storagePath ?? null}
+                                                                         alt={primaryImage?.altText ?? `${brandName} ${vehicle.model.name}`}
+                                                                         variant="table"
+                                                                         size="md"
+                                                                         className={styles.fleetTableThumbBox}
+                                                                     />
+                                                                     <div className={styles.fleetVehicleMeta}>
+                                                                         <div className={styles.fleetVehicleIdentityRow}>
+                                                                             <VehicleBrandLogo
+                                                                                 brandName={brandName}
+                                                                                 logoUrl={brandLogoUrl}
+                                                                                 size="sm"
+                                                                                 labelMode="badge-only"
+                                                                             />
+                                                                             <button
+                                                                                 type="button"
+                                                                                 className={`${styles.fleetVehicleTitle} ${styles.fleetTitleBtn}`}
+                                                                                 onClick={() => openVehicleDrawer(vehicle)}
+                                                                                 title={`${brandName} ${vehicle.model.name}`}
+                                                                             >
+                                                                                 {brandName} {vehicle.model.name}
+                                                                             </button>
+                                                                         </div>
+                                                                         <span className={styles.fleetVehicleSubtitle}>
+                                                                             <span>{vehicle.manufactureYear}</span>
+                                                                             <span>•</span>
+                                                                             <span>{categoryName}</span>
+                                                                         </span>
+                                                                     </div>
+                                                                 </div>
+                                                             </td>
 
-                                                            <td>
+                                                            <td data-label="Identification">
                                                                 <span className={styles.fleetPlateBadge}>
                                                                     {vehicle.licensePlate}
                                                                 </span>
@@ -2427,13 +3566,13 @@ export default function AdminVehiclesPage() {
                                                                 </span>
                                                             </td>
 
-                                                            <td>
+                                                            <td data-label="Specifications">
                                                                 <div className={styles.fleetSpecsList}>
                                                                     <span className={styles.fleetSpecChip} title="Transmission">
-                                                                        {vehicle.transmission === 'automatic' ? 'Auto' : vehicle.transmission}
+                                                                        {formatFleetSpecLabel(vehicle.transmission)}
                                                                     </span>
                                                                     <span className={styles.fleetSpecChip} title="Fuel Type">
-                                                                        {vehicle.fuelType}
+                                                                        {formatFleetSpecLabel(vehicle.fuelType)}
                                                                     </span>
                                                                     {vehicle.powerHp ? (
                                                                         <span className={styles.fleetSpecChip} title="Power">
@@ -2446,35 +3585,47 @@ export default function AdminVehiclesPage() {
                                                                 </div>
                                                             </td>
 
-                                                            <td>
+                                                            <td data-label="Mileage">
                                                                 <span className={styles.fleetMileage}>
-                                                                    {vehicle.mileageKm.toLocaleString()} km
+                                                                    {formatAdminNumber(vehicle.mileageKm)} km
                                                                 </span>
                                                             </td>
 
-                                                            <td>
+                                                            <td data-label="Status">
                                                                 <button
                                                                     type="button"
-                                                                    className={`${styles.fleetStatusPill} ${
-                                                                        vehicle.status === 'active'
-                                                                            ? styles.fleetStatusPillActive
-                                                                            : styles.fleetStatusPillInactive
-                                                                    }`}
+                                                                    className={`${styles.fleetStatusPill} ${statusPillClass(vehicle.status)}`}
                                                                     disabled={actionLoading}
                                                                     aria-pressed={vehicle.status === 'active'}
                                                                     title={
-                                                                        vehicle.status === 'active'
-                                                                            ? 'Active — click to hide from customers'
-                                                                            : 'Hidden from customers — click to activate'
+                                                                        vehicle.status === 'maintenance'
+                                                                            ? 'In Maintenance — click to open maintenance controls'
+                                                                            : vehicle.status === 'active'
+                                                                                ? 'Active — click to hide from customers'
+                                                                                : 'Hidden from customers — click to activate'
                                                                     }
                                                                     onClick={() => void toggleVehicleStatus(vehicle)}
                                                                 >
                                                                     <span className={styles.fleetStatusDot} />
                                                                     {vehicle.status}
                                                                 </button>
+                                                                {(ops?.hasActiveRental || ops?.hasActiveManualMaintenance) && (
+                                                                    <div className={styles.fleetOpsPillsRow}>
+                                                                        {ops.hasActiveRental && (
+                                                                            <span className={styles.fleetOpsBadgeRental}>
+                                                                                On Active Rental
+                                                                            </span>
+                                                                        )}
+                                                                        {ops.hasActiveManualMaintenance && !ops.hasActiveRental && (
+                                                                            <span className={styles.fleetOpsBadgeBlocked}>
+                                                                                Blocked
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                )}
                                                             </td>
 
-                                                            <td>
+                                                            <td data-label="Pricing">
                                                                 <div className={styles.fleetPriceMain}>
                                                                     €{formatAmount(vehicle.dailyPrice)}
                                                                     <span> / d</span>
@@ -2488,10 +3639,10 @@ export default function AdminVehiclesPage() {
                                                                 <button
                                                                     type="button"
                                                                     className={styles.fleetBtnDetails}
-                                                                    onClick={() => setInspectingVehicle(vehicle)}
+                                                                    onClick={() => openVehicleDrawer(vehicle)}
                                                                 >
                                                                     <Eye size={14} />
-                                                                    View Details →
+                                                                    View Details
                                                                 </button>
                                                             </td>
                                                         </tr>
@@ -2505,73 +3656,102 @@ export default function AdminVehiclesPage() {
                                 /* ========================================== */
                                 /* MODE B — PREMIUM GALLERY                   */
                                 /* ========================================== */
-                                <div className={styles.fleetGalleryGrid}>
-                                    {sortedFilteredFleet.map((vehicle) => {
-                                        const brand = brandsById.get(vehicle.model.brandId);
-                                        const category = categoriesById.get(vehicle.model.categoryId);
-                                        const brandName = brand?.name ?? 'Luxury';
-                                        const categoryName = category?.name ?? 'Supercar';
-                                        const primaryImage = primaryImageOf(vehicle);
+                                 <div className={styles.fleetGalleryGrid}>
+                                     {pagedFleet.items.map((vehicle) => {
+                                         const brand = brandsById.get(vehicle.model.brandId);
+                                         const category = categoriesById.get(vehicle.model.categoryId);
+                                         const brandName = brand?.name ?? 'Luxury';
+                                         const brandLogoUrl = brand?.logoUrl ?? null;
+                                         const categoryName = category?.name ?? 'Supercar';
+                                         const primaryImage = primaryImageOf(vehicle);
+                                         const ops = fleetOpsByVehicleId.get(vehicle.id);
 
-                                        return (
-                                            <article key={vehicle.id} className={styles.fleetGalleryCard}>
-                                                <figure className={styles.fleetGalleryFigure}>
-                                                    <div className={styles.fleetGalleryBadges}>
-                                                        <button
-                                                            type="button"
-                                                            className={`${styles.fleetStatusPill} ${
-                                                                vehicle.status === 'active'
-                                                                    ? styles.fleetStatusPillActive
-                                                                    : styles.fleetStatusPillInactive
-                                                            }`}
-                                                            disabled={actionLoading}
-                                                            aria-pressed={vehicle.status === 'active'}
-                                                            title={
-                                                                vehicle.status === 'active'
-                                                                    ? 'Active — click to hide from customers'
-                                                                    : 'Hidden — click to activate'
-                                                            }
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                void toggleVehicleStatus(vehicle);
-                                                            }}
-                                                        >
-                                                            <span className={styles.fleetStatusDot} />
-                                                            {vehicle.status}
-                                                        </button>
+                                         return (
+                                             <article
+                                                 key={vehicle.id}
+                                                 data-vehicle-id={vehicle.id}
+                                                 className={styles.fleetGalleryCard}
+                                             >
+                                                 <div
+                                                     className={styles.fleetGalleryMediaWrap}
+                                                     role="button"
+                                                     tabIndex={0}
+                                                     aria-label={`Inspect ${brandName} ${vehicle.model.name} (${vehicle.licensePlate})`}
+                                                     onClick={() => openVehicleDrawer(vehicle)}
+                                                     onKeyDown={(e) => {
+                                                         if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                                                             e.preventDefault();
+                                                             openVehicleDrawer(vehicle);
+                                                         }
+                                                     }}
+                                                 >
+                                                     <VehicleThumbnail
+                                                         imageUrl={primaryImage?.storagePath ?? null}
+                                                         alt={primaryImage?.altText ?? `${brandName} ${vehicle.model.name}`}
+                                                         variant="card"
+                                                         overlay={
+                                                             <div className={styles.fleetGalleryBadges}>
+                                                                 <button
+                                                                     type="button"
+                                                                     className={`${styles.fleetStatusPill} ${statusPillClass(vehicle.status)}`}
+                                                                     disabled={actionLoading}
+                                                                     aria-pressed={vehicle.status === 'active'}
+                                                                     title={
+                                                                         vehicle.status === 'maintenance'
+                                                                             ? 'In Maintenance — click to open maintenance controls'
+                                                                             : vehicle.status === 'active'
+                                                                                 ? 'Active — click to hide from customers'
+                                                                                 : 'Hidden — click to activate'
+                                                                     }
+                                                                     onClick={(e) => {
+                                                                         e.stopPropagation();
+                                                                         void toggleVehicleStatus(vehicle);
+                                                                     }}
+                                                                 >
+                                                                     <span className={styles.fleetStatusDot} />
+                                                                     {vehicle.status}
+                                                                 </button>
+                                                                 {ops?.hasActiveRental && (
+                                                                     <span className={styles.fleetOpsBadgeRental}>
+                                                                         On Active Rental
+                                                                     </span>
+                                                                 )}
+                                                                 {ops?.hasActiveManualMaintenance && !ops.hasActiveRental && (
+                                                                     <span className={styles.fleetOpsBadgeBlocked}>
+                                                                         Blocked
+                                                                     </span>
+                                                                 )}
 
-                                                        <span className={styles.fleetGalleryYearBadge}>
-                                                            {vehicle.manufactureYear}
-                                                        </span>
-                                                    </div>
+                                                                 <span className={styles.fleetGalleryYearBadge}>
+                                                                     {vehicle.manufactureYear}
+                                                                 </span>
+                                                             </div>
+                                                         }
+                                                     />
+                                                 </div>
 
-                                                    {primaryImage ? (
-                                                        <img
-                                                            src={primaryImage.storagePath}
-                                                            alt={primaryImage.altText ?? `${brandName} ${vehicle.model.name}`}
-                                                            className={styles.fleetGalleryPhoto}
-                                                            loading="lazy"
-                                                        />
-                                                    ) : (
-                                                        <div className={styles.vehiclePhotoEmpty}>
-                                                            {brandName}
-                                                        </div>
-                                                    )}
-                                                </figure>
-
-                                                <div className={styles.fleetGalleryBody}>
-                                                    <div className={styles.fleetGalleryHeader}>
-                                                        <span className={styles.fleetGallerySubtitle}>
-                                                            {brandName} • {categoryName}
-                                                        </span>
-                                                        <h3
-                                                            className={styles.fleetGalleryTitle}
-                                                            onClick={() => setInspectingVehicle(vehicle)}
-                                                            title="View vehicle details"
-                                                        >
-                                                            {brandName} {vehicle.model.name}
-                                                        </h3>
-                                                    </div>
+                                                 <div className={styles.fleetGalleryBody}>
+                                                     <div className={styles.fleetGalleryIdentityHeader}>
+                                                         <VehicleBrandLogo
+                                                             brandName={brandName}
+                                                             logoUrl={brandLogoUrl}
+                                                             size="md"
+                                                             labelMode="badge-only"
+                                                         />
+                                                         <div className={styles.fleetGalleryHeader}>
+                                                             <span className={styles.fleetGallerySubtitle}>
+                                                                 {brandName} · {categoryName} · {vehicle.manufactureYear}
+                                                             </span>
+                                                             <button
+                                                                 type="button"
+                                                                 className={`${styles.fleetGalleryTitle} ${styles.fleetTitleBtn}`}
+                                                                 onClick={() => openVehicleDrawer(vehicle)}
+                                                                 title="View vehicle details"
+                                                             >
+                                                                 {brandName} {vehicle.model.name}
+                                                             </button>
+                                                         </div>
+                                                     </div>
 
                                                     <div className={styles.fleetGalleryPlateRow}>
                                                         <span className={styles.fleetPlateBadge}>
@@ -2608,7 +3788,7 @@ export default function AdminVehiclesPage() {
                                                         <button
                                                             type="button"
                                                             className={styles.fleetGalleryBtn}
-                                                            onClick={() => setInspectingVehicle(vehicle)}
+                                                            onClick={() => openVehicleDrawer(vehicle)}
                                                         >
                                                             <Eye size={13} />
                                                             Manage Details →
@@ -2620,6 +3800,16 @@ export default function AdminVehiclesPage() {
                                     })}
                                 </div>
                             )}
+                            <AppPagination
+                                page={pagedFleet.page}
+                                totalPages={pagedFleet.totalPages}
+                                totalItems={pagedFleet.totalItems}
+                                startIndex={pagedFleet.startIndex}
+                                endIndex={pagedFleet.endIndex}
+                                itemLabel="vehicles"
+                                ariaLabel="Fleet vehicles pagination"
+                                onPageChange={setFleetPage}
+                            />
                         </>
                     )}</section>
 
@@ -2633,12 +3823,8 @@ export default function AdminVehiclesPage() {
 
                     <div className={styles.mediaHeader}>
                         <div className={styles.sectionHeader}>
-                            <p className={styles.eyebrow}>
-                                AUTOMOTIVE DIGITAL ASSET MANAGEMENT
-                            </p>
-
                             <h2>
-                                Media Studio
+                                Media
                             </h2>
                         </div>
                     </div>
@@ -2724,30 +3910,17 @@ export default function AdminVehiclesPage() {
                                                 Media
                                             </label>
 
-                                            <select
+                                            <AdminSelect
                                                 id="media-scope"
+                                                ariaLabel="Filter media scope"
                                                 value={mediaScope}
-                                                onChange={(event) =>
-                                                    setMediaScope(
-                                                        event.target.value as
-                                                            | 'all'
-                                                            | 'with'
-                                                            | 'without',
-                                                    )
-                                                }
-                                            >
-                                                <option value="all">
-                                                    All vehicles
-                                                </option>
-
-                                                <option value="with">
-                                                    With photo
-                                                </option>
-
-                                                <option value="without">
-                                                    Without photo
-                                                </option>
-                                            </select>
+                                                onChange={(val) => setMediaScope(val as 'all' | 'with' | 'without')}
+                                                options={[
+                                                    { value: 'all', label: 'All vehicles' },
+                                                    { value: 'with', label: 'With photo' },
+                                                    { value: 'without', label: 'Without photo' },
+                                                ]}
+                                            />
                                         </div>
                                     </div>
 
@@ -2849,24 +4022,13 @@ export default function AdminVehiclesPage() {
                                                                         styles.mediaItemThumb
                                                                     }
                                                                 >
-                                                                    {photo ? (
-                                                                        <img
-                                                                            src={
-                                                                                photo.storagePath
-                                                                            }
-                                                                            alt=""
-                                                                            loading="lazy"
-                                                                        />
-                                                                    ) : (
-                                                                        <span
-                                                                            className={
-                                                                                styles.mediaItemThumbEmpty
-                                                                            }
-                                                                            aria-hidden="true"
-                                                                        >
-                                                                            &#9679;
-                                                                        </span>
-                                                                    )}
+                                                                    <VehicleThumbnail
+                                                                        imageUrl={photo?.storagePath ?? null}
+                                                                        alt={`${brandName} ${vehicle.model.name}`}
+                                                                        variant="compact"
+                                                                        size="sm"
+                                                                        showUnavailableText={false}
+                                                                    />
                                                                 </span>
 
                                                                 <span
@@ -2874,14 +4036,16 @@ export default function AdminVehiclesPage() {
                                                                         styles.mediaItemBody
                                                                     }
                                                                 >
-                                                                    <strong>
-                                                                        {brandName}
-                                                                        {' '}
-                                                                        {
-                                                                            vehicle
-                                                                                .model
-                                                                                .name
-                                                                        }
+                                                                    <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                                                        <VehicleBrandLogo
+                                                                            brandName={brandName}
+                                                                            logoUrl={brand?.logoUrl ?? null}
+                                                                            size="xs"
+                                                                            labelMode="badge-only"
+                                                                        />
+                                                                        <span>
+                                                                            {brandName} {vehicle.model.name}
+                                                                        </span>
                                                                     </strong>
 
                                                                     <small>
@@ -2953,28 +4117,38 @@ export default function AdminVehiclesPage() {
                                                     styles.workspaceIdentity
                                                 }
                                             >
-                                                <p
-                                                    className={
-                                                        styles.workspaceEyebrow
-                                                    }
-                                                >
-                                                    {selectedMediaBrandName}
-                                                </p>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                                    <VehicleBrandLogo
+                                                        brandName={selectedMediaBrandName}
+                                                        logoUrl={selectedMediaBrand?.logoUrl ?? null}
+                                                        size="lg"
+                                                        labelMode="badge-only"
+                                                    />
+                                                    <div>
+                                                        <p
+                                                            className={
+                                                                styles.workspaceEyebrow
+                                                            }
+                                                        >
+                                                            {selectedMediaBrandName}
+                                                        </p>
 
-                                                <h3
-                                                    className={
-                                                        styles.workspaceTitle
-                                                    }
-                                                >
-                                                    {selectedMediaModelName}
-                                                    <span
-                                                        className={
-                                                             styles.workspaceYear
-                                                        }
-                                                    >
-                                                        {selectedMediaYear}
-                                                    </span>
-                                                </h3>
+                                                        <h3
+                                                            className={
+                                                                styles.workspaceTitle
+                                                            }
+                                                        >
+                                                            {selectedMediaModelName}
+                                                            <span
+                                                                className={
+                                                                    styles.workspaceYear
+                                                                }
+                                                            >
+                                                                {selectedMediaYear}
+                                                            </span>
+                                                        </h3>
+                                                    </div>
+                                                </div>
 
                                                 <p
                                                     className={
@@ -3048,32 +4222,20 @@ export default function AdminVehiclesPage() {
                                                     </button>
                                                 </>
                                             )}
-                                            <figure
-                                                className={styles.previewStage}
-                                            >
-                                                {selectedMediaCover ? (
-                                                    <img
-                                                        className={
-                                                            styles.previewImage
-                                                        }
-                                                        src={
-                                                            selectedMediaCover.storagePath
-                                                        }
-                                                        alt={
-                                                            selectedMediaCover.altText ??
-                                                            `${selectedMediaBrandName} ${selectedMediaModelName}`
-                                                        }
-                                                    />
-                                                ) : (
-                                                    <figcaption
-                                                        className={
-                                                            styles.previewEmpty
-                                                        }
-                                                    >
-                                                        No cover photo yet
-                                                    </figcaption>
-                                                )}
-                                            </figure>
+                                             <figure
+                                                 className={styles.previewStage}
+                                             >
+                                                 <VehicleThumbnail
+                                                     imageUrl={selectedMediaCover?.storagePath ?? null}
+                                                     alt={
+                                                         selectedMediaCover?.altText ??
+                                                         `${selectedMediaBrandName} ${selectedMediaModelName}`
+                                                     }
+                                                     variant="hero"
+                                                     priority
+                                                     className={styles.previewImage}
+                                                 />
+                                             </figure>
                                         </div>
 
                                         <div
@@ -3119,38 +4281,62 @@ export default function AdminVehiclesPage() {
                                                                     styles.galleryItem
                                                                 }
                                                             >
-                                                                <img
-                                                                    src={
-                                                                        item.storagePath
-                                                                    }
-                                                                    alt={
-                                                                        item.altText ??
-                                                                        'Vehicle media'
-                                                                    }
-                                                                    loading="lazy"
-                                                                    style={{ cursor: 'pointer' }}
-                                                                    onClick={() => {
-                                                                        const idx = selectedMediaImages.findIndex((img) => img.id === item.id);
-                                                                        setLightboxIndex(idx >= 0 ? idx : 0);
-                                                                    }}
-                                                                    title="Click to view full-size in Lightbox"
-                                                                />
+                                                                {!brokenImageSrcs[item.storagePath] ? (
+                                                                    <Image
+                                                                        src={
+                                                                            item.storagePath
+                                                                        }
+                                                                        alt={
+                                                                            item.altText ??
+                                                                            'Vehicle media'
+                                                                        }
+                                                                        width={320}
+                                                                        height={240}
+                                                                        unoptimized
+                                                                        loading="lazy"
+                                                                        style={{ cursor: 'pointer', width: '100%', height: 'auto' }}
+                                                                        onError={() => markBrokenImage(item.storagePath)}
+                                                                        onClick={() => {
+                                                                            const idx = selectedMediaImages.findIndex((img) => img.id === item.id);
+                                                                            setLightboxIndex(idx >= 0 ? idx : 0);
+                                                                        }}
+                                                                        title="Click to view full-size in Lightbox"
+                                                                    />
+                                                                ) : (
+                                                                    <div className={styles.previewEmpty} style={{ aspectRatio: '4 / 3', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12 }}>
+                                                                        Photo unavailable
+                                                                    </div>
+                                                                )}
                                                                 <figcaption className={styles.galleryActions}>
                                                                     <button
                                                                         type="button"
-                                                                        className={styles.photoButtonSecondary}
-                                                                        disabled={uploadingKey !== '' || deletingKey !== ''}
+                                                                        className={styles.photoButton}
+                                                                        disabled={
+                                                                            uploadingKey !== '' ||
+                                                                            deletingKey !== '' ||
+                                                                            activePhotoAction !== null
+                                                                        }
                                                                         onClick={() => void setPrimaryPhoto(item, selectedMediaPlate)}
                                                                     >
-                                                                        Set as main
+                                                                        {activePhotoAction?.kind === 'primary' &&
+                                                                        activePhotoAction.photoId === item.id
+                                                                            ? 'Setting…'
+                                                                            : 'Set as main'}
                                                                     </button>
                                                                     <button
                                                                         type="button"
-                                                                        className={styles.photoButtonSecondary}
-                                                                        disabled={uploadingKey !== '' || deletingKey !== ''}
+                                                                        className={styles.photoButtonDanger}
+                                                                        disabled={
+                                                                            uploadingKey !== '' ||
+                                                                            deletingKey !== '' ||
+                                                                            activePhotoAction !== null
+                                                                        }
                                                                         onClick={() => void deletePhoto(item, selectedMediaPlate)}
                                                                     >
-                                                                        Remove
+                                                                        {activePhotoAction?.kind === 'delete' &&
+                                                                        activePhotoAction.photoId === item.id
+                                                                            ? 'Removing…'
+                                                                            : 'Remove'}
                                                                     </button>
                                                                 </figcaption>
                                                             </figure>
@@ -3201,14 +4387,8 @@ export default function AdminVehiclesPage() {
                                                 onDrop={(e) => {
                                                     e.preventDefault();
                                                     setIsDraggingOver(false);
-                                                    const file = e.dataTransfer.files?.[0];
-                                                    if (file) {
-                                                        if (dropzoneTarget === 'gallery') {
-                                                            setGalleryFile(file);
-                                                        } else {
-                                                            setImageFiles((prev) => ({ ...prev, [selectedMediaPlate]: file }));
-                                                        }
-                                                    }
+                                                    const file = e.dataTransfer.files?.[0] ?? null;
+                                                    handleSelectDropzoneFile(file, dropzoneTarget, selectedMediaPlate);
                                                 }}
                                             >
                                                 <UploadCloud size={28} className={styles.luxuryDropzoneIcon} />
@@ -3227,11 +4407,8 @@ export default function AdminVehiclesPage() {
                                                     style={{ display: 'none' }}
                                                     onChange={(event) => {
                                                         const file = event.target.files?.[0] ?? null;
-                                                        if (dropzoneTarget === 'gallery') {
-                                                            setGalleryFile(file);
-                                                        } else {
-                                                            setImageFiles((prev) => ({ ...prev, [selectedMediaPlate]: file }));
-                                                        }
+                                                        handleSelectDropzoneFile(file, dropzoneTarget, selectedMediaPlate);
+                                                        event.currentTarget.value = '';
                                                     }}
                                                 />
                                             </label>
@@ -3239,6 +4416,17 @@ export default function AdminVehiclesPage() {
                                             {/* Preview card of selected file */}
                                             {((dropzoneTarget === 'gallery' && galleryFile) || (dropzoneTarget === 'cover' && selectedMediaFile)) && (
                                                 <div className={styles.dropzonePreviewBox}>
+                                                    {dropzonePreview?.url &&
+                                                        dropzonePreview.file === (dropzoneTarget === 'gallery' ? galleryFile : selectedMediaFile) && (
+                                                            <Image
+                                                                src={dropzonePreview.url}
+                                                                alt="Selected upload preview"
+                                                                width={56}
+                                                                height={42}
+                                                                unoptimized
+                                                                className={styles.dropzoneThumbPreview}
+                                                            />
+                                                        )}
                                                     <div className={styles.dropzonePreviewMeta}>
                                                         <span className={styles.dropzonePreviewName}>
                                                             {dropzoneTarget === 'gallery' ? galleryFile?.name : selectedMediaFile?.name}
@@ -3252,11 +4440,9 @@ export default function AdminVehiclesPage() {
                                                     <button
                                                         type="button"
                                                         className={styles.dropzoneClearBtn}
-                                                        onClick={() => {
-                                                            if (dropzoneTarget === 'gallery') setGalleryFile(null);
-                                                            else setImageFiles((prev) => ({ ...prev, [selectedMediaPlate]: null }));
-                                                        }}
+                                                        onClick={() => handleSelectDropzoneFile(null, dropzoneTarget, selectedMediaPlate)}
                                                         title="Cancel file"
+                                                        aria-label="Cancel selected file"
                                                     >
                                                         <X size={15} />
                                                     </button>
@@ -3286,8 +4472,14 @@ export default function AdminVehiclesPage() {
                                                         {selectedMediaCover && (
                                                             <button
                                                                 type="button"
-                                                                className={styles.photoButtonSecondary}
-                                                                disabled={selectedMediaUploading || selectedMediaDeleting}
+                                                                className={styles.photoButtonDanger}
+                                                                disabled={
+                                                                    selectedMediaUploading ||
+                                                                    selectedMediaDeleting ||
+                                                                    uploadingKey !== '' ||
+                                                                    deletingKey !== '' ||
+                                                                    activePhotoAction !== null
+                                                                }
                                                                 onClick={() => void deletePhoto(selectedMediaCover, selectedMediaPlate)}
                                                             >
                                                                 {selectedMediaDeleting ? 'Removing…' : 'Remove Cover Photo'}
@@ -3318,7 +4510,13 @@ export default function AdminVehiclesPage() {
                 {/* FULL-SIZE INTERACTIVE LIGHTBOX MODAL              */}
                 {/* ================================================= */}
                 {lightboxIndex !== null && selectedMediaImages[lightboxIndex] && (
-                    <div className={styles.lightboxBackdrop} onClick={() => setLightboxIndex(null)}>
+                    <div
+                        className={styles.lightboxBackdrop}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Full-size photo viewer"
+                        onClick={() => setLightboxIndex(null)}
+                    >
                         <div className={styles.lightboxHeader} onClick={(e) => e.stopPropagation()}>
                             <div className={styles.lightboxTitleGroup}>
                                 <span className={styles.lightboxCounter}>
@@ -3350,11 +4548,22 @@ export default function AdminVehiclesPage() {
                             </button>
 
                             <div className={styles.lightboxImageFrame}>
-                                <img
-                                    src={selectedMediaImages[lightboxIndex].storagePath}
-                                    alt={selectedMediaImages[lightboxIndex].altText ?? 'Vehicle photo'}
-                                    className={styles.lightboxImg}
-                                />
+                                {!brokenImageSrcs[selectedMediaImages[lightboxIndex].storagePath] ? (
+                                    <Image
+                                        src={selectedMediaImages[lightboxIndex].storagePath}
+                                        alt={selectedMediaImages[lightboxIndex].altText ?? 'Vehicle photo'}
+                                        width={1000}
+                                        height={680}
+                                        unoptimized
+                                        style={{ width: 'auto', height: 'auto' }}
+                                        className={styles.lightboxImg}
+                                        onError={() => markBrokenImage(selectedMediaImages[lightboxIndex].storagePath)}
+                                    />
+                                ) : (
+                                    <div className={styles.lightboxFallback}>
+                                        Photo unavailable
+                                    </div>
+                                )}
                             </div>
 
                             <button
@@ -3371,13 +4580,19 @@ export default function AdminVehiclesPage() {
                         <div className={styles.lightboxFooter} onClick={(e) => e.stopPropagation()}>
                             <div className={styles.lightboxFilmstrip}>
                                 {selectedMediaImages.map((img, idx) => (
-                                    <img
-                                        key={img.id}
-                                        src={img.storagePath}
-                                        alt=""
-                                        className={`${styles.lightboxThumb} ${idx === lightboxIndex ? styles.lightboxThumbActive : ''}`}
-                                        onClick={() => setLightboxIndex(idx)}
-                                    />
+                                    brokenImageSrcs[img.storagePath] ? null : (
+                                        <Image
+                                            key={img.id}
+                                            src={img.storagePath}
+                                            alt=""
+                                            width={56}
+                                            height={38}
+                                            unoptimized
+                                            className={`${styles.lightboxThumb} ${idx === lightboxIndex ? styles.lightboxThumbActive : ''}`}
+                                            onError={() => markBrokenImage(img.storagePath)}
+                                            onClick={() => setLightboxIndex(idx)}
+                                        />
+                                    )
                                 ))}
                             </div>
 
@@ -3385,26 +4600,42 @@ export default function AdminVehiclesPage() {
                                 {!selectedMediaImages[lightboxIndex].isPrimary && (
                                     <button
                                         type="button"
-                                        className={styles.photoButtonSecondary}
-                                        disabled={uploadingKey !== '' || deletingKey !== ''}
+                                        className={styles.photoButton}
+                                        disabled={
+                                            uploadingKey !== '' ||
+                                            deletingKey !== '' ||
+                                            activePhotoAction !== null
+                                        }
                                         onClick={() => {
                                             void setPrimaryPhoto(selectedMediaImages[lightboxIndex], selectedMediaPlate);
                                         }}
                                     >
-                                        <Sparkles size={13} /> Set as Main Cover
+                                        <Sparkles size={13} />{' '}
+                                        {activePhotoAction?.kind === 'primary' &&
+                                        activePhotoAction.photoId === selectedMediaImages[lightboxIndex].id
+                                            ? 'Setting…'
+                                            : 'Set as Main Cover'}
                                     </button>
                                 )}
                                 <button
                                     type="button"
-                                    className={styles.photoButtonSecondary}
-                                    disabled={uploadingKey !== '' || deletingKey !== ''}
+                                    className={styles.photoButtonDanger}
+                                    disabled={
+                                        uploadingKey !== '' ||
+                                        deletingKey !== '' ||
+                                        activePhotoAction !== null
+                                    }
                                     onClick={() => {
                                         const target = selectedMediaImages[lightboxIndex];
                                         setLightboxIndex(null);
                                         void deletePhoto(target, selectedMediaPlate);
                                     }}
                                 >
-                                    <Trash2 size={13} /> Remove
+                                    <Trash2 size={13} />{' '}
+                                    {activePhotoAction?.kind === 'delete' &&
+                                    activePhotoAction.photoId === selectedMediaImages[lightboxIndex].id
+                                        ? 'Removing…'
+                                        : 'Remove'}
                                 </button>
                             </div>
                         </div>
@@ -3416,343 +4647,42 @@ export default function AdminVehiclesPage() {
                 {/* ================================================= */}
 
                 <section className={tabClass('catalog')}>
-                    <div className={styles.catalogWorkspace}>
-                        <div className={styles.sectionHeader}>
-                            <p className={styles.eyebrow}>LUXURY COLLECTION AUDIT</p>
-                            <h2>Public Catalog & Rentability</h2>
-                            <p className={styles.subtitle}>
-                                Authoritative customer visibility, live pricing parity, and one-click public vehicle dossiers.
-                            </p>
-                        </div>
-
-                        {/* Métriques Clés */}
-                        <div className={styles.catalogStatsRow}>
-                            <div className={styles.catalogStatCard}>
-                                <span className={styles.catalogStatTitle}>Published & Rentable</span>
-                                <span className={styles.catalogStatNumber} style={{ color: '#059669' }}>
-                                    {catalogStats.published} Vehicles
-                                </span>
-                                <span className={styles.catalogStatDesc}>Live on public showroom (/vehicles)</span>
-                            </div>
-
-                            <div className={styles.catalogStatCard}>
-                                <span className={styles.catalogStatTitle}>Unpublished / Reserved</span>
-                                <span className={styles.catalogStatNumber} style={{ color: 'var(--muted)' }}>
-                                    {catalogStats.unpublished} Vehicles
-                                </span>
-                                <span className={styles.catalogStatDesc}>Maintenance, retired, or unlisted</span>
-                            </div>
-
-                            <div className={styles.catalogStatCard}>
-                                <span className={styles.catalogStatTitle}>Average Daily Rate</span>
-                                <span className={styles.catalogStatNumber} style={{ color: 'var(--gold-text)' }}>
-                                    €{catalogStats.avgRate.toLocaleString()}
-                                </span>
-                                <span className={styles.catalogStatDesc}>
-                                    Range: €{catalogStats.minRate.toLocaleString()} — €{catalogStats.maxRate.toLocaleString()}
-                                </span>
-                            </div>
-
-                            <div className={styles.catalogStatCard}>
-                                <span className={styles.catalogStatTitle}>Insured Fleet Value</span>
-                                <span className={styles.catalogStatNumber}>
-                                    €{Math.round(catalogStats.totalAssetVal / 1000).toLocaleString()}k
-                                </span>
-                                <span className={styles.catalogStatDesc}>Total declared vehicle valuation</span>
-                            </div>
-                        </div>
-
-                        {/* Toolbar de Recherche & Filtres */}
-                        <div className={styles.catalogToolbar}>
-                            <div className={styles.catalogToolbarLeft}>
-                                <div className={styles.catalogSearchField}>
-                                    <Search size={15} style={{ color: 'var(--muted)' }} />
-                                    <input
-                                        type="search"
-                                        placeholder="Search by brand, model, plate, or category..."
-                                        value={catalogSearch}
-                                        onChange={(e) => setCatalogSearch(e.target.value)}
-                                    />
-                                </div>
-
-                                <select
-                                    className={styles.catalogSelect}
-                                    value={catalogCategory}
-                                    onChange={(e) => setCatalogCategory(e.target.value)}
-                                >
-                                    <option value="all">All Categories ({data.categories.length})</option>
-                                    {data.categories.map((c) => (
-                                        <option key={c.id} value={c.id}>
-                                            {c.name}
-                                        </option>
-                                    ))}
-                                </select>
-
-                                <select
-                                    className={styles.catalogSelect}
-                                    value={catalogStatusFilter}
-                                    onChange={(e) => setCatalogStatusFilter(e.target.value as 'all' | 'published' | 'unpublished')}
-                                >
-                                    <option value="all">All Statuses ({data.vehicles.length})</option>
-                                    <option value="published">Published Only ({catalogStats.published})</option>
-                                    <option value="unpublished">Unpublished Only ({catalogStats.unpublished})</option>
-                                </select>
-                            </div>
-
-                            <div className={styles.fleetViewSwitcher}>
-                                <button
-                                    type="button"
-                                    className={`${styles.fleetViewBtn} ${catalogViewMode === 'table' ? styles.fleetViewBtnActive : ''}`}
-                                    onClick={() => setCatalogViewMode('table')}
-                                >
-                                    <List size={14} /> Table
-                                </button>
-                                <button
-                                    type="button"
-                                    className={`${styles.fleetViewBtn} ${catalogViewMode === 'cards' ? styles.fleetViewBtnActive : ''}`}
-                                    onClick={() => setCatalogViewMode('cards')}
-                                >
-                                    <LayoutGrid size={14} /> Cards
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* Table View */}
-                        {filteredCatalogVehicles.length === 0 ? (
-                            <div className={styles.fleetEmpty}>
-                                <p>No vehicles match the catalog criteria.</p>
-                                <button
-                                    type="button"
-                                    className={styles.catalogActionLink}
-                                    onClick={() => {
-                                        setCatalogSearch('');
-                                        setCatalogCategory('all');
-                                        setCatalogStatusFilter('all');
-                                    }}
-                                >
-                                    Clear Catalog Filters
-                                </button>
-                            </div>
-                        ) : catalogViewMode === 'table' ? (
-                            <div className={styles.fleetTableCard}>
-                                <div className={styles.fleetTableWrapper}>
-                                    <table className={styles.fleetTable}>
-                                    <thead>
-                                        <tr>
-                                            <th>Vehicle</th>
-                                            <th>Category</th>
-                                            <th>Daily Rate</th>
-                                            <th>Security Deposit</th>
-                                            <th>Catalog Status</th>
-                                            <th style={{ textAlign: 'right' }}>Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {filteredCatalogVehicles.map((vehicle) => {
-                                            const brand = brandsById.get(vehicle.model.brandId)?.name ?? 'Luxury';
-                                            const category = categoriesById.get(vehicle.model.categoryId)?.name ?? 'Supercar';
-                                            const photo = primaryImageOf(vehicle);
-                                            const isLive = vehicle.status === 'active';
-
-                                            return (
-                                                <tr key={vehicle.id} className={styles.fleetRow}>
-                                                    <td>
-                                                        <div className={styles.fleetCellVehicle}>
-                                                            <div className={styles.fleetThumbWrap}>
-                                                                {photo ? (
-                                                                    <img
-                                                                        src={photo.storagePath}
-                                                                        alt=""
-                                                                        className={styles.fleetThumb}
-                                                                        loading="lazy"
-                                                                    />
-                                                                ) : (
-                                                                    <div className={styles.fleetThumbPlaceholder}>
-                                                                        {brand.charAt(0)}
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                            <div className={styles.fleetVehicleText}>
-                                                                <strong className={styles.fleetVehicleName}>
-                                                                    {brand} {vehicle.model.name}
-                                                                </strong>
-                                                                <span className={styles.fleetVehicleMeta}>
-                                                                    {vehicle.manufactureYear} · {vehicle.color || 'Standard'} · <span className={styles.fleetPlateBadge} style={{ fontSize: 10, padding: '1px 5px' }}>{vehicle.licensePlate}</span>
-                                                                </span>
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                    <td>
-                                                        <span className={styles.fleetCategoryPill}>{category}</span>
-                                                    </td>
-                                                    <td>
-                                                        <strong style={{ color: 'var(--gold-text)', fontSize: 14 }}>
-                                                            €{formatAmount(vehicle.dailyPrice)}
-                                                        </strong>
-                                                        <span style={{ fontSize: 11, color: 'var(--muted)', marginLeft: 3 }}>/day</span>
-                                                    </td>
-                                                    <td>
-                                                        <span style={{ fontSize: 13, color: 'var(--ink)' }}>
-                                                            €{formatAmount(vehicle.securityDeposit)}
-                                                        </span>
-                                                    </td>
-                                                    <td>
-                                                        {isLive ? (
-                                                            <span className={styles.catalogStatusPublished}>
-                                                                <span className={styles.fleetStatusDot} /> Published
-                                                            </span>
-                                                        ) : (
-                                                            <span className={styles.catalogStatusUnpublished}>
-                                                                <span className={styles.fleetStatusDot} style={{ background: '#9ca3af' }} /> Unpublished
-                                                            </span>
-                                                        )}
-                                                    </td>
-                                                    <td style={{ textAlign: 'right' }}>
-                                                        <div className={styles.catalogActionGroup}>
-                                                            <button
-                                                                type="button"
-                                                                className={styles.catalogBtnPrimary}
-                                                                title="Edit vehicle details in Atelier Forms"
-                                                                onClick={() => handleOpenEditVehicle(vehicle)}
-                                                            >
-                                                                <Edit3 size={12} /> Edit
-                                                            </button>
-                                                            <Link
-                                                                href={`/vehicles/${vehicle.id}`}
-                                                                target="_blank"
-                                                                className={styles.catalogBtnSecondary}
-                                                                title="Preview public vehicle page in new tab"
-                                                            >
-                                                                <ExternalLink size={12} /> Preview ↗
-                                                            </Link>
-                                                            <button
-                                                                type="button"
-                                                                className={styles.catalogBtnSecondary}
-                                                                title="Manage media in studio"
-                                                                onClick={() => handleOpenMediaVehicle(vehicle)}
-                                                            >
-                                                                <Camera size={12} /> Media
-                                                            </button>
-                                                            {isLive ? (
-                                                                <button
-                                                                    type="button"
-                                                                    className={styles.catalogBtnUnpublish}
-                                                                    title="Unpublish: deactivate and hide from public showroom"
-                                                                    onClick={() => void toggleVehicleStatus(vehicle)}
-                                                                >
-                                                                    <EyeOff size={12} /> Unpublish
-                                                                </button>
-                                                            ) : (
-                                                                <button
-                                                                    type="button"
-                                                                    className={styles.catalogBtnPublish}
-                                                                    title="Publish: activate and display on public showroom"
-                                                                    onClick={() => void toggleVehicleStatus(vehicle)}
-                                                                >
-                                                                    <Eye size={12} /> Publish
-                                                                </button>
-                                                            )}
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    ) : (
-                            /* Cards View */
-                            <div className={styles.fleetGalleryGrid}>
-                                {filteredCatalogVehicles.map((vehicle) => {
-                                    const brand = brandsById.get(vehicle.model.brandId)?.name ?? 'Luxury';
-                                    const category = categoriesById.get(vehicle.model.categoryId)?.name ?? 'Supercar';
-                                    const photo = primaryImageOf(vehicle);
-                                    const isLive = vehicle.status === 'active';
-
-                                    return (
-                                        <article key={vehicle.id} className={styles.fleetGalleryCard}>
-                                            <figure className={styles.fleetGalleryFigure}>
-                                                {photo ? (
-                                                    <img
-                                                        src={photo.storagePath}
-                                                        alt={`${brand} ${vehicle.model.name}`}
-                                                        className={styles.fleetGalleryPhoto}
-                                                        loading="lazy"
-                                                    />
-                                                ) : (
-                                                    <div className={styles.vehiclePhotoEmpty}>{brand}</div>
-                                                )}
-                                                <div className={styles.fleetGalleryBadges}>
-                                                    <span className={isLive ? styles.catalogStatusPublished : styles.catalogStatusUnpublished}>
-                                                        <span className={styles.fleetStatusDot} /> {isLive ? 'Published' : 'Unpublished'}
-                                                    </span>
-                                                    <span className={styles.fleetGalleryYearBadge}>{vehicle.manufactureYear}</span>
-                                                </div>
-                                            </figure>
-                                            <div className={styles.fleetGalleryBody}>
-                                                <div className={styles.fleetGalleryHeader}>
-                                                    <div className={styles.fleetGalleryPlateRow}>
-                                                        <span className={styles.fleetPlateBadge}>{vehicle.licensePlate}</span>
-                                                        <span className={styles.fleetCategoryPill}>{category}</span>
-                                                    </div>
-                                                    <h3 className={styles.fleetGalleryTitle}>
-                                                        {brand} {vehicle.model.name}
-                                                    </h3>
-                                                </div>
-                                                <div className={styles.fleetGalleryFooter}>
-                                                    <div className={styles.fleetGalleryPrice}>
-                                                        <strong>€{formatAmount(vehicle.dailyPrice)}</strong>
-                                                        <span>per day</span>
-                                                    </div>
-                                                    <div style={{ display: 'flex', gap: 6 }}>
-                                                        <Link
-                                                            href={`/vehicles/${vehicle.id}`}
-                                                            target="_blank"
-                                                            className={styles.catalogActionLink}
-                                                        >
-                                                            <ExternalLink size={12} /> Preview ↗
-                                                        </Link>
-                                                        <button
-                                                            type="button"
-                                                            className={styles.catalogActionLink}
-                                                            onClick={() => handleOpenEditVehicle(vehicle)}
-                                                        >
-                                                            <Edit3 size={12} /> Edit
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </article>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </div>
+                    {activeTab === 'catalog' && (
+                        <PublicCatalogView
+                            vehicles={data.vehicles}
+                            brandsById={brandsById}
+                            categoriesById={categoriesById}
+                            categories={data.categories}
+                            loading={loading}
+                            actionLoading={actionLoading}
+                            fleetOpsByVehicleId={fleetOpsByVehicleId}
+                            manageVehicleId={catalogManageVehicleId}
+                            maintenanceSummary={maintenanceSummary}
+                            maintenanceLoading={maintenanceLoading}
+                            maintenanceError={maintenanceSummaryError}
+                            onSelectManageVehicle={setCatalogManageVehicleId}
+                            onSavePricing={saveCatalogPricing}
+                            onTogglePublish={toggleVehicleStatus}
+                            onEditVehicle={handleOpenEditVehicle}
+                            onOpenMediaStudio={handleOpenMediaVehicle}
+                        />
+                    )}
                 </section>
 
                 {/* ================================================= */}
-                {/* ATELIER FORMS & TAXONOMIE                         */}
+                {/* FORMS & TAXONOMY                                */}
                 {/* ================================================= */}
 
                 <section className={tabClass('forms')}>
 
                     <div className={styles.sectionHeader}>
-                        <p className={styles.eyebrow}>
-                            FLEET ADMINISTRATION
-                        </p>
-
                         <h2>
-                            Atelier Forms & Taxonomy
+                            Forms &amp; <em>Taxonomy</em>
                         </h2>
-
-                        <p className={styles.subtitle}>
-                            Structured 5-section vehicle acquisition, precision fleet care, and automotive taxonomy.
-                        </p>
                     </div>
 
                     {/* Mode Switcher */}
-                    <div className={styles.formsModeSwitcher} role="tablist" aria-label="Atelier Forms Mode">
+                    <div className={styles.formsModeSwitcher} role="tablist" aria-label="Forms Mode">
                         <button
                             type="button"
                             role="tab"
@@ -3793,7 +4723,7 @@ export default function AdminVehiclesPage() {
                                 }
                             }}
                         >
-                            <Layers size={15} /> Taxonomy Architecture
+                            <Layers size={15} /> Taxonomy
                         </button>
                     </div>
 
@@ -3842,7 +4772,6 @@ export default function AdminVehiclesPage() {
                                 <div className={styles.taxonomyCreateCard}>
                                     <div className={styles.formsSectionHeader}>
                                         <div className={styles.formsSectionTitleGroup}>
-                                            <span className={styles.formsSectionEyebrow}>01 · Brand Registry</span>
                                             <h3 className={styles.formsSectionTitle}>Add Luxury Automaker</h3>
                                         </div>
                                     </div>
@@ -3899,7 +4828,6 @@ export default function AdminVehiclesPage() {
                                 <div className={styles.taxonomyCreateCard}>
                                     <div className={styles.formsSectionHeader}>
                                         <div className={styles.formsSectionTitleGroup}>
-                                            <span className={styles.formsSectionEyebrow}>02 · Classification</span>
                                             <h3 className={styles.formsSectionTitle}>Add Fleet Category</h3>
                                         </div>
                                     </div>
@@ -3962,38 +4890,37 @@ export default function AdminVehiclesPage() {
                                 <div className={styles.taxonomyCreateCard}>
                                     <div className={styles.formsSectionHeader}>
                                         <div className={styles.formsSectionTitleGroup}>
-                                            <span className={styles.formsSectionEyebrow}>03 · Model Lineup</span>
                                             <h3 className={styles.formsSectionTitle}>Add Vehicle Model</h3>
                                         </div>
                                     </div>
                                     <form onSubmit={submitModel} className={styles.taxonomyForm}>
                                         <div className={styles.field}>
                                             <label htmlFor="model-brand">Brand <span className={styles.formsRequiredMark}>*</span></label>
-                                            <select
+                                            <AdminSelect
                                                 id="model-brand"
+                                                ariaLabel="Brand"
                                                 value={modelBrandName}
-                                                required
-                                                onChange={(e) => setModelBrandName(e.target.value)}
-                                            >
-                                                <option value="">Select brand</option>
-                                                {data.brands.map((b) => (
-                                                    <option key={b.id} value={b.name}>{b.name}</option>
-                                                ))}
-                                            </select>
+                                                onChange={setModelBrandName}
+                                                placeholder="Select brand"
+                                                options={[
+                                                    { value: '', label: 'Select brand' },
+                                                    ...data.brands.map((b) => ({ value: b.name, label: b.name })),
+                                                ]}
+                                            />
                                         </div>
                                         <div className={styles.field}>
                                             <label htmlFor="model-category">Category <span className={styles.formsRequiredMark}>*</span></label>
-                                            <select
+                                            <AdminSelect
                                                 id="model-category"
+                                                ariaLabel="Category"
                                                 value={modelCategoryName}
-                                                required
-                                                onChange={(e) => setModelCategoryName(e.target.value)}
-                                            >
-                                                <option value="">Select category</option>
-                                                {data.categories.map((c) => (
-                                                    <option key={c.id} value={c.name}>{c.name}</option>
-                                                ))}
-                                            </select>
+                                                onChange={setModelCategoryName}
+                                                placeholder="Select category"
+                                                options={[
+                                                    { value: '', label: 'Select category' },
+                                                    ...data.categories.map((c) => ({ value: c.name, label: c.name })),
+                                                ]}
+                                            />
                                         </div>
                                         <div className={styles.field}>
                                             <label htmlFor="model-name">Model Name <span className={styles.formsRequiredMark}>*</span></label>
@@ -4042,19 +4969,16 @@ export default function AdminVehiclesPage() {
                     {/* Section Navigation Ribbon */}
                     <div className={styles.formSectionNav}>
                         <a href="#create-sec-1" className={styles.formSectionNavItem}>
-                            <Car size={13} /> 01 Identity
+                            <Car size={13} /> Identity
                         </a>
                         <a href="#create-sec-2" className={styles.formSectionNavItem}>
-                            <Gauge size={13} /> 02 Specifications
+                            <Gauge size={13} /> Specifications
                         </a>
                         <a href="#create-sec-3" className={styles.formSectionNavItem}>
-                            <ShieldCheck size={13} /> 03 Pricing
+                            <ShieldCheck size={13} /> Pricing
                         </a>
                         <a href="#create-sec-4" className={styles.formSectionNavItem}>
-                            <Sparkles size={13} /> 04 Editorial & Editions
-                        </a>
-                        <a href="#create-sec-5" className={styles.formSectionNavItem}>
-                            <Camera size={13} /> 05 Media
+                            <Sparkles size={13} /> Editorial &amp; Editions
                         </a>
                     </div>
 
@@ -4062,12 +4986,8 @@ export default function AdminVehiclesPage() {
                     <div id="create-sec-1" className={styles.formsSectionCard}>
                         <div className={styles.formsSectionHeader}>
                             <div className={styles.formsSectionTitleGroup}>
-                                <span className={styles.formsSectionEyebrow}>
-                                    <Car size={14} /> Section 01
-                                </span>
                                 <h3 className={styles.formsSectionTitle}>Vehicle Identity & Registration</h3>
                             </div>
-                            <p className={styles.formsSectionHint}>Chassis, brand catalog, and legal registration</p>
                         </div>
 
                         <div className={styles.formsGridTwo}>
@@ -4075,22 +4995,23 @@ export default function AdminVehiclesPage() {
                                 <label htmlFor="vehicle-model">
                                     Vehicle Model <span className={styles.formsRequiredMark}>*</span>
                                 </label>
-                                <select
+                                <AdminSelect
                                     id="vehicle-model"
+                                    ariaLabel="Vehicle Model"
                                     value={vehicleModelId}
-                                    required
-                                    onChange={(e) => setVehicleModelId(e.target.value)}
-                                >
-                                    <option value="">Select model</option>
-                                    {data.models.map((model) => {
-                                        const brand = brandsById.get(model.brandId);
-                                        return (
-                                            <option key={model.id} value={model.id}>
-                                                {brand?.name ?? ''} {model.name}
-                                            </option>
-                                        );
-                                    })}
-                                </select>
+                                    onChange={setVehicleModelId}
+                                    placeholder="Select model"
+                                    options={[
+                                        { value: '', label: 'Select model' },
+                                        ...data.models.map((model) => {
+                                            const brand = brandsById.get(model.brandId);
+                                            return {
+                                                value: model.id,
+                                                label: `${brand?.name ?? ''} ${model.name}`.trim(),
+                                            };
+                                        }),
+                                    ]}
+                                />
                             </div>
 
                             <div className={styles.field}>
@@ -4136,6 +5057,12 @@ export default function AdminVehiclesPage() {
                                     value={vin}
                                     onChange={(e) => setVin(e.target.value)}
                                 />
+                                {vin.trim().length > 0 &&
+                                    !VIN_PATTERN.test(vin.trim().toUpperCase()) && (
+                                        <span className={styles.vinHintError}>
+                                            VIN must be 17 valid characters (A–Z, 0–9, excluding I, O, Q).
+                                        </span>
+                                    )}
                             </div>
                         </div>
                     </div>
@@ -4144,42 +5071,42 @@ export default function AdminVehiclesPage() {
                     <div id="create-sec-2" className={styles.formsSectionCard}>
                         <div className={styles.formsSectionHeader}>
                             <div className={styles.formsSectionTitleGroup}>
-                                <span className={styles.formsSectionEyebrow}>
-                                    <Gauge size={14} /> Section 02
-                                </span>
                                 <h3 className={styles.formsSectionTitle}>Technical Specifications & Performance</h3>
                             </div>
-                            <p className={styles.formsSectionHint}>Powertrain, transmission, and performance dynamics</p>
                         </div>
 
                         {/* Core Primary Specifications Grid */}
                         <div className={styles.formsGridThree}>
                             <div className={styles.field}>
                                 <label htmlFor="transmission">Transmission</label>
-                                <select
+                                <AdminSelect
                                     id="transmission"
+                                    ariaLabel="Transmission"
                                     value={transmission}
-                                    onChange={(e) => setTransmission(e.target.value)}
-                                >
-                                    <option value="automatic">Automatic</option>
-                                    <option value="manual">Manual</option>
-                                    <option value="semi_automatic">Semi-Automatic</option>
-                                </select>
+                                    onChange={setTransmission}
+                                    options={[
+                                        { value: 'automatic', label: 'Automatic' },
+                                        { value: 'manual', label: 'Manual' },
+                                        { value: 'semi_automatic', label: 'Semi-Automatic' },
+                                    ]}
+                                />
                             </div>
 
                             <div className={styles.field}>
                                 <label htmlFor="fuel-type">Fuel Type</label>
-                                <select
+                                <AdminSelect
                                     id="fuel-type"
+                                    ariaLabel="Fuel Type"
                                     value={fuelType}
-                                    onChange={(e) => setFuelType(e.target.value)}
-                                >
-                                    <option value="petrol">Petrol</option>
-                                    <option value="diesel">Diesel</option>
-                                    <option value="hybrid">Hybrid</option>
-                                    <option value="plug_in_hybrid">Plug-in Hybrid</option>
-                                    <option value="electric">Electric</option>
-                                </select>
+                                    onChange={setFuelType}
+                                    options={[
+                                        { value: 'petrol', label: 'Petrol' },
+                                        { value: 'diesel', label: 'Diesel' },
+                                        { value: 'hybrid', label: 'Hybrid' },
+                                        { value: 'plug_in_hybrid', label: 'Plug-in Hybrid' },
+                                        { value: 'electric', label: 'Electric' },
+                                    ]}
+                                />
                             </div>
 
                             <div className={styles.field}>
@@ -4322,12 +5249,8 @@ export default function AdminVehiclesPage() {
                     <div id="create-sec-3" className={styles.formsSectionCard}>
                         <div className={styles.formsSectionHeader}>
                             <div className={styles.formsSectionTitleGroup}>
-                                <span className={styles.formsSectionEyebrow}>
-                                    <ShieldCheck size={14} /> Section 03
-                                </span>
                                 <h3 className={styles.formsSectionTitle}>Pricing, Deposit & Valuation</h3>
                             </div>
-                            <p className={styles.formsSectionHint}>Commercial daily rates and asset security</p>
                         </div>
 
                         <div className={styles.formsGridThree}>
@@ -4385,12 +5308,8 @@ export default function AdminVehiclesPage() {
                     <div id="create-sec-4" className={styles.formsSectionCard}>
                         <div className={styles.formsSectionHeader}>
                             <div className={styles.formsSectionTitleGroup}>
-                                <span className={styles.formsSectionEyebrow}>
-                                    <Sparkles size={14} /> Section 04
-                                </span>
                                 <h3 className={styles.formsSectionTitle}>Operations, Editions & Editorial</h3>
                             </div>
-                            <p className={styles.formsSectionHint}>Limited series badges and editorial showroom description</p>
                         </div>
 
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -4407,34 +5326,30 @@ export default function AdminVehiclesPage() {
 
                             <div className={styles.formsGridTwo}>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10, justifyContent: 'center' }}>
-                                    <label className={styles.checkboxRow}>
-                                        <input
-                                            type="checkbox"
-                                            checked={isSpecial}
-                                            onChange={(e) => {
-                                                setIsSpecial(e.target.checked);
-                                                if (e.target.checked) {
-                                                    setIsLimited(false);
-                                                    setEditionSize('');
-                                                }
-                                            }}
-                                        />
-                                        Special Bespoke Edition
-                                    </label>
+                                    <AdminCheckbox
+                                        id="vehicle-special-edition"
+                                        checked={isSpecial}
+                                        onChange={(checked) => {
+                                            setIsSpecial(checked);
+                                            if (checked) {
+                                                setIsLimited(false);
+                                                setEditionSize('');
+                                            }
+                                        }}
+                                        label="Special Bespoke Edition"
+                                    />
 
-                                    <label className={styles.checkboxRow}>
-                                        <input
-                                            type="checkbox"
-                                            checked={isLimited}
-                                            onChange={(e) => {
-                                                setIsLimited(e.target.checked);
-                                                if (e.target.checked) {
-                                                    setIsSpecial(false);
-                                                }
-                                            }}
-                                        />
-                                        Numbered Limited Edition
-                                    </label>
+                                    <AdminCheckbox
+                                        id="vehicle-limited-edition"
+                                        checked={isLimited}
+                                        onChange={(checked) => {
+                                            setIsLimited(checked);
+                                            if (checked) {
+                                                setIsSpecial(false);
+                                            }
+                                        }}
+                                        label="Numbered Limited Edition"
+                                    />
                                 </div>
 
                                 <div className={styles.field}>
@@ -4453,34 +5368,8 @@ export default function AdminVehiclesPage() {
                         </div>
                     </div>
 
-                    {/* Section 5: Media & Asset Associations */}
-                    <div id="create-sec-5" className={styles.formsSectionCard}>
-                        <div className={styles.formsSectionHeader}>
-                            <div className={styles.formsSectionTitleGroup}>
-                                <span className={styles.formsSectionEyebrow}>
-                                    <Camera size={14} /> Section 05
-                                </span>
-                                <h3 className={styles.formsSectionTitle}>Media & Asset Associations</h3>
-                            </div>
-                            <p className={styles.formsSectionHint}>Photographs are attached to the vehicle after acquisition</p>
-                        </div>
-
-                        <div className={styles.formsMediaLinkBox}>
-                            <div>
-                                <strong>Photographs will be uploaded in Media Studio</strong>
-                                <p style={{ margin: '4px 0 0 0', fontSize: 12, color: 'var(--muted)' }}>
-                                    Once created with its legal license plate, you can immediately upload and assign cover and gallery photos from the Media Studio tab above.
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
                     {/* Integrated Form Submission Area */}
                     <div className={styles.formsActionFooter}>
-                        <div className={styles.formsActionStatus}>
-                            <span className={styles.formsDirtyDot} />
-                            <span>Complete all required fields (*), then register vehicle</span>
-                        </div>
                         <div className={styles.formsActionButtons}>
                             <button
                                 type="button"
@@ -4509,69 +5398,79 @@ export default function AdminVehiclesPage() {
                             {selectedEditVehicle ? (
                                 <div className={styles.editVehicleHero}>
                                     <div className={styles.editVehicleHeroLeft}>
-                                        {primaryImageOf(selectedEditVehicle) ? (
-                                            <img
-                                                src={primaryImageOf(selectedEditVehicle)?.storagePath}
-                                                alt=""
-                                                className={styles.editVehicleHeroThumb}
-                                            />
-                                        ) : (
-                                            <div
-                                                className={styles.editVehicleHeroThumb}
-                                                style={{
-                                                    background: 'var(--ivory-2)',
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    justifyContent: 'center',
-                                                    fontWeight: 700,
-                                                    fontSize: 14,
-                                                    color: 'var(--muted)',
-                                                }}
-                                            >
-                                                {brandsById.get(selectedEditVehicle.model.brandId)?.name.charAt(0) ?? 'L'}
-                                            </div>
-                                        )}
-                                        <div className={styles.editVehicleHeroMeta}>
-                                            <strong className={styles.editVehicleHeroTitle}>
-                                                {brandsById.get(selectedEditVehicle.model.brandId)?.name ?? 'Luxury'}{' '}
-                                                {selectedEditVehicle.model.name} ({selectedEditVehicle.manufactureYear})
-                                            </strong>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 3 }}>
-                                                <span className={styles.fleetPlateBadge}>
-                                                    {selectedEditVehicle.licensePlate}
-                                                </span>
-                                                <code style={{ fontSize: 11, color: 'var(--muted)' }}>
-                                                    {selectedEditVehicle.vin}
-                                                </code>
-                                                {selectedEditVehicle.status === 'active' ? (
-                                                    <span className={styles.catalogStatusPublished} style={{ fontSize: 11, padding: '2px 8px' }}>
-                                                        <span className={styles.fleetStatusDot} /> Published
-                                                    </span>
-                                                ) : (
-                                                    <span className={styles.catalogStatusUnpublished} style={{ fontSize: 11, padding: '2px 8px' }}>
-                                                        <span className={styles.fleetStatusDot} style={{ background: '#9ca3af' }} /> Unpublished
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </div>
+                                        {(() => {
+                                            const primary = primaryImageOf(selectedEditVehicle);
+                                            const editBrand = brandsById.get(selectedEditVehicle.model.brandId);
+                                            const editBrandName = editBrand?.name ?? 'Luxury';
+                                            return (
+                                                <>
+                                                    <VehicleThumbnail
+                                                        imageUrl={primary?.storagePath ?? null}
+                                                        alt={`${editBrandName} ${selectedEditVehicle.model.name}`}
+                                                        variant="compact"
+                                                        size="lg"
+                                                    />
+                                                    <div className={styles.editVehicleHeroMeta}>
+                                                        <strong className={styles.editVehicleHeroTitle} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                                            <VehicleBrandLogo
+                                                                brandName={editBrandName}
+                                                                logoUrl={editBrand?.logoUrl ?? null}
+                                                                size="sm"
+                                                                labelMode="badge-only"
+                                                            />
+                                                            <span>
+                                                                {editBrandName} {selectedEditVehicle.model.name} ({selectedEditVehicle.manufactureYear})
+                                                            </span>
+                                                        </strong>
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 3 }}>
+                                                            <span className={styles.fleetPlateBadge}>
+                                                                {selectedEditVehicle.licensePlate}
+                                                            </span>
+                                                            <code style={{ fontSize: 11, color: 'var(--muted)' }}>
+                                                                {selectedEditVehicle.vin}
+                                                            </code>
+                                                            {selectedEditVehicle.status === 'active' ? (
+                                                                <span className={styles.catalogStatusPublished} style={{ fontSize: 11, padding: '2px 8px' }}>
+                                                                    <span className={styles.fleetStatusDot} /> Published
+                                                                </span>
+                                                            ) : selectedEditVehicle.status === 'maintenance' ? (
+                                                                <span className={`${styles.fleetStatusPill} ${styles.fleetStatusPillMaintenance}`} style={{ fontSize: 10.5, padding: '2px 8px', cursor: 'default' }}>
+                                                                    <span className={styles.fleetStatusDot} /> Maintenance
+                                                                </span>
+                                                            ) : (
+                                                                <span className={styles.catalogStatusUnpublished} style={{ fontSize: 11, padding: '2px 8px' }}>
+                                                                    <span className={styles.fleetStatusDot} style={{ background: 'var(--muted)' }} /> Unpublished
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </>
+                                            );
+                                        })()}
                                     </div>
 
                                     <div className={styles.editPickerCompact}>
-                                        <select
+                                        <AdminSelect
                                             id="edit-vehicle-picker"
+                                            ariaLabel="Switch vehicle to edit"
                                             value={editVehicleId}
-                                            onChange={(e) => selectVehicleForEdit(e.target.value)}
-                                        >
-                                            <option value="">Switch vehicle...</option>
-                                            {data.vehicles.map((v) => {
-                                                const brand = brandsById.get(v.model.brandId)?.name ?? 'Luxury';
-                                                return (
-                                                    <option key={v.id} value={v.id}>
-                                                        {v.licensePlate} — {brand} {v.model.name} ({v.manufactureYear})
-                                                    </option>
-                                                );
-                                            })}
-                                        </select>
+                                            onChange={(val) => selectVehicleForEdit(val)}
+                                            placeholder="Switch vehicle..."
+                                            options={[
+                                                { value: '', label: 'Switch vehicle...' },
+                                                ...data.vehicles.map((v) => {
+                                                    const brand = brandsById.get(v.model.brandId);
+                                                    const brandName = brand?.name ?? 'Luxury';
+                                                    return {
+                                                        value: v.id,
+                                                        label: `${v.licensePlate} — ${brandName} ${v.model.name} (${v.manufactureYear})`,
+                                                        imageUrl: primaryImageOf(v)?.storagePath ?? null,
+                                                        brandLogoUrl: brand?.logoUrl ?? null,
+                                                        brandName,
+                                                    };
+                                                }),
+                                            ]}
+                                        />
                                     </div>
                                 </div>
                             ) : (
@@ -4588,21 +5487,27 @@ export default function AdminVehiclesPage() {
 
                                     <div className={styles.field}>
                                         <label htmlFor="edit-vehicle-picker">Vehicle</label>
-                                        <select
+                                        <AdminSelect
                                             id="edit-vehicle-picker"
+                                            ariaLabel="Select vehicle to update"
                                             value={editVehicleId}
-                                            onChange={(e) => selectVehicleForEdit(e.target.value)}
-                                        >
-                                            <option value="">Select a vehicle from the fleet...</option>
-                                            {data.vehicles.map((v) => {
-                                                const brand = brandsById.get(v.model.brandId)?.name ?? 'Luxury';
-                                                return (
-                                                    <option key={v.id} value={v.id}>
-                                                        {v.licensePlate} — {brand} {v.model.name} ({v.manufactureYear})
-                                                    </option>
-                                                );
-                                            })}
-                                        </select>
+                                            onChange={(val) => selectVehicleForEdit(val)}
+                                            placeholder="Select a vehicle from the fleet..."
+                                            options={[
+                                                { value: '', label: 'Select a vehicle from the fleet...' },
+                                                ...data.vehicles.map((v) => {
+                                                    const brand = brandsById.get(v.model.brandId);
+                                                    const brandName = brand?.name ?? 'Luxury';
+                                                    return {
+                                                        value: v.id,
+                                                        label: `${v.licensePlate} — ${brandName} ${v.model.name} (${v.manufactureYear})`,
+                                                        imageUrl: primaryImageOf(v)?.storagePath ?? null,
+                                                        brandLogoUrl: brand?.logoUrl ?? null,
+                                                        brandName,
+                                                    };
+                                                }),
+                                            ]}
+                                        />
                                     </div>
                                 </div>
                             )}
@@ -4612,19 +5517,19 @@ export default function AdminVehiclesPage() {
                                     {/* Section Navigation Ribbon */}
                                     <div className={styles.formSectionNav}>
                                         <a href="#edit-sec-1" className={styles.formSectionNavItem}>
-                                            <Car size={13} /> 01 Identity
+                                            <Car size={13} /> Identity
                                         </a>
                                         <a href="#edit-sec-2" className={styles.formSectionNavItem}>
-                                            <Gauge size={13} /> 02 Maintenance
+                                            <Gauge size={13} /> Maintenance
                                         </a>
                                         <a href="#edit-sec-3" className={styles.formSectionNavItem}>
-                                            <ShieldCheck size={13} /> 03 Pricing
+                                            <ShieldCheck size={13} /> Pricing
                                         </a>
                                         <a href="#edit-sec-4" className={styles.formSectionNavItem}>
-                                            <Zap size={13} /> 04 Operations
+                                            <Zap size={13} /> Operations
                                         </a>
                                         <a href="#edit-sec-5" className={styles.formSectionNavItem}>
-                                            <Camera size={13} /> 05 Media
+                                            <Camera size={13} /> Media
                                         </a>
                                     </div>
 
@@ -4632,9 +5537,6 @@ export default function AdminVehiclesPage() {
                                     <div id="edit-sec-1" className={styles.formsSectionCard}>
                                         <div className={styles.formsSectionHeader}>
                                             <div className={styles.formsSectionTitleGroup}>
-                                                <span className={styles.formsSectionEyebrow}>
-                                                    <Car size={14} /> Section 01
-                                                </span>
                                                 <h3 className={styles.formsSectionTitle}>Vehicle Identity</h3>
                                             </div>
                                             <span className={styles.fleetPlateBadge}>
@@ -4685,12 +5587,8 @@ export default function AdminVehiclesPage() {
                                     <div id="edit-sec-2" className={styles.formsSectionCard}>
                                         <div className={styles.formsSectionHeader}>
                                             <div className={styles.formsSectionTitleGroup}>
-                                                <span className={styles.formsSectionEyebrow}>
-                                                    <Gauge size={14} /> Section 02
-                                                </span>
                                                 <h3 className={styles.formsSectionTitle}>Maintenance & Odometer</h3>
                                             </div>
-                                            <p className={styles.formsSectionHint}>Color and odometer tracking</p>
                                         </div>
 
                                         <div className={styles.formsGridTwo}>
@@ -4718,18 +5616,24 @@ export default function AdminVehiclesPage() {
                                                 />
                                             </div>
                                         </div>
+
+                                        <div style={{ marginTop: 12 }}>
+                                            <a
+                                                href="#edit-maintenance-controls"
+                                                className={styles.vehicleDrawerMediaShortcut}
+                                            >
+                                                <Sliders size={14} />
+                                                Go to Maintenance Controls & History (Put in Maintenance / Finish) ↓
+                                            </a>
+                                        </div>
                                     </div>
 
                                     {/* Section 3: Pricing, Deposit & Insured Valuation */}
                                     <div id="edit-sec-3" className={styles.formsSectionCard}>
                                         <div className={styles.formsSectionHeader}>
                                             <div className={styles.formsSectionTitleGroup}>
-                                                <span className={styles.formsSectionEyebrow}>
-                                                    <ShieldCheck size={14} /> Section 03
-                                                </span>
                                                 <h3 className={styles.formsSectionTitle}>Commercial Rates & Valuation</h3>
                                             </div>
-                                            <p className={styles.formsSectionHint}>Daily rate, security guarantee, and asset value</p>
                                         </div>
 
                                         <div className={styles.formsGridThree}>
@@ -4784,27 +5688,31 @@ export default function AdminVehiclesPage() {
                                     <div id="edit-sec-4" className={styles.formsSectionCard}>
                                         <div className={styles.formsSectionHeader}>
                                             <div className={styles.formsSectionTitleGroup}>
-                                                <span className={styles.formsSectionEyebrow}>
-                                                    <Zap size={14} /> Section 04
-                                                </span>
                                                 <h3 className={styles.formsSectionTitle}>Operational Status & Description</h3>
                                             </div>
-                                            <p className={styles.formsSectionHint}>Public catalog availability and vehicle dossier notes</p>
                                         </div>
 
                                         <div className={styles.formsGridTwo}>
                                             <div className={styles.field}>
                                                 <label htmlFor="edit-status">Status</label>
-                                                <select
+                                                <AdminSelect
                                                     id="edit-status"
+                                                    ariaLabel="Vehicle Operational Status"
                                                     value={editStatus}
-                                                    onChange={(e) => setEditStatus(e.target.value)}
-                                                >
-                                                    <option value="active">Active — Visible and rentable by customers</option>
-                                                    <option value="inactive">Inactive — Hidden from public showroom</option>
-                                                    <option value="maintenance">Maintenance — Under inspection / service</option>
-                                                    <option value="retired">Retired — Decommissioned from fleet</option>
-                                                </select>
+                                                    disabled={selectedEditVehicle.status === 'maintenance'}
+                                                    onChange={setEditStatus}
+                                                    options={[
+                                                        { value: 'active', label: 'Active — Visible and rentable by customers' },
+                                                        { value: 'inactive', label: 'Inactive — Hidden from public showroom' },
+                                                        { value: 'maintenance', label: 'Maintenance — Managed via Maintenance Controls below', disabled: true },
+                                                        { value: 'retired', label: 'Retired — Decommissioned from fleet' },
+                                                    ]}
+                                                />
+                                                <span className={styles.maintenanceHistoryMeta} style={{ marginTop: 4 }}>
+                                                    {selectedEditVehicle.status === 'maintenance'
+                                                        ? 'Vehicle is in maintenance. Confirm repairs and safety checks below to finish maintenance.'
+                                                        : 'To place this vehicle in maintenance with a reason and booking protection, use the Maintenance Controls below.'}
+                                                </span>
                                             </div>
 
                                             <div className={styles.field}>
@@ -4817,15 +5725,24 @@ export default function AdminVehiclesPage() {
                                                 />
                                             </div>
                                         </div>
+
+                                        <div
+                                            id="edit-maintenance-controls"
+                                            className={styles.vehicleDrawerSection}
+                                            style={{ marginTop: 18 }}
+                                        >
+                                            <h4 className={styles.vehicleDrawerSectionTitle}>
+                                                <Sliders size={15} />
+                                                Maintenance Controls & History
+                                            </h4>
+                                            {renderMaintenanceControls(selectedEditVehicle)}
+                                        </div>
                                     </div>
 
                                     {/* Section 5: Media & Asset Associations */}
                                     <div id="edit-sec-5" className={styles.formsSectionCard}>
                                         <div className={styles.formsSectionHeader}>
                                             <div className={styles.formsSectionTitleGroup}>
-                                                <span className={styles.formsSectionEyebrow}>
-                                                    <Camera size={14} /> Section 05
-                                                </span>
                                                 <h3 className={styles.formsSectionTitle}>Associated Media</h3>
                                             </div>
                                             <span className={styles.mediaCountBadge}>
@@ -4835,23 +5752,32 @@ export default function AdminVehiclesPage() {
 
                                         <div className={styles.formsMediaLinkBox}>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                                                {primaryImageOf(selectedEditVehicle) ? (
-                                                    <img
-                                                        src={primaryImageOf(selectedEditVehicle)?.storagePath}
-                                                        alt=""
-                                                        style={{ width: 64, height: 44, borderRadius: 6, objectFit: 'cover', border: '1px solid var(--line)' }}
-                                                    />
-                                                ) : (
-                                                    <div style={{ width: 64, height: 44, borderRadius: 6, background: 'var(--ivory-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: 'var(--muted)' }}>
-                                                        No photo
-                                                    </div>
-                                                )}
+                                                {(() => {
+                                                    const primary = primaryImageOf(selectedEditVehicle);
+                                                    const editBrand = brandsById.get(selectedEditVehicle.model.brandId);
+                                                    return (
+                                                        <>
+                                                            <VehicleThumbnail
+                                                                imageUrl={primary?.storagePath ?? null}
+                                                                alt={`${editBrand?.name ?? ''} ${selectedEditVehicle.model.name}`}
+                                                                variant="compact"
+                                                                size="md"
+                                                            />
+                                                            <VehicleBrandLogo
+                                                                brandName={editBrand?.name ?? ''}
+                                                                logoUrl={editBrand?.logoUrl ?? null}
+                                                                size="sm"
+                                                                labelMode="badge-only"
+                                                            />
+                                                        </>
+                                                    );
+                                                })()}
                                                 <div>
                                                     <strong>
-                                                        {pluralize(imageCountOf(selectedEditVehicle), 'photograph')} in digital asset library
+                                                        {pluralize(imageCountOf(selectedEditVehicle), 'photo')} attached
                                                     </strong>
                                                     <p style={{ margin: '2px 0 0 0', fontSize: 12, color: 'var(--muted)' }}>
-                                                        Manage high-resolution cover photo and gallery in Media Studio.
+                                                        Manage cover photo and gallery in the Media tab.
                                                     </p>
                                                 </div>
                                             </div>
@@ -4861,7 +5787,7 @@ export default function AdminVehiclesPage() {
                                                 className={styles.formsSecondaryBtn}
                                                 onClick={() => handleOpenMediaVehicle(selectedEditVehicle)}
                                             >
-                                                <Camera size={14} /> Open in Media Studio →
+                                                <Camera size={14} /> Open in Media →
                                             </button>
                                         </div>
                                     </div>
@@ -4905,7 +5831,7 @@ export default function AdminVehiclesPage() {
                 <>
                     <div
                         className={styles.vehicleDrawerBackdrop}
-                        onClick={() => setInspectingVehicle(null)}
+                        onClick={closeVehicleDrawer}
                         aria-hidden="true"
                     />
 
@@ -4930,8 +5856,14 @@ export default function AdminVehiclesPage() {
                                             <span className={styles.vehicleDrawerEyebrow}>
                                                 {categoryName} • {inspectingVehicle.manufactureYear}
                                             </span>
-                                            <h2 id="drawer-vehicle-title" className={styles.vehicleDrawerTitle}>
-                                                {brandName} {inspectingVehicle.model.name}
+                                            <h2 id="drawer-vehicle-title" className={styles.vehicleDrawerTitle} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                                                <VehicleBrandLogo
+                                                    brandName={brandName}
+                                                    logoUrl={brand?.logoUrl ?? null}
+                                                    size="md"
+                                                    labelMode="badge-only"
+                                                />
+                                                <span>{brandName} {inspectingVehicle.model.name}</span>
                                             </h2>
                                             <div className={styles.vehicleDrawerHeaderBadges}>
                                                 <span className={styles.fleetPlateBadge}>
@@ -4939,13 +5871,13 @@ export default function AdminVehiclesPage() {
                                                 </span>
                                                 <button
                                                     type="button"
-                                                    className={`${styles.fleetStatusPill} ${
-                                                        inspectingVehicle.status === 'active'
-                                                            ? styles.fleetStatusPillActive
-                                                            : styles.fleetStatusPillInactive
-                                                    }`}
-                                                    disabled={actionLoading}
-                                                    title="Click to toggle active state"
+                                                    className={`${styles.fleetStatusPill} ${statusPillClass(inspectingVehicle.status)}`}
+                                                    disabled={actionLoading || inspectingVehicle.status === 'maintenance'}
+                                                    title={
+                                                        inspectingVehicle.status === 'maintenance'
+                                                            ? 'Finish maintenance below to restore availability'
+                                                            : 'Click to toggle active state'
+                                                    }
                                                     onClick={() => void toggleVehicleStatus(inspectingVehicle)}
                                                 >
                                                     <span className={styles.fleetStatusDot} />
@@ -4957,7 +5889,7 @@ export default function AdminVehiclesPage() {
                                         <button
                                             type="button"
                                             className={styles.vehicleDrawerClose}
-                                            onClick={() => setInspectingVehicle(null)}
+                                            onClick={closeVehicleDrawer}
                                             aria-label="Close vehicle details"
                                         >
                                             <X size={18} />
@@ -4967,30 +5899,32 @@ export default function AdminVehiclesPage() {
                                     <div className={styles.vehicleDrawerBody}>
                                         {/* Galerie / Aperçu Photographique */}
                                         <div className={styles.vehicleDrawerHero}>
-                                            {activePhoto ? (
-                                                <img
-                                                    src={activePhoto.storagePath}
-                                                    alt={activePhoto.altText ?? `${brandName} ${inspectingVehicle.model.name}`}
-                                                    className={styles.vehicleDrawerHeroImg}
-                                                />
-                                            ) : (
-                                                <div className={styles.vehiclePhotoEmpty}>
-                                                    {brandName}
-                                                </div>
-                                            )}
+                                            <VehicleThumbnail
+                                                imageUrl={activePhoto?.storagePath ?? null}
+                                                alt={activePhoto?.altText ?? `${brandName} ${inspectingVehicle.model.name}`}
+                                                variant="drawer"
+                                                priority
+                                                className={styles.vehicleDrawerHeroImg}
+                                            />
 
                                             {photos.length > 1 && (
                                                 <div className={styles.vehicleDrawerThumbStrip}>
                                                     {photos.map((p, idx) => (
-                                                        <img
-                                                            key={p.id}
-                                                            src={p.storagePath}
-                                                            alt={p.altText ?? ''}
-                                                            className={`${styles.vehicleDrawerThumb} ${
-                                                                idx === drawerActivePhotoIndex ? styles.vehicleDrawerThumbActive : ''
-                                                            }`}
-                                                            onClick={() => setDrawerActivePhotoIndex(idx)}
-                                                        />
+                                                        brokenImageSrcs[p.storagePath] ? null : (
+                                                            <Image
+                                                                key={p.id}
+                                                                src={p.storagePath}
+                                                                alt={p.altText ?? ''}
+                                                                width={72}
+                                                                height={48}
+                                                                unoptimized
+                                                                className={`${styles.vehicleDrawerThumb} ${
+                                                                    idx === drawerActivePhotoIndex ? styles.vehicleDrawerThumbActive : ''
+                                                                }`}
+                                                                onError={() => markBrokenImage(p.storagePath)}
+                                                                onClick={() => setDrawerActivePhotoIndex(idx)}
+                                                            />
+                                                        )
                                                     ))}
                                                 </div>
                                             )}
@@ -5104,7 +6038,7 @@ export default function AdminVehiclesPage() {
                                                 <div className={styles.vehicleDrawerItem}>
                                                     <span className={styles.vehicleDrawerLabel}>Odometer Mileage</span>
                                                     <span className={styles.vehicleDrawerValue}>
-                                                        {inspectingVehicle.mileageKm.toLocaleString()} km
+                                                        {formatAdminNumber(inspectingVehicle.mileageKm)} km
                                                     </span>
                                                 </div>
                                             </div>
@@ -5150,15 +6084,51 @@ export default function AdminVehiclesPage() {
                                             </div>
                                         </section>
 
+                                        {/* Section Maintenance Manuelle & Historique */}
+                                        <section className={styles.vehicleDrawerSection}>
+                                            <h3 className={styles.vehicleDrawerSectionTitle}>
+                                                <Sliders size={15} />
+                                                Maintenance Management
+                                            </h3>
+                                            {renderMaintenanceControls(inspectingVehicle)}
+                                        </section>
+
                                         {/* Section Actions de Gestion */}
                                         <div className={styles.vehicleDrawerActions}>
+                                            <div className="luxQuickLinksRow" style={{ marginTop: 0, marginBottom: '4px' }}>
+                                                <Link
+                                                    href={adminAvailabilityUrl({ vehicleId: inspectingVehicle.id })}
+                                                    className="luxQuickLinkChip"
+                                                >
+                                                    Availability Calendar →
+                                                </Link>
+                                                <Link
+                                                    href={adminMaintenanceUrl({ vehicleId: inspectingVehicle.id })}
+                                                    className="luxQuickLinkChip"
+                                                >
+                                                    Maintenance Dossier →
+                                                </Link>
+                                                <Link
+                                                    href={adminReservationUrl({ vehicleId: inspectingVehicle.id })}
+                                                    className="luxQuickLinkChip"
+                                                >
+                                                    Reservations →
+                                                </Link>
+                                                <Link
+                                                    href={adminRentalUrl({ vehicleId: inspectingVehicle.id })}
+                                                    className="luxQuickLinkChip"
+                                                >
+                                                    Active Rentals →
+                                                </Link>
+                                            </div>
+
                                             <button
                                                 type="button"
                                                 className={styles.vehicleDrawerPrimaryBtn}
                                                 onClick={() => handleOpenEditVehicle(inspectingVehicle)}
                                             >
                                                 <Edit3 size={15} />
-                                                Edit Vehicle in Atelier Forms →
+                                                Edit Vehicle →
                                             </button>
 
                                             <button
@@ -5167,31 +6137,34 @@ export default function AdminVehiclesPage() {
                                                 onClick={() => handleOpenMediaVehicle(inspectingVehicle)}
                                             >
                                                 <Camera size={15} />
-                                                Manage Photographs in Media Studio →
+                                                Manage Photos →
                                             </button>
 
-                                            <button
-                                                type="button"
-                                                className={styles.vehicleDrawerSecondaryBtn}
-                                                disabled={actionLoading}
-                                                onClick={() => void toggleVehicleStatus(inspectingVehicle)}
-                                            >
-                                                <Zap size={15} />
-                                                {inspectingVehicle.status === 'active'
-                                                    ? 'Set to Inactive (Hide from Customers)'
-                                                    : 'Activate Vehicle (Show to Customers)'}
-                                            </button>
-
-                                            {inspectingVehicle.status === 'active' && (
-                                                <Link
-                                                    href={`/vehicles/${inspectingVehicle.id}`}
-                                                    target="_blank"
+                                            {inspectingVehicle.status !== 'maintenance' && (
+                                                <button
+                                                    type="button"
                                                     className={styles.vehicleDrawerSecondaryBtn}
+                                                    disabled={actionLoading}
+                                                    onClick={() => void toggleVehicleStatus(inspectingVehicle)}
                                                 >
-                                                    <ExternalLink size={15} />
-                                                    View Live in Public Fleet ↗
-                                                </Link>
+                                                    <Zap size={15} />
+                                                    {inspectingVehicle.status === 'active'
+                                                        ? 'Set to Inactive (Hide from Customers)'
+                                                        : 'Activate Vehicle (Show to Customers)'}
+                                                </button>
                                             )}
+
+                                            <Link
+                                                href={`/vehicles/${inspectingVehicle.id}`}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className={styles.vehicleDrawerSecondaryBtn}
+                                            >
+                                                <ExternalLink size={15} />
+                                                {inspectingVehicle.status === 'active'
+                                                    ? 'View Live in Public Fleet ↗'
+                                                    : 'Preview Public Listing ↗'}
+                                            </Link>
                                         </div>
                                     </div>
                                 </>

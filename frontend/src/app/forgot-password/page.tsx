@@ -11,18 +11,16 @@ import {
     useSearchParams,
 } from 'next/navigation';
 import { useToast } from '@/components/toast';
+import { AppAlert, AppPasswordInput } from '@/components/ui';
+import { extractErrorMessage as formatError } from '@/lib/error-messages';
 import styles from '../auth.module.css';
 
 function extractErrorMessage(data: {
     message?: string | string[];
 }): string {
-    if (Array.isArray(data.message)) {
-        return data.message.join(' ');
-    }
-    if (typeof data.message === 'string') {
-        return data.message;
-    }
-    return 'An unexpected error occurred. Please try again.';
+    return formatError(data, {
+        fallback: 'Unable to complete the request. Please try again.',
+    });
 }
 
 function ForgotPasswordContent() {
@@ -177,8 +175,7 @@ function ForgotPasswordContent() {
                     </h1>
 
                     <p>
-                        Request a one-time security token to reset your
-                        password and protect your active sessions.
+                        Instant token recovery.
                     </p>
                 </div>
 
@@ -189,9 +186,11 @@ function ForgotPasswordContent() {
 
             <section className={styles.formSection}>
                 <div className={styles.formContainer}>
-                    <Link href="/login" className={styles.backLink}>
-                        ← Back to sign in
-                    </Link>
+                    <div className={styles.formNav}>
+                        <Link href="/login" className={styles.backLink}>
+                            ← Back to sign in
+                        </Link>
+                    </div>
 
                     <span className={styles.formLabel}>
                         PASSWORD RECOVERY
@@ -205,8 +204,8 @@ function ForgotPasswordContent() {
 
                     <p className={styles.formSubtitle}>
                         {mode === 'request'
-                            ? 'Enter the email address associated with your account to receive a reset token.'
-                            : 'Enter the security token sent to your email along with your new password.'}
+                            ? 'Email reset token'
+                            : 'Enter token & new password'}
                     </p>
 
                     {mode === 'request' ? (
@@ -292,9 +291,9 @@ function ForgotPasswordContent() {
                                 <label htmlFor="new-password">
                                     New password
                                 </label>
-                                <input
+                                <AppPasswordInput
                                     id="new-password"
-                                    type="password"
+                                    className={styles.passwordInput}
                                     autoComplete="new-password"
                                     placeholder="Enter your new password"
                                     required
@@ -315,31 +314,41 @@ function ForgotPasswordContent() {
                                 <label htmlFor="confirm-new-password">
                                     Confirm new password
                                 </label>
-                                <input
+                                <AppPasswordInput
                                     id="confirm-new-password"
-                                    type="password"
+                                    className={styles.passwordInput}
                                     autoComplete="new-password"
                                     placeholder="Repeat your new password"
                                     required
                                     value={confirmPassword}
+                                    error={
+                                        confirmPassword.length > 0 &&
+                                        newPassword !== confirmPassword
+                                    }
                                     onChange={(event) =>
                                         setConfirmPassword(
                                             event.target.value,
                                         )
                                     }
                                 />
+                                {confirmPassword.length > 0 &&
+                                    newPassword !== confirmPassword && (
+                                        <span className={styles.passwordHint} style={{ color: 'var(--danger-text)' }}>
+                                            Passwords do not match.
+                                        </span>
+                                    )}
                             </div>
 
                             {error && (
-                                <div className={styles.error}>
+                                <AppAlert tone="error" title="Unable to reset password">
                                     {error}
-                                </div>
+                                </AppAlert>
                             )}
 
                             {success && (
-                                <div className={styles.success}>
+                                <AppAlert tone="success" title="Password updated">
                                     {success}
-                                </div>
+                                </AppAlert>
                             )}
 
                             <button

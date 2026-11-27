@@ -144,7 +144,35 @@ async function loginUser(email: string): Promise<string> {
     .post('/auth/login')
     .send({ email, password: PASSWORD })
     .expect(200);
-  return (res.body as { accessToken: string }).accessToken;
+  const body = res.body as {
+    accessToken?: string;
+    mfaRequired?: boolean;
+    preAuthToken?: string;
+  };
+  if (body.mfaRequired && body.preAuthToken) {
+    const skipRes = await request(app.getHttpServer())
+      .post('/auth/mfa/skip')
+      .send({ preAuthToken: body.preAuthToken })
+      .expect(200);
+    return (skipRes.body as { accessToken: string }).accessToken;
+  }
+  return body.accessToken as string;
+}
+
+async function elevatePrivilegedToken(
+  appInstance: INestApplication,
+  userId: string,
+  token: string,
+): Promise<string> {
+  const { MfaService } = await import('../src/auth/mfa/mfa.service.js');
+  const mfaService = appInstance.get(MfaService);
+  const codes = await mfaService.generateRecoveryCodes(userId);
+  const stepUpRes = await request(appInstance.getHttpServer())
+    .post('/auth/mfa/step-up/recovery')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ code: codes[0] })
+    .expect(200);
+  return (stepUpRes.body as { accessToken?: string }).accessToken ?? token;
 }
 
 describe('F18 End-to-End Validation (Disposable Database & Real HTTP APIs)', () => {
@@ -159,7 +187,8 @@ describe('F18 End-to-End Validation (Disposable Database & Real HTTP APIs)', () 
     app = moduleRef.createNestApplication();
     await app.init();
 
-    tokens.admin = await loginUser(EMAIL.admin);
+    const rawAdminToken = await loginUser(EMAIL.admin);
+    tokens.admin = await elevatePrivilegedToken(app, ID.admin, rawAdminToken);
     tokens.staff = await loginUser(EMAIL.staff);
     tokens.customer = await loginUser(EMAIL.customer);
   }, 180_000);
@@ -446,7 +475,7 @@ describe('F18 End-to-End Validation (Disposable Database & Real HTTP APIs)', () 
       expect(seq2).toBe(seq1 + 1);
     });
 
-    it('downloads the official luxury invoice PDF and verifies demo watermark', async () => {
+    it('downloads the official luxury invoice PDF with serialized LUXUAR branding', async () => {
       const res = await request(app.getHttpServer())
         .get(`/finance/admin/${ID.rentalA}/documents/invoice`)
         .set('Authorization', `Bearer ${tokens.admin}`)
@@ -456,10 +485,11 @@ describe('F18 End-to-End Validation (Disposable Database & Real HTTP APIs)', () 
       const buffer = res.body as Buffer;
       expect(buffer.toString('ascii', 0, 8)).toBe('%PDF-1.4');
 
-      // Verify demo watermarks in PDF
+      // Verify LUXUAR invoice branding and issued invoice identifier in PDF
       const pdfText = buffer.toString('latin1');
-      expect(pdfText).toContain('INVOICE - DEMO');
-      expect(pdfText).toContain('LUXURY CARS - DEMONSTRATION DOCUMENT');
+      expect(pdfText).toContain('COMMERCIAL RENTAL INVOICE');
+      expect(pdfText).toContain('LUXUAR AUTOMOTIVE ATELIER KFT.');
+      expect(pdfText).toContain(invoice1Number);
     });
   });
 });

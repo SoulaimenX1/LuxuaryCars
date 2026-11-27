@@ -19,9 +19,13 @@ import {
 } from 'lucide-react';
 
 import styles from './reservations.module.css';
+import { AdminSelect, type AdminSelectOption } from '@/components/admin-controls';
 import { Price } from '@/components/currency-provider';
 import { useConfirm } from '@/components/confirm-dialog';
 import { useToast } from '@/components/toast';
+import { VehicleBrandLogo } from '@/components/vehicles/VehicleBrandLogo';
+import { VehicleThumbnail } from '@/components/vehicles/VehicleThumbnail';
+import { readApiError } from '@/lib/error-messages';
 import {
   type CustomerReservationCategory,
   RESERVATION_CATEGORIES,
@@ -34,6 +38,14 @@ import RentalContractModal, {
   type RentalContractData,
 } from '@/components/contract/RentalContractModal';
 import CheckInCodeModal from '@/components/account/CheckInCodeModal';
+import { SearchParamsSync, useSyncedSearchQuery } from '@/components/SearchParamsSync';
+import {
+  accountRentalsUrl,
+  cleanSafeId,
+  loginUrl,
+  replaceQueryParams,
+  scrollAndHighlightElement,
+} from '@/lib/deep-links';
 
 // ==========================================================
 // DATA TYPES
@@ -74,8 +86,10 @@ interface Reservation {
   stripeRefundId?: string | null;
   // Backend direct enrichment
   vehicleName?: string;
+  brandId?: string | null;
   brandName?: string;
   modelName?: string;
+  brandLogoUrl?: string | null;
   imageUrl?: string | null;
   returnSummary?: {
     reference: string;
@@ -96,8 +110,10 @@ interface Reservation {
 
 interface CatalogVehicle {
   id: string;
+  brandId?: string | null;
   brandName: string;
   modelName: string;
+  brandLogoUrl?: string | null;
   categoryName?: string;
   imageUrl?: string;
 }
@@ -134,6 +150,13 @@ interface ReservationFinance {
 // ==========================================================
 // FORMATTING HELPERS
 // ==========================================================
+
+const SORT_OPTIONS: AdminSelectOption[] = [
+  { value: 'pickup_nearest', label: 'Nearest Pickup Date' },
+  { value: 'created_newest', label: 'Newest Booking First' },
+  { value: 'amount_highest', label: 'Highest Total Value' },
+  { value: 'pickup_latest', label: 'Furthest Pickup Date' },
+];
 
 function formatDate(value: string | null | undefined): string {
   if (!value) return '—';
@@ -182,6 +205,12 @@ export default function MyReservationsPage() {
   const [busyNumber, setBusyNumber] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState<number | null>(null);
 
+  // Deep-link synchronization
+  const fallbackQuery = useSyncedSearchQuery();
+  const [urlQuery, setUrlQuery] = useState<string>(fallbackQuery);
+  const [deepLinkNotice, setDeepLinkNotice] = useState<string | null>(null);
+  const effectiveQuery = urlQuery || fallbackQuery;
+
   // Filters UI: ALL or one of the strict 6 categories
   const [selectedCategory, setSelectedCategory] = useState<CustomerReservationCategory | 'ALL'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -218,13 +247,16 @@ export default function MyReservationsPage() {
       });
 
       if (response.status === 401) {
-        router.replace('/login');
+        router.replace(loginUrl(`${window.location.pathname}${window.location.search}`));
         return;
       }
 
       if (!response.ok) {
-        const errJson = await response.json().catch(() => ({}));
-        throw new Error(errJson.message || `Unable to load reservations (HTTP ${response.status}).`);
+        const err = await readApiError(
+          response,
+          'Unable to load your reservations right now. Please try again.',
+        );
+        throw new Error(err.message);
       }
 
       const rawData: unknown = await response.json();
@@ -316,6 +348,54 @@ export default function MyReservationsPage() {
     };
   }, [loadReservations]);
 
+  const resSyncKey = loading || error ? '' : `${effectiveQuery}|${reservations.length}`;
+  const [prevResSyncKey, setPrevResSyncKey] = useState('');
+  const matchedReservationId = (() => {
+    if (loading || error) return null;
+    const params = new URLSearchParams(effectiveQuery);
+    const reservationId = cleanSafeId(params.get('reservationId'));
+    const focusRef = params.get('focus')?.trim() || '';
+    if (!reservationId && !focusRef) return null;
+    const match = reservations.find(
+      (r) =>
+        (reservationId && r.id === reservationId) ||
+        (focusRef && r.reservationNumber.toUpperCase() === focusRef.toUpperCase()),
+    );
+    return match?.id ?? null;
+  })();
+
+  if (resSyncKey !== prevResSyncKey) {
+    setPrevResSyncKey(resSyncKey);
+    if (!loading && !error) {
+      const params = new URLSearchParams(effectiveQuery);
+      const rawReservationId = params.get('reservationId');
+      const reservationId = cleanSafeId(rawReservationId);
+      const focusRef = params.get('focus')?.trim() || '';
+
+      if (rawReservationId && !reservationId) {
+        setDeepLinkNotice('The requested reservation link identifier is invalid.');
+      } else if (!reservationId && !focusRef) {
+        setDeepLinkNotice(null);
+      } else if (!matchedReservationId) {
+        setDeepLinkNotice(
+          `Reservation ${reservationId ? `ID "${reservationId}"` : `"${focusRef}"`} was not found in your account or you do not have access to it.`,
+        );
+      } else {
+        setDeepLinkNotice(null);
+        setSelectedCategory('ALL');
+        setSearchQuery('');
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (!matchedReservationId) return;
+    const frame = window.setTimeout(() => {
+      scrollAndHighlightElement(`article[data-reservation-id="${CSS.escape(matchedReservationId)}"]`);
+    }, 120);
+    return () => window.clearTimeout(frame);
+  }, [matchedReservationId]);
+
   // ========================================================
   // STRICT 6-CATEGORY REAL COUNTERS
   // ========================================================
@@ -405,13 +485,16 @@ export default function MyReservationsPage() {
       );
 
       if (response.status === 401) {
-        router.replace('/login');
+        router.replace(loginUrl(`${window.location.pathname}${window.location.search}`));
         return;
       }
 
       if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw new Error(body.message || `HTTP ${response.status}`);
+        const err = await readApiError(
+          response,
+          'Unable to cancel reservation right now. Please try again.',
+        );
+        throw new Error(err.message);
       }
 
       toast.success(
@@ -444,7 +527,7 @@ export default function MyReservationsPage() {
       );
 
       if (response.status === 401) {
-        router.replace('/login');
+        router.replace(loginUrl(`${window.location.pathname}${window.location.search}`));
         return;
       }
 
@@ -483,6 +566,7 @@ export default function MyReservationsPage() {
     brandName: string,
     modelName: string,
     imgUrl?: string | null,
+    brandLogoUrl?: string | null,
   ) {
     const fin = financialByReservation[reservation.id];
     const rentalId = fin?.rental?.id;
@@ -495,6 +579,7 @@ export default function MyReservationsPage() {
       vehicleName: vName,
       brandName,
       modelName,
+      brandLogoUrl: brandLogoUrl ?? null,
       imageUrl: imgUrl,
       customerName: 'Valued Client',
       pickupAt: reservation.pickupAt,
@@ -516,6 +601,7 @@ export default function MyReservationsPage() {
 
   return (
     <main className={styles.page}>
+      <SearchParamsSync onQueryChange={setUrlQuery} />
       <div className={styles.container}>
 
         {/* Top Navigation Bar */}
@@ -551,9 +637,6 @@ export default function MyReservationsPage() {
         <header className={styles.header}>
           <span className={styles.eyebrow}>CONCIERGE PORTFOLIO</span>
           <h1 className={styles.title}>My Reservations</h1>
-          <p className={styles.subtitle}>
-            Monitor your luxury car bookings, concierge approval stages, payment guarantees, and handover dossiers in real time.
-          </p>
         </header>
 
         {/* Status Category Filter Cards (Strict 6 Categories + All) */}
@@ -605,37 +688,39 @@ export default function MyReservationsPage() {
           </div>
 
           <div className={styles.sortGroup}>
-            <span className={styles.sortLabel}>Sort:</span>
-            <select
+            <label htmlFor="reservations-sort" className={styles.sortLabel}>
+              Sort:
+            </label>
+            <AdminSelect
+              id="reservations-sort"
+              ariaLabel="Sort reservations"
+              triggerSize="toolbar"
               value={sortOrder}
-              onChange={(e) =>
+              options={SORT_OPTIONS}
+              onChange={(val) =>
                 setSortOrder(
-                  e.target.value as
+                  val as
                     | 'pickup_nearest'
                     | 'created_newest'
                     | 'amount_highest'
                     | 'pickup_latest',
                 )
               }
-              className={styles.sortSelect}
-              aria-label="Sort reservations"
-            >
-              <option value="pickup_nearest">Nearest Pickup Date</option>
-              <option value="created_newest">Newest Booking First</option>
-              <option value="amount_highest">Highest Total Value</option>
-              <option value="pickup_latest">Furthest Pickup Date</option>
-            </select>
+            />
           </div>
 
           <div className={styles.toolbarMeta}>
             {selectedCategory !== 'ALL' && (
               <span className={styles.activeFilterPill}>
                 Category: {selectedCategory}
-                <X
-                  size={12}
-                  style={{ cursor: 'pointer' }}
+                <button
+                  type="button"
+                  className={styles.clearFilterBtn}
                   onClick={() => setSelectedCategory('ALL')}
-                />
+                  aria-label="Clear category filter"
+                >
+                  <X size={12} aria-hidden="true" />
+                </button>
               </span>
             )}
             <span>
@@ -645,6 +730,24 @@ export default function MyReservationsPage() {
         </div>
 
         {/* Error Banner */}
+        {deepLinkNotice && (
+          <div className="luxDeepLinkBanner" role="status">
+            <span>{deepLinkNotice}</span>
+            <div className="luxDeepLinkBannerActions">
+              <button
+                type="button"
+                className="luxDeepLinkResetBtn"
+                onClick={() => {
+                  setDeepLinkNotice(null);
+                  replaceQueryParams({ reservationId: null, focus: null });
+                }}
+              >
+                Show All Reservations
+              </button>
+            </div>
+          </div>
+        )}
+
         {error && (
           <div className={styles.errorBanner} role="alert">
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -708,6 +811,7 @@ export default function MyReservationsPage() {
               const catVehicle = vehicleCatalog[reservation.vehicleId];
               const brandName = reservation.brandName || catVehicle?.brandName || 'Luxury';
               const modelName = reservation.modelName || catVehicle?.modelName || 'Supercar';
+              const brandLogoUrl = reservation.brandLogoUrl ?? catVehicle?.brandLogoUrl ?? null;
               const vehicleImage = reservation.imageUrl || catVehicle?.imageUrl || null;
               const categoryTag = catVehicle?.categoryName || 'Exclusive Collection';
               const vName = reservation.vehicleName || `${brandName} ${modelName}`;
@@ -733,34 +837,15 @@ export default function MyReservationsPage() {
               const isRejected = statusMeta.category === 'Rejected';
 
               return (
-                <article key={reservation.id || reservation.reservationNumber} className={styles.card}>
+                <article
+                  key={reservation.id || reservation.reservationNumber}
+                  data-reservation-id={reservation.id}
+                  className={styles.card}
+                >
                   <div className={styles.cardMain}>
 
                     {/* Media Column (Left) */}
                     <div className={styles.cardMedia}>
-                      {vehicleImage ? (
-                        <img
-                          src={vehicleImage}
-                          alt={vName}
-                          className={styles.vehicleImage}
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div
-                          style={{
-                            position: 'absolute',
-                            inset: 0,
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            background: '#12141a',
-                          }}
-                        >
-                          <Car size={64} style={{ color: 'var(--champagne-line)', opacity: 0.5 }} />
-                        </div>
-                      )}
-                      <div className={styles.imageOverlay} />
-
                       <div className={styles.mediaTop}>
                         <div className={styles.referenceBadge}>
                           <span>{reservation.reservationNumber}</span>
@@ -771,8 +856,25 @@ export default function MyReservationsPage() {
                         </span>
                       </div>
 
+                      <div className={styles.mediaPhotoStage} style={{ padding: 6 }}>
+                        <VehicleThumbnail
+                          imageUrl={vehicleImage}
+                          brandName={brandName}
+                          modelName={modelName}
+                          variant="card"
+                          fillContainer
+                        />
+                      </div>
+
                       <div className={styles.mediaBottom}>
-                        <p className={styles.vehicleBrand}>{brandName}</p>
+                        <p className={styles.vehicleBrand} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <VehicleBrandLogo
+                            brandName={brandName}
+                            brandLogoUrl={brandLogoUrl}
+                            size={18}
+                          />
+                          <span>{brandName}</span>
+                        </p>
                         <h3 className={styles.vehicleModel}>{modelName}</h3>
                         <span className={styles.vehicleCategory}>{categoryTag}</span>
                       </div>
@@ -784,7 +886,7 @@ export default function MyReservationsPage() {
                       {/* Header with Dates */}
                       <div className={styles.cardContentHeader}>
                         <div className={styles.datesMeta}>
-                          <Calendar size={14} style={{ color: 'var(--champagne)' }} />
+                          <Calendar size={14} className={styles.datesIcon} aria-hidden="true" />
                           <span>
                             Booked on {formatDate(reservation.createdAt)}
                           </span>
@@ -802,7 +904,10 @@ export default function MyReservationsPage() {
                           let stepState = '';
                           if (stepInfo.isTerminalRejection && stepNum === stepInfo.currentStep) {
                             stepState = styles.rejected;
-                          } else if (stepNum < stepInfo.currentStep) {
+                          } else if (
+                            stepNum < stepInfo.currentStep ||
+                            (isCompleted && stepNum === stepInfo.currentStep)
+                          ) {
                             stepState = styles.completed;
                           } else if (stepNum === stepInfo.currentStep) {
                             stepState = styles.current;
@@ -813,7 +918,8 @@ export default function MyReservationsPage() {
                               <div className={styles.stepDot}>
                                 {stepInfo.isTerminalRejection && stepNum === stepInfo.currentStep ? (
                                   '✕'
-                                ) : stepNum < stepInfo.currentStep ? (
+                                ) : stepNum < stepInfo.currentStep ||
+                                  (isCompleted && stepNum === stepInfo.currentStep) ? (
                                   '✓'
                                 ) : (
                                   stepNum
@@ -888,9 +994,9 @@ export default function MyReservationsPage() {
                             <span className={styles.calloutTag}>Action Required · 24-Hour Guarantee Window</span>
                             <h4 className={styles.calloutTitle}>Booking Approved by Concierge</h4>
                             <p className={styles.calloutText}>
-                              Please finalize your payment and deposit hold to secure this vehicle.
+                              Finalize payment to lock your hold.
                               {reservation.paymentDeadlineAt && (
-                                <> Guarantee window expires: <strong>{formatDateTime(reservation.paymentDeadlineAt, reservation.agencyTimezone || 'Europe/Paris')}</strong>.</>
+                                <> · Due <strong>{formatDateTime(reservation.paymentDeadlineAt, reservation.agencyTimezone || 'Europe/Paris')}</strong></>
                               )}
                             </p>
                           </div>
@@ -909,7 +1015,7 @@ export default function MyReservationsPage() {
                             <span className={styles.calloutTag}>✓ Vehicle Guaranteed &amp; Reserved</span>
                             <h4 className={styles.calloutTitle}>Confirmed · Ready for Handover</h4>
                             <p className={styles.calloutText}>
-                              Your vehicle hold and security pre-authorization are officially registered. Collection starts {formatDate(reservation.pickupAt)} at the showroom.
+                              Hold active · Pickup {formatDate(reservation.pickupAt)} at Budapest showroom.
                             </p>
                           </div>
                           <button
@@ -930,10 +1036,13 @@ export default function MyReservationsPage() {
                             <span className={styles.calloutTag}>Active Rental · Vehicle In Custody</span>
                             <h4 className={styles.calloutTitle}>Supercar Handed Over</h4>
                             <p className={styles.calloutText}>
-                              Scheduled return is {formatDate(reservation.returnAt)}. Track mileage and inspection reports in your rental hub.
+                              Return {formatDate(reservation.returnAt)} · Telemetry &amp; custody active.
                             </p>
                           </div>
-                          <Link href="/account/rentals" className={styles.secondaryAction}>
+                          <Link
+                            href={accountRentalsUrl({ reservationId: reservation.id })}
+                            className={styles.secondaryAction}
+                          >
                             View My Rentals →
                           </Link>
                         </div>
@@ -945,25 +1054,25 @@ export default function MyReservationsPage() {
                             <span className={styles.calloutTag}>Rental Concluded</span>
                             <h4 className={styles.calloutTitle}>Vehicle Successfully Returned</h4>
                             <p className={styles.calloutText}>
-                              Inspection completed and security deposit reconciled.
-                              {reservation.depositRefundStatus === 'fully_refunded' && ' Full deposit refund released.'}
-                              {reservation.depositRefundStatus === 'partially_refunded' && ' Deposit partially released with retained deductions.'}
+                              Returned &amp; reconciled
+                              {reservation.depositRefundStatus === 'fully_refunded' && ' · Deposit released.'}
+                              {reservation.depositRefundStatus === 'partially_refunded' && ' · Partial deposit released.'}
                             </p>
                           </div>
                         </div>
                       )}
 
                       {isRejected && (
-                        <div className={`${styles.callout} ${styles.urgent}`} style={{ borderColor: 'var(--danger-line)', background: 'var(--danger-bg)' }}>
+                        <div className={`${styles.callout} ${styles.rejectedCallout}`}>
                           <div className={styles.calloutInfo}>
-                            <span className={styles.calloutTag} style={{ color: 'var(--danger-text)' }}>
+                            <span className={`${styles.calloutTag} ${styles.rejectedTag}`}>
                               Booking Closed · {statusMeta.label}
                             </span>
-                            <h4 className={styles.calloutTitle} style={{ color: 'var(--danger-text)' }}>
+                            <h4 className={`${styles.calloutTitle} ${styles.rejectedTitle}`}>
                               Reservation Inactive
                             </h4>
                             <p className={styles.calloutText}>
-                              This booking has ended. No further charges or hold pre-authorizations apply to your account.
+                              Closed · No pending holds or charges.
                             </p>
                           </div>
                           <Link href="/vehicles" className={styles.secondaryAction}>
@@ -987,7 +1096,7 @@ export default function MyReservationsPage() {
                             <button
                               type="button"
                               className={styles.secondaryAction}
-                              onClick={() => handleOpenContract(reservation, vName, brandName, modelName, vehicleImage)}
+                              onClick={() => handleOpenContract(reservation, vName, brandName, modelName, vehicleImage, brandLogoUrl)}
                             >
                               <FileText size={14} /> Rental Agreement
                             </button>

@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 
 import { useToast } from '@/components/toast';
 import { PasskeyManager } from '@/components/passkeys/PasskeyManager';
+import { readApiError as parseApiError } from '@/lib/error-messages';
+import { loginUrl } from '@/lib/deep-links';
 import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
 
@@ -61,34 +63,12 @@ const initialForm: ProfileForm = {
 };
 
 // ==========================================================
-// TYPE DES ERREURS API
-// ==========================================================
-
-interface ApiError {
-    message?: string | string[];
-}
-
-// ==========================================================
 // LIRE UN MESSAGE D'ERREUR NESTJS
 // ==========================================================
 
 async function readApiError(response: Response): Promise<string> {
-    try {
-        const data: ApiError = await response.json();
-
-        if (Array.isArray(data.message)) {
-            return data.message.join(' ');
-        }
-
-        if (typeof data.message === 'string') {
-            return data.message;
-        }
-    } catch {
-        // Si la réponse n'est pas du JSON,
-        // conserver un message générique.
-    }
-
-    return `Request failed with status ${response.status}.`;
+    const parsed = await parseApiError(response, 'Unable to update your profile. Please try again.');
+    return parsed.message;
 }
 
 // ==========================================================
@@ -136,7 +116,7 @@ export default function CustomerProfilePage() {
 
                 // JWT expiré ou utilisateur non connecté.
                 if (response.status === 401) {
-                    router.replace('/login');
+                    router.replace(loginUrl('/account/profile'));
                     return;
                 }
 
@@ -284,7 +264,7 @@ export default function CustomerProfilePage() {
 
             // Session expirée.
             if (response.status === 401) {
-                router.replace('/login');
+                router.replace(loginUrl('/account/profile'));
                 return;
             }
 
@@ -370,13 +350,8 @@ export default function CustomerProfilePage() {
                 </span>
 
                 <h1>
-                    Personal details & driving licence
+                    Personal details &amp; driving licence
                 </h1>
-
-                <p className={styles.intro}>
-                    Complete your personal information and driving
-                    licence details to prepare for a luxury car reservation.
-                </p>
 
                 {/* ================================================= */}
                 {/* MESSAGES                                        */}
@@ -688,33 +663,37 @@ export default function CustomerProfilePage() {
 
                         {/* BOUTON DE CRÉATION */}
 
-                        <button
-                            type="submit"
-                            className={styles.submitButton}
-                            disabled={submitting}
-                        >
-                            {submitting
-                                ? 'Saving profile...'
-                                : profile
-                                    ? 'Save changes'
-                                    : 'Save customer profile'}
-                        </button>
-
-                        {editing && (
+                        <div className={styles.actions}>
                             <button
-                                type="button"
-                                className={styles.cancelButton}
-                                onClick={cancelEditing}
+                                type="submit"
+                                className={styles.submitButton}
                                 disabled={submitting}
                             >
-                                Cancel
+                                {submitting
+                                    ? 'Saving profile...'
+                                    : profile
+                                        ? 'Save changes'
+                                        : 'Save customer profile'}
                             </button>
-                        )}
+
+                            {editing && (
+                                <button
+                                    type="button"
+                                    className={styles.cancelButton}
+                                    onClick={cancelEditing}
+                                    disabled={submitting}
+                                >
+                                    Cancel
+                                </button>
+                            )}
+                        </div>
 
                     </form>
                 )}
 
-                <PasskeyManager />
+                <div className={styles.passkeySection}>
+                    <PasskeyManager variant="customer" />
+                </div>
 
                 {/* ERREUR LORS DU CHARGEMENT */}
 

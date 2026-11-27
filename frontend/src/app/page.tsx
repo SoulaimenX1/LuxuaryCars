@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { getServerSessionUser } from '@/lib/server-auth';
 import { buildApiUrl } from '@/lib/api';
+import type { VehicleItem } from '@/lib/catalog-types';
+import { Price } from '@/components/currency-provider';
 
 import {
   EDITORIAL_VIDEO,
@@ -15,156 +17,63 @@ import FleetBrandsStrip from '@/components/home/fleet-brands-strip';
 import styles from './home.module.css';
 
 const categories = [
-  {
-    number: '01',
-    title: 'Sports Cars',
-    filter: 'Sports Car',
-    description:
-      'Performance, precision and unmistakable character.',
-  },
-  {
-    number: '02',
-    title: 'Supercars',
-    filter: 'Supercar',
-    description:
-      'Mid-engined exotics built for speed and presence.',
-  },
-  {
-    number: '03',
-    title: 'Hypercars',
-    filter: 'Hypercar',
-    description:
-      'Extreme, low-volume machines at the top of the market.',
-  },
-  {
-    number: '04',
-    title: 'Grand Touring',
-    filter: 'Grand Tourer',
-    description:
-      'Long-distance refinement with exceptional performance.',
-  },
-  {
-    number: '05',
-    title: 'Luxury Sedans',
-    filter: 'Luxury Sedan',
-    description:
-      'Elegant comfort designed for effortless travel.',
-  },
-  {
-    number: '06',
-    title: 'Luxury SUVs',
-    filter: 'Luxury SUV',
-    description:
-      'Comfort, presence and versatility for every journey.',
-  },
-  {
-    number: '07',
-    title: 'Convertibles',
-    filter: 'Convertible',
-    description:
-      'Open-top grand touring and roadsters.',
-  },
-  {
-    number: '08',
-    title: 'Electric Luxury',
-    filter: 'Electric Luxury',
-    description:
-      'All-electric premium vehicles and grand tourers.',
-  },
-] as const;
-
-const advantages = [
-  {
-    number: '01',
-    title: 'Premium Collection',
-    description:
-      'Explore a curated catalogue of luxury and performance vehicles.',
-  },
-  {
-    number: '02',
-    title: 'Real-Time Availability',
-    description:
-      'Check which vehicles can be reserved for your selected dates.',
-  },
-  {
-    number: '03',
-    title: 'Secure Reservations',
-    description:
-      'Create and manage your reservation through your personal account.',
-  },
-  {
-    number: '04',
-    title: 'Simple Management',
-    description:
-      'Follow reservation status and keep your customer profile up to date.',
-  },
+  { number: '01', title: 'Sports Cars', filter: 'Sports Car', fallbackNote: 'Precision handling' },
+  { number: '02', title: 'Supercars', filter: 'Supercar', fallbackNote: 'Mid-engine icons' },
+  { number: '03', title: 'Hypercars', filter: 'Hypercar', fallbackNote: 'Bespoke engineering' },
+  { number: '04', title: 'Grand Touring', filter: 'Grand Tourer', fallbackNote: 'Effortless distance' },
+  { number: '05', title: 'Luxury Sedans', filter: 'Luxury Sedan', fallbackNote: 'Chauffeur poise' },
+  { number: '06', title: 'Luxury SUVs', filter: 'Luxury SUV', fallbackNote: 'Commanding presence' },
+  { number: '07', title: 'Convertibles', filter: 'Convertible', fallbackNote: 'Open-top grand touring' },
+  { number: '08', title: 'Electric Luxury', filter: 'Electric Luxury', fallbackNote: 'Silent performance' },
 ] as const;
 
 const journeySteps = [
-  {
-    number: '01',
-    title: 'Discover',
-    description:
-      'Explore the collection and compare the vehicles available in the catalogue.',
-  },
-  {
-    number: '02',
-    title: 'Choose your dates',
-    description:
-      'Select your preferred rental period and check actual availability.',
-  },
-  {
-    number: '03',
-    title: 'Reserve',
-    description:
-      'Sign in, complete your profile and submit your reservation online.',
-  },
-  {
-    number: '04',
-    title: 'Manage',
-    description:
-      'Follow the reservation status directly from your personal account.',
-  },
+  { number: '01', title: 'Discover', description: 'Explore & compare the fleet.' },
+  { number: '02', title: 'Select Dates', description: 'Lock live availability.' },
+  { number: '03', title: 'Reserve', description: 'Verify licence & submit.' },
+  { number: '04', title: 'Drive', description: 'Track status & collect.' },
 ] as const;
 
 const faqs = [
   {
-    question:
-      'How do I check if a vehicle is available?',
-    answer:
-      'Open a vehicle page and select your pickup and return dates. The booking calendar shows the periods you can reserve for that vehicle.',
+    question: 'How do I check vehicle availability?',
+    answer: 'Select pickup and return dates on any vehicle page to view open slots in real time.',
   },
   {
-    question:
-      'Do I need a driving licence?',
-    answer:
-      'Yes. Your customer profile must contain your driving licence information and the licence must remain valid until the scheduled return date.',
+    question: 'Is a driving licence required?',
+    answer: 'Yes — your profile must hold valid licence details covering the full rental period.',
   },
   {
-    question:
-      'Can I cancel my reservation?',
-    answer:
-      'A pending reservation can be cancelled from your account while the scheduled pickup date is still in the future.',
+    question: 'Can I cancel a pending reservation?',
+    answer: 'Yes, pending requests can be cancelled directly from My Reservations before pickup.',
   },
   {
-    question: 'Is the security deposit included in the rental price?',
-    answer: 'No. The daily rate, estimated rental total and security deposit are shown separately in the vehicle information and reservation summary.',
+    question: 'Is the security deposit separate from rental fees?',
+    answer: 'Yes, the daily rate, estimated total, and refundable deposit are itemized separately.',
   },
   {
-    question: 'Are the prices shown in other currencies final?',
-    answer: 'No. The currency selector shows reference-rate estimates. Rental rates and deposits are recorded in EUR, and your final reservation summary is calculated by the system.',
+    question: 'Which currency is used for final billing?',
+    answer: 'Display currencies use reference rates; all final totals and deposits settle in EUR.',
   },
   {
-    question: 'When is my reservation confirmed?',
-    answer: 'Submitting a request does not automatically confirm the booking. You can follow its status in My Reservations until an administrator confirms it.',
-  },
-  {
-    question:
-      'Where can I follow my reservation?',
-    answer:
-      'Open My Reservations from your account to see your reservation number, dates and current status.',
+    question: 'When is my booking confirmed?',
+    answer: 'Track approval and payment status live in My Reservations once submitted.',
   },
 ] as const;
+
+function isVehicle(value: unknown): value is VehicleItem {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'id' in value &&
+    typeof value.id === 'string' &&
+    'brandName' in value &&
+    typeof value.brandName === 'string' &&
+    'modelName' in value &&
+    typeof value.modelName === 'string' &&
+    'dailyPrice' in value
+  );
+}
 
 export default async function HomePage() {
   const sessionUser = await getServerSessionUser();
@@ -172,23 +81,55 @@ export default async function HomePage() {
   const isAdmin = sessionUser?.role === 'admin' || sessionUser?.role === 'staff';
 
   let fleetBrands: { name: string; logoUrl: string }[] = [];
-  try {
-    const res = await fetch(buildApiUrl('/vehicles/brands?inFleet=true'), {
-      cache: 'no-store',
-    });
-    if (res.ok) {
-      const data = await res.json();
+  let catalogVehicles: VehicleItem[] = [];
+
+  const [brandsResult, catalogResult] = await Promise.allSettled([
+    fetch(buildApiUrl('/vehicles/brands?inFleet=true'), { cache: 'no-store' }),
+    fetch(buildApiUrl('/vehicles/catalog'), { cache: 'no-store' }),
+  ]);
+
+  if (brandsResult.status === 'fulfilled' && brandsResult.value.ok) {
+    try {
+      const data: unknown = await brandsResult.value.json();
       if (Array.isArray(data)) {
         fleetBrands = data
           .filter(
             (b): b is { name: string; logoUrl: string } =>
-              Boolean(b.logoUrl && typeof b.logoUrl === 'string' && b.logoUrl.trim() !== ''),
+              Boolean(b && typeof b === 'object' && 'logoUrl' in b && typeof b.logoUrl === 'string' && b.logoUrl.trim() !== ''),
           )
           .map((b) => ({ name: b.name, logoUrl: b.logoUrl }));
       }
+    } catch {
+      // Repli silencieux
     }
-  } catch {
-    // Repli silencieux en cas d'indisponibilité momentanée
+  }
+
+  if (catalogResult.status === 'fulfilled' && catalogResult.value.ok) {
+    try {
+      const data: unknown = await catalogResult.value.json();
+      if (Array.isArray(data)) {
+        catalogVehicles = data.filter(isVehicle);
+      }
+    } catch {
+      // Repli silencieux
+    }
+  }
+
+  const categoryStats = new Map<string, { count: number; minDailyPrice: number }>();
+  for (const vehicle of catalogVehicles) {
+    const rate = Number(vehicle.dailyPrice);
+    const existing = categoryStats.get(vehicle.categoryName);
+    if (existing) {
+      existing.count += 1;
+      if (Number.isFinite(rate) && rate > 0 && rate < existing.minDailyPrice) {
+        existing.minDailyPrice = rate;
+      }
+    } else {
+      categoryStats.set(vehicle.categoryName, {
+        count: 1,
+        minDailyPrice: Number.isFinite(rate) && rate > 0 ? rate : 0,
+      });
+    }
   }
 
   return (
@@ -205,27 +146,14 @@ export default async function HomePage() {
         <div className={styles.heroOverlay} />
 
         <div className={styles.heroInner}>
-          <div className={styles.heroBreadcrumb}>
-            HOME
-            <span>—</span>
-            PREMIUM CAR RENTAL
-          </div>
-
           <div className={styles.heroContent}>
-            <p className={styles.eyebrow}>
-              THE ART OF DRIVING
-            </p>
-
             <h1>
               Luxury car rental,
               <span>redefined</span>
             </h1>
 
             <p className={styles.heroDescription}>
-              Discover exceptional vehicles,
-              check real-time availability and
-              reserve your next driving experience
-              through one seamless platform.
+              Curated grand tourers, bespoke hypercars, and direct showroom handover in Budapest.
             </p>
 
             <div className={styles.heroActions}>
@@ -246,49 +174,25 @@ export default async function HomePage() {
               </Link>
             </div>
           </div>
-
-          <div className={styles.heroBooking}>
-            <div>
-              <span>
-                START YOUR JOURNEY
-              </span>
-
-              <strong>
-                Find the right car for your dates.
-              </strong>
-            </div>
-
-            <Link
-              href="/vehicles"
-              className={styles.bookingButton}
-            >
-              EXPLORE THE FLEET
-              <span>↗</span>
-            </Link>
-          </div>
         </div>
       </section>
 
       <section className={styles.benefitsStrip}>
         <div className={styles.benefitsInner}>
           <span>
-            <small>01</small>
-            Premium fleet
+            Insured showroom fleet
           </span>
 
           <span>
-            <small>02</small>
-            Real-time availability
+            Live date verification
           </span>
 
           <span>
-            <small>03</small>
-            Online reservations
+            Direct reservation desk
           </span>
 
           <span>
-            <small>04</small>
-            Personal account
+            Showroom handover
           </span>
         </div>
       </section>
@@ -298,7 +202,7 @@ export default async function HomePage() {
           <div className={styles.sectionIntro}>
             <div>
               <p className={styles.sectionLabel}>
-                THE LUXURY CARS SELECTION
+                THE COLLECTION
               </p>
 
               <h2>
@@ -307,65 +211,63 @@ export default async function HomePage() {
               </h2>
             </div>
 
-            <p>
-              Explore premium vehicles across
-              distinct categories and discover
-              the character that fits your next
-              journey.
-            </p>
+            <Link href="/vehicles" className={styles.sectionViewAll}>
+              Full fleet <span>↗</span>
+            </Link>
           </div>
 
           <FleetBrandsStrip initialBrands={fleetBrands} />
 
           <div className={styles.categoryGrid}>
-            {categories.map((category) => (
-              <Link
-                key={category.number}
-                href={`/vehicles?category=${encodeURIComponent(
-                  category.filter,
-                )}`}
-                className={styles.categoryCard}
-              >
-                <div
-                  className={
-                    styles.categoryTop
-                  }
+            {categories.map((category) => {
+              const stat = categoryStats.get(category.filter);
+              return (
+                <Link
+                  key={category.number}
+                  href={`/vehicles?category=${encodeURIComponent(
+                    category.filter,
+                  )}`}
+                  className={styles.categoryCard}
                 >
-                  <span>
-                    {category.number}
-                  </span>
+                  <div className={styles.categoryTop}>
+                    <span>{category.number}</span>
 
-                  <span
-                    className={styles.arrow}
-                  >
-                    ↗
-                  </span>
-                </div>
+                    <span className={styles.arrow} aria-hidden="true">
+                      ↗
+                    </span>
+                  </div>
 
-                <div>
-                  <h3>
-                    {category.title}
-                  </h3>
-
-                  <p>
-                    {
-                      category.description
-                    }
-                  </p>
-                </div>
-
-                <span
-                  className={styles.discover}
-                >
-                  DISCOVER THE COLLECTION
-                </span>
-              </Link>
-            ))}
+                  <div>
+                    <h3>{category.title}</h3>
+                    <p className={styles.categoryMeta}>
+                      {stat ? (
+                        <>
+                          <span>
+                            {stat.count} {stat.count === 1 ? 'model' : 'models'}
+                          </span>
+                          {stat.minDailyPrice > 0 && (
+                            <>
+                              <span aria-hidden="true"> · </span>
+                              <span>
+                                From <Price value={stat.minDailyPrice} />/day
+                              </span>
+                            </>
+                          )}
+                        </>
+                      ) : (
+                        <span>{category.fallbackNote}</span>
+                      )}
+                    </p>
+                    <span className={styles.categoryLine} aria-hidden="true" />
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         </div>
       </section>
 
-      <HomeHighlights />
+      <HomeHighlights initialVehicles={catalogVehicles} />
 
       <section
         className={styles.experience}
@@ -393,12 +295,17 @@ export default async function HomePage() {
           </h2>
 
           <p className={styles.experienceLead}>
-            Luxury should not make the process
-            complicated. Our platform brings
-            catalogue, availability,
-            reservations and your customer
-            account together.
+            Catalogue &amp; live availability.
           </p>
+
+          {catalogVehicles.length > 0 && (
+            <div className={styles.experienceStats}>
+              <div>
+                <strong>{catalogVehicles.length}</strong>
+                <span>Showroom models</span>
+              </div>
+            </div>
+          )}
 
           <Link
             href={isAdmin ? '/admin' : '/vehicles'}
@@ -407,42 +314,6 @@ export default async function HomePage() {
             {isAdmin ? 'Open admin dashboard' : 'Start your reservation'}
             <span>↗</span>
           </Link>
-        </div>
-      </section>
-
-      <section className={styles.advantages}>
-        <div className={styles.container}>
-          <div className={styles.sectionHeading}>
-            <p className={styles.sectionLabel}>
-              WHY LUXURY CARS
-            </p>
-
-            <h2>
-              Designed around
-              <em> your journey</em>
-            </h2>
-          </div>
-
-          <div className={styles.advantagesGrid}>
-            {advantages.map((item) => (
-              <article
-                key={item.number}
-                className={
-                  styles.advantageCard
-                }
-              >
-                <span>
-                  {item.number}
-                </span>
-
-                <h3>{item.title}</h3>
-
-                <p>
-                  {item.description}
-                </p>
-              </article>
-            ))}
-          </div>
         </div>
       </section>
 
@@ -542,19 +413,13 @@ export default async function HomePage() {
                   styles.sectionLabel
                 }
               >
-                FREQUENTLY ASKED QUESTIONS
+                FAQ
               </p>
 
               <h2>
-                Everything you need
-                <em> before the drive</em>
+                Before
+                <em> the drive</em>
               </h2>
-
-              <p>
-                The essentials about
-                availability, reservations and
-                your customer account.
-              </p>
             </div>
 
             <div className={styles.faqList}>

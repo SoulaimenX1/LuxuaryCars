@@ -102,9 +102,15 @@ export class NotificationsService {
                 'notification.created_at',
                 'createdAt',
             )
+            .addSelect('brand.id', 'brandId')
             .addSelect('brand.name', 'brandName')
+            .addSelect('brand.logo_url', 'brandLogoUrl')
             .addSelect('model.name', 'modelName')
             .addSelect('category.name', 'categoryName')
+            .addSelect(
+                `(SELECT vi.storage_path FROM vehicle_images vi WHERE vi.vehicle_id = vehicle.id AND vi.media_type = 'image' ORDER BY vi.is_primary DESC, vi.sort_order ASC, vi.created_at DESC LIMIT 1)`,
+                'imageUrl',
+            )
             .addSelect('vehicle.is_special', 'isSpecial')
             .addSelect('vehicle.is_limited', 'isLimited')
             .addSelect('vehicle.edition_size', 'editionSize')
@@ -122,9 +128,12 @@ export class NotificationsService {
             title: row.title,
             message: row.message,
             vehicleId: row.vehicleId,
+            brandId: row.brandId ?? null,
             brandName: row.brandName ?? null,
             modelName: row.modelName ?? null,
             categoryName: row.categoryName ?? null,
+            brandLogoUrl: row.brandLogoUrl ?? null,
+            imageUrl: row.imageUrl ?? null,
             isSpecial: row.isSpecial === true,
             isLimited: row.isLimited === true,
             editionSize:

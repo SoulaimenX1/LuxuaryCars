@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import pg from 'pg';
 const { Client } = pg;
 
@@ -25,8 +26,8 @@ async function run() {
   const client = new Client(getDatabaseConfig());
   await client.connect();
 
-  console.log('--- TABLES COUNT ---');
-  const tables = ['reservations', 'reservation_preferences', 'rentals', 'rental_payments', 'vehicles', 'categories', 'rental_locations', 'availability_blocks', 'customer_profiles'];
+  console.log('--- CORE TABLES COUNT ---');
+  const tables = ['reservations', 'reservation_preferences', 'rentals', 'payments', 'invoices', 'vehicles', 'categories', 'rental_locations', 'vehicle_unavailability', 'customer_profiles'];
   for (const t of tables) {
     try {
       const res = await client.query(`SELECT COUNT(*) FROM "${t}"`);
@@ -35,6 +36,26 @@ async function run() {
       console.log(`${t}: Error - ${e.message}`);
     }
   }
+
+  console.log('\n--- DATABASE HEALTH SNAPSHOT ---');
+  const health = await client.query(`
+    SELECT
+      pg_size_pretty(pg_database_size(current_database())) AS db_size,
+      (
+        SELECT count(*)::int
+        FROM pg_constraint con
+        JOIN pg_class c ON c.oid = con.conrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND con.contype = 'f'
+          AND NOT EXISTS (
+            SELECT 1 FROM pg_index i
+            WHERE i.indrelid = c.oid AND i.indisvalid
+              AND (i.indkey::int2[])[0:array_length(con.conkey, 1)-1] = con.conkey
+          )
+      ) AS unindexed_fks,
+      (SELECT count(*)::int FROM pg_stat_user_tables WHERE last_analyze IS NULL AND last_autoanalyze IS NULL) AS never_analyzed_tables
+  `);
+  console.log('Health:', health.rows[0]);
 
   console.log('\n--- SEARCH OR AVAILABILITY LOGS TABLES? ---');
   const searchLogCheck = await client.query(`

@@ -1,37 +1,29 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { buildApiUrl } from '@/lib/api';
-import {
-    buildBffForwardedHeaders,
-    parseBackendJson,
-} from '@/lib/bff-headers';
+import { fetchBackendWithAutoRefresh } from '@/lib/server-auth';
 
-export async function GET(request: Request) {
+export async function GET() {
     try {
-        const cookieStore = await cookies();
-        const accessToken = cookieStore.get('access_token')?.value;
+        const backendResponse = await fetchBackendWithAutoRefresh(
+            buildApiUrl('/auth/passkeys'),
+            { method: 'GET' },
+        );
 
-        if (!accessToken) {
+        if (!backendResponse) {
             return NextResponse.json(
                 { message: 'Authentication required.' },
                 { status: 401 },
             );
         }
 
-        const backendResponse = await fetch(buildApiUrl('/auth/passkeys'), {
-            method: 'GET',
-            headers: buildBffForwardedHeaders(request, {
-                Authorization: `Bearer ${accessToken}`,
-            }),
-            cache: 'no-store',
+        const data = await backendResponse.json().catch(() => ({
+            message: 'Failed to fetch passkeys.',
+        }));
+
+        return NextResponse.json(data, {
+            status: backendResponse.status,
+            headers: { 'Cache-Control': 'no-store' },
         });
-
-        const data = await parseBackendJson(
-            backendResponse,
-            'Failed to fetch passkeys.',
-        );
-
-        return NextResponse.json(data, { status: backendResponse.status });
     } catch {
         return NextResponse.json(
             { message: 'Unable to connect to passkey service.' },
@@ -42,16 +34,6 @@ export async function GET(request: Request) {
 
 export async function DELETE(request: Request) {
     try {
-        const cookieStore = await cookies();
-        const accessToken = cookieStore.get('access_token')?.value;
-
-        if (!accessToken) {
-            return NextResponse.json(
-                { message: 'Authentication required.' },
-                { status: 401 },
-            );
-        }
-
         const url = new URL(request.url);
         let id = url.searchParams.get('id');
 
@@ -71,21 +53,21 @@ export async function DELETE(request: Request) {
             );
         }
 
-        const backendResponse = await fetch(
+        const backendResponse = await fetchBackendWithAutoRefresh(
             buildApiUrl(`/auth/passkeys/${encodeURIComponent(id)}`),
-            {
-                method: 'DELETE',
-                headers: buildBffForwardedHeaders(request, {
-                    Authorization: `Bearer ${accessToken}`,
-                }),
-                cache: 'no-store',
-            },
+            { method: 'DELETE' },
         );
 
-        const data = await parseBackendJson(
-            backendResponse,
-            'Failed to delete passkey.',
-        );
+        if (!backendResponse) {
+            return NextResponse.json(
+                { message: 'Authentication required.' },
+                { status: 401 },
+            );
+        }
+
+        const data = await backendResponse.json().catch(() => ({
+            message: 'Failed to delete passkey.',
+        }));
 
         return NextResponse.json(data, { status: backendResponse.status });
     } catch {

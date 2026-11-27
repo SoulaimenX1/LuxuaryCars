@@ -1,8 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Star } from 'lucide-react';
 
 import { useToast } from '@/components/toast';
+import { AppAlert, AppButton, AppModal } from '@/components/ui';
+import { VehicleIdentity } from '@/components/vehicles/VehicleIdentity';
+import { extractErrorMessage } from '@/lib/error-messages';
 import styles from './review-popup.module.css';
 
 // ==========================================================
@@ -21,6 +25,11 @@ interface Reviewable {
   vehicleId: string;
   closedAt: string;
   vehicleLabel: string | null;
+  brandId?: string | null;
+  brandName?: string | null;
+  modelName?: string | null;
+  brandLogoUrl?: string | null;
+  imageUrl?: string | null;
   hasServices: boolean;
   services: string[];
 }
@@ -40,7 +49,6 @@ export default function ReviewPopup() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
 
-  const dialogRef = useRef<HTMLDivElement>(null);
   const current = queue[0] ?? null;
   const total = queue.length;
 
@@ -130,31 +138,6 @@ export default function ReviewPopup() {
     setOpen(false);
   }, [current, queue, resetForm, toast]);
 
-  // ----------------------------------------------------------
-  // Accessibilité : fermeture par Échap, focus, blocage du fond.
-  // ----------------------------------------------------------
-  useEffect(() => {
-    if (!open) return;
-
-    dialogRef.current?.focus();
-
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        postponeReview();
-      }
-    }
-
-    document.addEventListener('keydown', onKeyDown);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [open, postponeReview]);
-
   const vehicleName = useMemo(
     () => current?.vehicleLabel ?? current?.vehicleId.slice(0, 8) ?? '',
     [current],
@@ -196,8 +179,13 @@ export default function ReviewPopup() {
       });
 
       if (!response.ok) {
-        const data = await response.json().catch(() => ({ message: 'Unable to save review' }));
-        setProblem(typeof data.message === 'string' ? data.message : 'Unable to save review');
+        const data = await response.json().catch(() => null);
+        setProblem(
+          extractErrorMessage(data, {
+            status: response.status,
+            fallback: 'Unable to publish your review right now.',
+          }),
+        );
         return;
       }
 
@@ -226,143 +214,159 @@ export default function ReviewPopup() {
     }
   }
 
-  if (!open || !current) return null;
-
   return (
-    <div className={styles.overlay}>
-      <div
-        ref={dialogRef}
-        className={styles.dialog}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="review-popup-title"
-        tabIndex={-1}
-      >
-        <button
-          type="button"
-          className={styles.close}
-          aria-label="Close review window"
-          onClick={postponeReview}
-        >
-          {'\u00d7'}
-        </button>
+    <AppModal
+      open={Boolean(open && current)}
+      onClose={postponeReview}
+      size="md"
+      eyebrow="Drive Review · Optional"
+      title="How was your experience?"
+      description="Optional · Share your drive in seconds."
+      dismissDisabled={busy}
+      footer={
+        <>
+          <AppButton variant="ghost" onClick={skipReview} disabled={busy}>
+            Skip review
+          </AppButton>
+          <AppButton variant="secondary" onClick={postponeReview} disabled={busy}>
+            Maybe later
+          </AppButton>
+          <AppButton
+            type="submit"
+            form="review-popup-form"
+            variant="primary"
+            isLoading={busy}
+            loadingLabel="Publishing review…"
+          >
+            Publish review
+          </AppButton>
+        </>
+      }
+    >
+      {current && (
+        <>
+          <div className={styles.context}>
+            <VehicleIdentity
+              variant="compact"
+              size="sm"
+              vehicleId={current.vehicleId}
+              brandName={current.brandName}
+              modelName={current.modelName}
+              vehicleName={current.vehicleLabel}
+              brandLogoUrl={current.brandLogoUrl}
+              imageUrl={current.imageUrl}
+            />
+            <span className={styles.contextMeta}>
+              {current.reservationNumber}
+              {total > 1 ? ` · ${total} rentals to review` : ''}
+            </span>
+          </div>
 
-        <p className={styles.eyebrow}>YOUR OPINION MATTERS · OPTIONAL</p>
-        <h2 id="review-popup-title" className={styles.heading}>
-          How was your experience?
-        </h2>
-        <p className={styles.lead}>
-          Your rental is complete — sharing your feedback is completely optional. Tell us about the vehicle or skip at any time.
-        </p>
-
-        <div className={styles.context}>
-          <span className={styles.contextVehicle}>{vehicleName}</span>
-          <span className={styles.contextMeta}>
-            {current.reservationNumber}
-            {total > 1 ? ` · ${total} rentals to review` : ''}
-          </span>
-        </div>
-
-        <form className={styles.form} onSubmit={(event) => void submit(event)}>
-          <fieldset className={styles.section}>
-            <legend>About the vehicle</legend>
-
-            <label className={styles.field}>
-              <span>Rating</span>
-              <select
-                value={rating}
-                onChange={(event) => setRating(Number(event.target.value))}
-              >
-                {[5, 4, 3, 2, 1].map((value) => (
-                  <option key={value} value={value}>
-                    {value} star{value > 1 ? 's' : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className={styles.field}>
-              <span>Title <span className={styles.optionalTag}>(optional)</span></span>
-              <input
-                maxLength={100}
-                placeholder="A memorable drive (optional)"
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-              />
-            </label>
-
-            <label className={styles.field}>
-              <span>Your experience <span className={styles.optionalTag}>(optional)</span></span>
-              <textarea
-                maxLength={1500}
-                rows={4}
-                placeholder="Share what stood out during your rental (optional)..."
-                value={comment}
-                onChange={(event) => setComment(event.target.value)}
-              />
-            </label>
-          </fieldset>
-
-          {current.hasServices ? (
+          <form
+            id="review-popup-form"
+            className={styles.form}
+            onSubmit={(event) => void submit(event)}
+          >
             <fieldset className={styles.section}>
-              <legend>About the services (optional)</legend>
+              <legend>About the vehicle</legend>
 
-              {current.services.length > 0 ? (
-                <ul className={styles.services}>
-                  {current.services.map((service) => (
-                    <li key={service} className={styles.service}>
-                      {service}
-                    </li>
+              <div className={styles.field}>
+                <span>Rating</span>
+                <div className={styles.starRow} role="radiogroup" aria-label="Vehicle rating">
+                  {[1, 2, 3, 4, 5].map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={rating === value}
+                      aria-label={`${value} star${value > 1 ? 's' : ''}`}
+                      className={`${styles.starOption} ${value <= rating ? styles.starOptionActive : ''}`}
+                      onClick={() => setRating(value)}
+                    >
+                      <Star size={16} fill={value <= rating ? 'currentColor' : 'none'} strokeWidth={1.7} />
+                    </button>
                   ))}
-                </ul>
-              ) : null}
+                  <span className={styles.starScore}>{rating}.0 / 5</span>
+                </div>
+              </div>
 
               <label className={styles.field}>
-                <span>Service rating</span>
-                <select
-                  value={serviceRating}
-                  onChange={(event) => setServiceRating(Number(event.target.value))}
-                >
-                  {[5, 4, 3, 2, 1].map((value) => (
-                    <option key={value} value={value}>
-                      {value} star{value > 1 ? 's' : ''}
-                    </option>
-                  ))}
-                </select>
+                <span>Title <span className={styles.optionalTag}>Optional</span></span>
+                <input
+                  maxLength={100}
+                  placeholder="A memorable drive"
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                />
               </label>
 
               <label className={styles.field}>
-                <span>Your opinion on the service <span className={styles.optionalTag}>(optional)</span></span>
+                <span>Your experience <span className={styles.optionalTag}>Optional</span></span>
                 <textarea
                   maxLength={1500}
-                  rows={3}
-                  placeholder="How did our team and optional services do? (optional)..."
-                  value={serviceComment}
-                  onChange={(event) => setServiceComment(event.target.value)}
+                  rows={2}
+                  placeholder="What stood out during your drive..."
+                  value={comment}
+                  onChange={(event) => setComment(event.target.value)}
                 />
               </label>
             </fieldset>
-          ) : null}
 
-          {problem ? (
-            <p className={styles.problem} role="alert">
-              {problem}
-            </p>
-          ) : null}
+            {current.hasServices ? (
+              <fieldset className={styles.section}>
+                <legend>Services · Optional</legend>
 
-          <div className={styles.actions}>
-            <button type="button" className={styles.skip} onClick={skipReview}>
-              Skip review
-            </button>
-            <button type="button" className={styles.later} onClick={postponeReview}>
-              Maybe later
-            </button>
-            <button type="submit" className={styles.submit} disabled={busy}>
-              {busy ? 'Publishing…' : 'Publish review'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+                {current.services.length > 0 ? (
+                  <ul className={styles.services}>
+                    {current.services.map((service) => (
+                      <li key={service} className={styles.service}>
+                        {service}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+
+                <div className={styles.field}>
+                  <span>Service rating</span>
+                  <div className={styles.starRow} role="radiogroup" aria-label="Service rating">
+                    {[1, 2, 3, 4, 5].map((value) => (
+                      <button
+                        key={value}
+                        type="button"
+                        role="radio"
+                        aria-checked={serviceRating === value}
+                        aria-label={`${value} star${value > 1 ? 's' : ''}`}
+                        className={`${styles.starOption} ${value <= serviceRating ? styles.starOptionActive : ''}`}
+                        onClick={() => setServiceRating(value)}
+                      >
+                        <Star size={16} fill={value <= serviceRating ? 'currentColor' : 'none'} strokeWidth={1.7} />
+                      </button>
+                    ))}
+                    <span className={styles.starScore}>{serviceRating}.0 / 5</span>
+                  </div>
+                </div>
+
+                <label className={styles.field}>
+                  <span>Service feedback <span className={styles.optionalTag}>Optional</span></span>
+                  <textarea
+                    maxLength={1500}
+                    rows={2}
+                    placeholder="How did our concierge & add-ons perform..."
+                    value={serviceComment}
+                    onChange={(event) => setServiceComment(event.target.value)}
+                  />
+                </label>
+              </fieldset>
+            ) : null}
+
+            {problem ? (
+              <AppAlert tone="error" title="Unable to save review">
+                {problem}
+              </AppAlert>
+            ) : null}
+          </form>
+        </>
+      )}
+    </AppModal>
   );
 }

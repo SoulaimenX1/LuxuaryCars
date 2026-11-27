@@ -21,6 +21,23 @@ export class AdminSecurityController {
         return this.securityService.getSecurityOverview();
     }
 
+    @Get('activity')
+    async getSecurityActivity(
+        @Query('category') category?: string,
+        @Query('page') page?: string,
+        @Query('limit') limit?: string,
+    ) {
+        const pageNum = Math.max(0, parseInt(page || '0', 10) || 0);
+        const limitNum = Math.min(Math.max(1, parseInt(limit || '25', 10) || 25), 100);
+        const offset = pageNum * limitNum;
+
+        return this.securityService.getSecurityActivity({
+            category: category && category !== 'all' ? category : undefined,
+            limit: limitNum,
+            offset,
+        });
+    }
+
     @Get('audit-logs')
     async getAuditLogs(
         @Query('action') action?: string,

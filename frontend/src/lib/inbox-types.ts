@@ -18,6 +18,8 @@ export interface InboxPreferences {
   emailEnabled: boolean;
 }
 
+export const INBOX_CHANGED_EVENT = 'luxury-inbox-changed';
+
 export function notifyInboxChanged() {
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event('luxury-inbox-changed'));
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(INBOX_CHANGED_EVENT));
 }

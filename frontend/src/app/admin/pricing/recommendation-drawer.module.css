@@ -1,0 +1,831 @@
+/* ==============================================================
+   PRICING RECOMMENDATION & SIMULATION DRAWER
+   ============================================================== */
+
+.drawerOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 10, 14, 0.72);
+  z-index: 1050;
+  display: flex;
+  justify-content: flex-end;
+  animation: fadeIn 0.2s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.drawer {
+  width: 100%;
+  max-width: 540px;
+  height: 100%;
+  background: var(--surface);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.4);
+  box-sizing: border-box;
+  animation: slideLeft 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow: hidden;
+  outline: none;
+}
+
+@keyframes slideLeft {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+.drawerHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 1.25rem 1.5rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+
+.drawerHeaderInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.drawerTopRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.drawerCategoryBadge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--gold-text);
+}
+
+.drawerPlatePill {
+  font-family: monospace;
+  font-size: 0.75rem;
+  color: var(--muted-text);
+}
+
+.drawerTitle {
+  font-family: var(--serif, Georgia, serif);
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0;
+  line-height: 1.25;
+}
+
+.drawerCloseBtn {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--muted-text);
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-control);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  flex-shrink: 0;
+}
+
+.drawerCloseBtn:hover {
+  border-color: var(--gold-text);
+  color: var(--gold-text);
+}
+
+.drawerBody {
+  padding: 1.5rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  flex: 1;
+}
+
+.drawerPhotoWrapper {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 12px;
+  background: var(--ivory-2);
+  border-radius: var(--radius-card, 6px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:global([data-theme='dark']) .drawerPhotoWrapper {
+  background: #1e1f24;
+}
+
+.drawerPhotoOverlay {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.drawerPhotoPlate {
+  font-family: monospace;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: rgba(15, 15, 18, 0.88);
+  color: #f3dfb8;
+  padding: 0.25rem 0.55rem;
+  border-radius: var(--radius-badge);
+}
+
+.drawerPhotoStatus {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: rgba(0, 0, 0, 0.75);
+  color: #f8f6f2;
+  padding: 0.25rem 0.55rem;
+  border-radius: var(--radius-badge);
+}
+
+.drawerPriceComparison {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  background: var(--background);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card, 6px);
+  padding: 1rem;
+}
+
+.drawerPriceCol {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.drawerPriceLabel {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted-text);
+}
+
+.drawerPriceCurrent {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--muted-text);
+  text-decoration: line-through;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.drawerPriceTarget {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.drawerVariancePill {
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.2rem 0.45rem;
+  border-radius: var(--radius-badge);
+  display: inline-block;
+  align-self: flex-start;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.validationWarnText {
+  margin: 8px 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--admin-danger-ink, var(--danger-text));
+}
+
+.simBreakdownBox {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-control, 4px);
+  background: var(--ivory-2, var(--background));
+  border: 1px solid var(--line-soft);
+  font-size: 0.76rem;
+  color: var(--muted-text);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.simBreakdownBox strong {
+  color: var(--ink);
+}
+
+.simScenariosGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.simScenarioPill {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 9px;
+  border-radius: var(--radius-control, 4px);
+  border: 1px solid var(--line-soft);
+  background: var(--surface-card, var(--surface));
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.simScenarioPill span {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--muted-text);
+}
+
+.simScenarioPill strong {
+  font-size: 0.85rem;
+  color: var(--ink);
+}
+
+.simScenarioPill small {
+  font-size: 0.72rem;
+  color: var(--gold-text);
+}
+
+.pillPositive {
+  background: var(--admin-success-bg);
+  color: var(--admin-success-ink);
+}
+
+.pillNegative {
+  background: var(--admin-warning-bg);
+  color: var(--admin-warning-ink);
+}
+
+.pillNeutral {
+  background: var(--champagne-soft);
+  color: var(--gold-text);
+}
+
+.drawerNoticeAmber,
+.drawerNoticeBlue {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: 4px;
+  font-size: 0.825rem;
+  line-height: 1.45;
+}
+
+.drawerNoticeAmber {
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  color: var(--ink);
+}
+
+.drawerNoticeAmber svg {
+  color: var(--admin-warning-ink);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.drawerNoticeBlue {
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  color: var(--ink);
+}
+
+.drawerNoticeBlue svg {
+  color: var(--admin-success-ink);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.drawerNoticeAmber p,
+.drawerNoticeBlue p {
+  margin: 0.2rem 0 0 0;
+  color: var(--muted-text);
+  font-size: 0.78rem;
+}
+
+.drawerCard {
+  background: var(--surface-mirror, var(--surface));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card, 6px);
+  padding: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-soft);
+}
+
+.drawerCardTitle {
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--gold-text);
+  margin: 0;
+}
+
+.drawerExplanationText {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--ink);
+  margin: 0;
+}
+
+.drawerConfidenceRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--muted-text);
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.confidenceBadge {
+  color: var(--ink);
+}
+
+.confidenceBadge strong {
+  color: var(--gold-text);
+}
+
+.impactBadge {
+  color: var(--muted-text);
+}
+
+/* Price Simulation */
+.simInputRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+@media (max-width: 440px) {
+  .simInputRow {
+    grid-template-columns: 1fr;
+  }
+}
+
+.simInputGroup,
+.simDurationGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.inputLabel {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted-text);
+}
+
+.inputWithSymbol {
+  display: flex;
+  align-items: center;
+  background: var(--background);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 0.6rem;
+}
+
+.inputWithSymbol span {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--gold-text);
+  margin-right: 0.4rem;
+}
+
+.simPriceField {
+  width: 100%;
+  background: transparent;
+  border: none;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--ink);
+  padding: 0.5rem 0;
+  outline: none;
+}
+
+.simDurationPills {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.simDurationBtn {
+  flex: 1;
+  background: var(--background);
+  border: 1px solid var(--line);
+  color: var(--muted-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.5rem 0.2rem;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  text-align: center;
+}
+
+.simDurationBtnActive {
+  border-color: var(--gold-text);
+  color: var(--gold-text);
+  background: var(--champagne-soft);
+}
+
+.simLoadingRow {
+  font-size: 0.8rem;
+  color: var(--muted-text);
+  padding: 0.5rem 0;
+}
+
+.simOutcomeCard {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  background: var(--background);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.75rem;
+  margin-top: 0.25rem;
+}
+
+.simOutcomeCol {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.simOutcomeLabel {
+  font-size: 0.72rem;
+  color: var(--muted-text);
+  text-transform: uppercase;
+}
+
+.simOutcomeValue {
+  font-size: 0.85rem;
+  color: var(--muted-text);
+  font-weight: 600;
+}
+
+.simOutcomeSimulated {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.simDiffPositive {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--admin-success-ink);
+}
+
+.simDiffNegative {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--admin-warning-ink);
+}
+
+/* Dates */
+.datesGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.dateCol {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.dateField {
+  background: var(--background);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 0.85rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: 4px;
+  outline: none;
+}
+
+.dateField:focus {
+  border-color: var(--gold-text);
+}
+
+/* Footer & Actions */
+.drawerFooter {
+  padding: 1.25rem 1.5rem;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  flex-shrink: 0;
+}
+
+.drawerActionsRow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.confirmBox {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.confirmMessage {
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--ink);
+  margin: 0;
+}
+
+.confirmActionsRow {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.btnDismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  margin-right: auto;
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--muted-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 0 16px;
+  white-space: nowrap;
+  border-radius: var(--radius-button, 4px);
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.btnDismiss:hover:not(:disabled) {
+  border-color: var(--admin-danger-ink);
+  color: var(--admin-danger-ink);
+}
+
+.btnSecondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  background: var(--background);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 0 16px;
+  white-space: nowrap;
+  border-radius: var(--radius-button, 4px);
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.btnSecondary:hover:not(:disabled) {
+  border-color: var(--gold-text);
+}
+
+.btnPrimaryApply {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  background: var(--gold-metal, var(--gold-text));
+  border: 1px solid var(--champagne-line, var(--gold-text));
+  color: var(--on-accent, #0c0c0e);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 0 18px;
+  white-space: nowrap;
+  border-radius: var(--radius-button, 4px);
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.btnPrimaryApply:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.btnPrimaryApply:disabled,
+.btnDismiss:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* AI Signal Attribution & Elasticity Extensions */
+.drawerRangeSub {
+  font-size: 0.72rem;
+  color: var(--muted-text);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.drawerNoticeDanger {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: 4px;
+  font-size: 0.825rem;
+  line-height: 1.45;
+  background: var(--admin-danger-bg);
+  border: 1px solid var(--admin-danger-line);
+  color: var(--ink);
+}
+
+.drawerNoticeDanger svg {
+  color: var(--admin-danger-ink);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.drawerNoticeDanger p {
+  margin: 0.2rem 0 0 0;
+  color: var(--muted-text);
+  font-size: 0.78rem;
+}
+
+.telemetryStrip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+  padding: 0.65rem 0.75rem;
+  background: var(--background);
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.telemetryCell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.telemetryCell span {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted-text);
+  font-weight: 600;
+}
+
+.telemetryCell strong {
+  font-size: 0.85rem;
+  color: var(--ink);
+}
+
+.signalMatrix {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin-top: 0.25rem;
+}
+
+.signalRow {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.signalMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.76rem;
+}
+
+.signalLabel {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.signalWeight {
+  color: var(--muted-text);
+  font-size: 0.7rem;
+  margin-left: 0.35rem;
+}
+
+.signalValue {
+  color: var(--muted-text);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.signalBarTrack {
+  position: relative;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--background);
+  border: 1px solid var(--line-soft);
+  overflow: hidden;
+}
+
+.signalBarFill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.signalBarPositive {
+  background: var(--admin-success-ink);
+}
+
+.signalBarNegative {
+  background: var(--admin-warning-ink);
+}
+
+.signalBarNeutral {
+  background: var(--champagne);
+}
+
+.simElasticityBanner {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+  padding: 0.7rem 0.85rem;
+  background: var(--champagne-soft);
+  border: 1px solid var(--champagne-line);
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.simElasticityCol {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.simElasticityCol span {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted-text);
+  font-weight: 600;
+}
+
+.simElasticityCol strong {
+  font-size: 0.88rem;
+  color: var(--ink);
+}
+
+.simModifierChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.2rem;
+}
+
+.simModifierChip {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--radius-badge);
+  border: 1px solid var(--line);
+  background: var(--background);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+@media (max-width: 520px) {
+  .telemetryStrip,
+  .simElasticityBanner {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

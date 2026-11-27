@@ -275,8 +275,11 @@ async function runVerification() {
 
     // 6. Reset back to the clean 4 demo reservations
     console.log('\n--- 6. Re-seeding Exactly 4 Demo Reservations ---');
-    const { execSync } = await import('child_process');
-    execSync('node scripts/seed-four-demo-reservations.mjs', { cwd: 'c:/Users/soulaimen pc/Desktop/LUXURYCARS/luxury-car-rental/backend', stdio: 'inherit' });
+    const { execSync } = await import('node:child_process');
+    const { dirname, resolve } = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const backendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+    execSync('node scripts/seed-four-demo-reservations.mjs', { cwd: backendRoot, stdio: 'inherit' });
 
     // Final check
     const finalCount = (await client.query(`SELECT count(*) as count FROM reservations;`)).rows[0].count;

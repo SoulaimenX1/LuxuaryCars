@@ -46,8 +46,7 @@ export default function DriverInformation({
       <div className={styles.driverCard}>
         <span className={`${styles.badge} ${styles.badgeWarn}`}>Licence required</span>
         <p className={styles.notice}>
-          Add your driving licence details to your profile before confirming. The licence must remain
-          valid until the scheduled return date.
+          Add a driving licence valid through the return date before confirming.
         </p>
         <Link href="/account/profile" className={styles.inlineLink}>
           Complete your profile →

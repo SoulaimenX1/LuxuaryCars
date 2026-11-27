@@ -283,5 +283,229 @@ describe('LUXUAR Luxury PDF Generator', () => {
       expect(pdfString).toContain('(Page 1 of 1)');
       expect(pdfString).toContain('%%EOF');
     });
+
+    it('embeds both authentic vehicle photo and brand logo when brandLogoBuffer is supplied', () => {
+      const pngBuffer = createMinimalPng();
+      const logoPng = createMinimalPng();
+      const invoicePdf = createLuxuryInvoicePdf({
+        invoiceNumber: 'INV-BRAND-01',
+        reservationNumber: 'RES-BRAND-01',
+        customerName: 'Claire Moreau',
+        vehicleName: 'Ferrari 296 GTB',
+        brandName: 'Ferrari',
+        imageBuffer: pngBuffer,
+        brandLogoBuffer: logoPng,
+        totalAmount: '3200.00',
+        depositAmount: '8000.00',
+      }).toString('latin1');
+      expect(invoicePdf).toContain('/XObject << /Im1 7 0 R /Im2 9 0 R >>');
+      expect(invoicePdf).toContain('/Im1 Do');
+      expect(invoicePdf).toContain('/Im2 Do');
+
+      const receiptLogoOnly = createLuxuryReceiptPdf({
+        reservationNumber: 'RES-BRAND-02',
+        customerName: 'Claire Moreau',
+        vehicleName: 'Ferrari 296 GTB',
+        brandLogoBuffer: logoPng,
+        totalAmount: '3200.00',
+        depositAmount: '8000.00',
+      }).toString('latin1');
+      expect(receiptLogoOnly).toContain('/XObject << /Im2 7 0 R >>');
+      expect(receiptLogoOnly).toContain('/Im2 Do');
+    });
+
+    it('renders a bespoke Rental Payment Receipt with itemized breakdown, discount, and separate deposit cross-reference', () => {
+      const pngBuffer = createMinimalPng();
+      const logoPng = createMinimalPng();
+      const pdf = createLuxuryReceiptPdf({
+        paymentId: '7f9c2a1b-4480-4e2f-9a81-c0129b7e4410',
+        paymentType: 'rental_payment',
+        provider: 'stripe',
+        receiptNumber: 'REC-2026-000042-7F9C',
+        contractNumber: 'CTR-2026-000042',
+        reservationNumber: 'RES-2026-000042',
+        customerName: 'Alexander Vance',
+        customerEmail: 'alexander.vance@atelier-private.hu',
+        customerPhone: '+36 30 555 0198',
+        customerAddress: 'Andrassy ut 45, 1061 Budapest, Hungary',
+        driverLicense: 'HU-9928410',
+        vehicleName: 'Ferrari SF90 Stradale',
+        vehicleCategory: 'Hypercar',
+        vehicleYear: 2025,
+        licensePlate: 'LC-0001',
+        vin: 'ZFF95NLA000274111',
+        pickupAt: '2026-11-22T10:00:00Z',
+        returnAt: '2026-11-25T10:00:00Z',
+        paidAt: '2026-11-22T09:14:22Z',
+        rentalDays: 3,
+        dailyPrice: '1500.00',
+        extrasAmount: '250.00',
+        deliveryFee: '150.00',
+        discountAmount: '400.00',
+        promotionCode: 'ATELIER10',
+        rentalTotalAmount: '4500.00',
+        transactionAmount: '4500.00',
+        totalAmount: '4500.00',
+        rentalPaidAmount: '4500.00',
+        rentalBalanceDue: '0.00',
+        depositAmount: '6000.00',
+        depositStatus: 'held',
+        depositReceivedAmount: '6000.00',
+        paymentMethod: 'Credit / Debit Card (Stripe)',
+        paymentReference: 'pi_3Qy987654321RES2026000042',
+        imageBuffer: pngBuffer,
+        brandLogoBuffer: logoPng,
+      });
+
+      const pdfString = pdf.toString('latin1');
+      expect(pdfString).toMatch(/^%PDF-1\.4/);
+      expect(pdfString).toContain('/Count 1');
+      expect(pdfString).toContain('(RENTAL PAYMENT RECEIPT)');
+      expect(pdfString).toContain('REC-2026-000042-7F9C');
+      expect(pdfString).toContain('alexander.vance@atelier-private.hu');
+      expect(pdfString).toContain('ATELIER10');
+      expect(pdfString).toContain('EUR 4500.00');
+      expect(pdfString).toContain('EUR 6000.00');
+      expect(pdfString).toContain('(HELD: EUR 6000.00)');
+      expect(pdfString).toContain('(SETTLED & RECONCILED)');
+      expect(pdfString).toContain('/XObject << /Im1 7 0 R /Im2 9 0 R >>');
+      expect(pdfString).toContain('(Page 1 of 1)');
+    });
+
+    it('renders a partial Rental Payment Receipt showing remaining balance due', () => {
+      const pdf = createLuxuryReceiptPdf({
+        paymentId: '11111111-2222-4333-8444-555555555555',
+        paymentType: 'rental_payment',
+        reservationNumber: 'RES-PARTIAL-01',
+        customerName: 'Lucas Meyer',
+        vehicleName: 'Porsche 911 GT3 RS',
+        rentalDays: 3,
+        dailyPrice: '1500.00',
+        rentalTotalAmount: '4500.00',
+        transactionAmount: '1500.00',
+        totalAmount: '1500.00',
+        rentalPaidAmount: '1500.00',
+        rentalBalanceDue: '3000.00',
+        depositAmount: '5000.00',
+        depositStatus: 'pending',
+        depositReceivedAmount: '0.00',
+        paymentMethod: 'Direct Bank Wire Transfer',
+        paymentReference: 'WIRE-PARTIAL-01',
+      });
+
+      const pdfString = pdf.toString('latin1');
+      expect(pdfString).toContain('(PARTIAL SETTLEMENT)');
+      expect(pdfString).toContain('EUR 1500.00');
+      expect(pdfString).toContain('(Balance Due)');
+      expect(pdfString).toContain('EUR 3000.00');
+      expect(pdfString).toContain('(PENDING ESCROW)');
+    });
+
+    it('renders a dedicated Security Deposit Escrow Receipt distinct from rental revenue', () => {
+      const pngBuffer = createMinimalPng();
+      const logoPng = createMinimalPng();
+      const pdf = createLuxuryReceiptPdf({
+        paymentId: '9a4e11cd-2109-4b3a-8c11-f9201a88c210',
+        paymentType: 'deposit_payment',
+        provider: 'stripe',
+        receiptNumber: 'DEP-2026-000042-9A4E',
+        reservationNumber: 'RES-2026-000042',
+        customerName: 'Alexander Vance',
+        customerEmail: 'alexander.vance@atelier-private.hu',
+        vehicleName: 'Ferrari SF90 Stradale',
+        vehicleValue: '540000.00',
+        licensePlate: 'LC-0001',
+        rentalDays: 3,
+        rentalTotalAmount: '4500.00',
+        rentalPaidAmount: '4500.00',
+        transactionAmount: '6000.00',
+        totalAmount: '6000.00',
+        depositAmount: '6000.00',
+        depositStatus: 'held',
+        depositReceivedAmount: '6000.00',
+        depositOutstandingAmount: '0.00',
+        paymentMethod: 'Credit / Debit Card (Stripe)',
+        paymentReference: 'pi_3Qy987654321RES2026000042-deposit',
+        imageBuffer: pngBuffer,
+        brandLogoBuffer: logoPng,
+      });
+
+      const pdfString = pdf.toString('latin1');
+      expect(pdfString).toMatch(/^%PDF-1\.4/);
+      expect(pdfString).toContain('/Count 1');
+      expect(pdfString).toContain('(OFFICIAL PAYMENT RECEIPT)');
+      expect(pdfString).toContain('(SECURITY DEPOSIT RECEIPT)');
+      expect(pdfString).toContain('(HELD IN ESCROW)');
+      expect(pdfString).toContain('(NON-REVENUE GUARANTEE)');
+      expect(pdfString).toContain('EUR 0.00 \\(Exempt Escrow\\)');
+      expect(pdfString).toContain('EUR 6000.00');
+      expect(pdfString).toContain('EUR 540000.00');
+      expect(pdfString).toContain('(ESCROW VERIFIED)');
+      expect(pdfString).toContain('(Page 1 of 1)');
+    });
+
+    it('renders a Deposit Refund Receipt accurately with net refunded amount and retention reason', () => {
+      const pdf = createLuxuryReceiptPdf({
+        paymentId: '3b12ff00-8833-4a91-8122-001122334455',
+        paymentType: 'deposit_refund',
+        provider: 'manual_agency',
+        receiptNumber: 'DEP-2026-000077-3B12',
+        reservationNumber: 'RES-2026-000077',
+        customerName: 'Claire Moreau',
+        vehicleName: 'Rolls-Royce Ghost Black Badge',
+        rentalTotalAmount: '9600.00',
+        rentalPaidAmount: '9600.00',
+        transactionAmount: '9250.00',
+        totalAmount: '9250.00',
+        depositAmount: '10000.00',
+        depositStatus: 'partially_retained',
+        depositReceivedAmount: '10000.00',
+        depositReleasedAmount: '9250.00',
+        depositRetainedAmount: '750.00',
+        depositRetentionReason: 'Front carbon splitter scuff refinishing',
+        paymentMethod: 'Agency Counter POS Card',
+      });
+
+      const pdfString = pdf.toString('latin1');
+      expect(pdfString).toContain('(DEPOSIT REFUND RECEIPT)');
+      expect(pdfString).toContain('(PARTIAL REFUND SETTLED)');
+      expect(pdfString).toContain('(Net Refunded to Client)');
+      expect(pdfString).toContain('EUR 9250.00');
+      expect(pdfString).toContain('-EUR 750.00');
+      expect(pdfString).toContain('Front carbon splitter scuff refinishing');
+    });
+
+    it('uses unified LUXUAR Car Rental logo and open white car showcase (zero black box) across all 4 PDFs', () => {
+      const pngBuffer = createMinimalPng();
+      const baseOpts = {
+        contractNumber: 'CTR-UNI-01',
+        invoiceNumber: 'INV-UNI-01',
+        reservationNumber: 'RES-UNI-01',
+        customerName: 'Alexander Vance',
+        vehicleName: 'Ferrari SF90 Stradale',
+        licensePlate: 'LC-0001',
+        dailyPrice: '1500.00',
+        totalAmount: '4500.00',
+        depositAmount: '6000.00',
+        rentalDays: 3,
+        imageBuffer: pngBuffer,
+      };
+
+      const docs = [
+        createLuxuryInvoicePdf(baseOpts),
+        createLuxuryContractPdf(baseOpts),
+        createLuxuryReceiptPdf({ ...baseOpts, paymentType: 'rental_payment' }),
+        createLuxuryReceiptPdf({ ...baseOpts, paymentType: 'deposit_payment' }),
+      ];
+
+      for (const buf of docs) {
+        const str = buf.toString('latin1');
+        expect(str).toContain('(L U X U A R)');
+        expect(str).toContain('(PREMIUM CAR RENTAL)');
+        expect(str).not.toContain('0.05 0.055 0.065 rg');
+        expect(str).not.toContain('BUDAPEST AUTOMOTIVE ATELIER');
+        expect(str).not.toContain('P R E M I U M   A U T O M O T I V E   A T E L I E R');
+      }
+    });
   });
 });

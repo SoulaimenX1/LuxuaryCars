@@ -6,7 +6,7 @@ import {
     Req,
     UseGuards,
 } from '@nestjs/common';
-import { RequireMfa } from '../auth/decorators/require-mfa.decorator.js';
+import { RequireFreshStepUp, RequireMfa } from '../auth/decorators/require-mfa.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { MfaGuard } from '../auth/guards/mfa.guard.js';
@@ -21,7 +21,6 @@ interface AuthenticatedRequest {
 @Controller('admin/settings')
 @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
 @Roles(UserRole.ADMIN)
-@RequireMfa()
 export class SettingsController {
     constructor(private readonly settingsService: SettingsService) {}
 
@@ -31,6 +30,8 @@ export class SettingsController {
     }
 
     @Patch()
+    @RequireMfa()
+    @RequireFreshStepUp({ maxAgeSeconds: 120 })
     async updateSettings(
         @Body() body: Partial<PlatformSettingsValues>,
         @Req() req: AuthenticatedRequest,

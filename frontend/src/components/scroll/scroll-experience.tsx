@@ -37,7 +37,7 @@ export default function ScrollExperience() {
       setProgress(0);
     }
 
-    setVisible(scrollY > 280);
+    setVisible(scrollY > 420);
   }, []);
 
   const handleScroll = useCallback(() => {

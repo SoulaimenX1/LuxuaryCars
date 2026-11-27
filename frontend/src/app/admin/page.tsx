@@ -16,6 +16,14 @@ import {
 } from 'lucide-react';
 
 import { buildApiUrl } from '@/lib/api';
+import { adminReservationUrl, adminVehicleUrl } from '@/lib/deep-links';
+import { formatAdminCurrency, formatEnumLabel } from '@/lib/admin-utils';
+import { AppErrorState } from '@/components/ui';
+import VehicleIdentity from '@/components/vehicles/VehicleIdentity';
+import {
+    DashboardHeaderControls,
+    DashboardTelemetryChart,
+} from './DashboardClientWidgets';
 import styles from './admin.module.css';
 
 export const metadata: Metadata = {
@@ -26,10 +34,6 @@ export const metadata: Metadata = {
         follow: false,
     },
 };
-
-// ==========================================================
-// INTERFACES TYPÉES DU BACKEND (DONNÉES AUTHENTIQUES SEULEMENT)
-// ==========================================================
 
 interface BaseSummary {
     vehicles: {
@@ -45,6 +49,13 @@ interface BaseSummary {
     };
 }
 
+interface PeriodComparisonMetric {
+    current: number;
+    previous: number;
+    deltaAbsolute: number;
+    deltaPercent: number | null;
+}
+
 interface FinancialsData {
     currency: 'EUR';
     collectedRevenueEur: number;
@@ -52,9 +63,16 @@ interface FinancialsData {
     verifiedManualRevenueEur: number;
     contractedRevenueEur: number;
     pendingPipelineEur: number;
+    refundedEur?: number;
     depositsHeldEur: number;
     averageRentalValueEur: number | null;
     averageRentalDurationDays: number | null;
+    comparisons?: {
+        collectedRevenue: PeriodComparisonMetric;
+        contractedRevenue: PeriodComparisonMetric;
+        reservationsCount: PeriodComparisonMetric;
+        confirmedReservationsCount: PeriodComparisonMetric;
+    };
 }
 
 interface ReservationAnalyticsData {
@@ -80,6 +98,12 @@ interface TimeSeriesPoint {
 
 interface UpcomingReservation {
     reservationNumber: string;
+    vehicleId?: string | null;
+    brandId?: string | null;
+    brandName?: string | null;
+    modelName?: string | null;
+    brandLogoUrl?: string | null;
+    imageUrl?: string | null;
     vehicleLabel: string;
     categoryName: string;
     status: string;
@@ -103,6 +127,8 @@ interface VehiclePerformance {
     vehicleId: string;
     brandName: string;
     modelName: string;
+    brandLogoUrl?: string | null;
+    imageUrl?: string | null;
     categoryName: string;
     status: string;
     totalReservations: number;
@@ -110,8 +136,26 @@ interface VehiclePerformance {
     collectedRevenueEur: number;
 }
 
+interface AgencyPerformanceItem {
+    locationId: string;
+    code: string;
+    name: string;
+    city: string;
+    assignedVehiclesCount: number;
+    reservationsCount: number;
+    confirmedCount: number;
+    collectedRevenueEur: number;
+    contractedRevenueEur: number;
+}
+
 interface IntelligenceReport {
     generatedAt: string;
+    period?: {
+        from: string;
+        to: string;
+        daysCount: number;
+        granularity: string;
+    };
     systemSnapshot: BaseSummary;
     financials: FinancialsData;
     reservations: ReservationAnalyticsData;
@@ -122,6 +166,7 @@ interface IntelligenceReport {
         overallUtilizationRatePercent: number | null;
         topRevenueVehicles: VehiclePerformance[];
     };
+    agencies?: AgencyPerformanceItem[];
     upcomingReservations: UpcomingReservation[];
     operationalHighlights: OperationalHighlight[];
 }
@@ -137,20 +182,14 @@ interface DynamicPricingStatus {
 interface LoadedDashboardState {
     summary: BaseSummary;
     intelligence: IntelligenceReport | null;
+    intelligenceDegraded: boolean;
     pricing: DynamicPricingStatus | null;
+    pricingDegraded: boolean;
 }
 
-// ==========================================================
-// UTILITAIRES DE FORMATAGE
-// ==========================================================
-
-function formatCurrency(amountEur: number | null | undefined): string {
+function formatCurrency(amountEur: number | null | undefined, digits = 0): string {
     if (typeof amountEur !== 'number' || !Number.isFinite(amountEur)) return '—';
-    return new Intl.NumberFormat('en-US', {
-        style: 'currency',
-        currency: 'EUR',
-        maximumFractionDigits: 0,
-    }).format(amountEur);
+    return formatAdminCurrency(amountEur, 'EUR', digits);
 }
 
 function formatPercent(val: number | null | undefined): string {
@@ -158,12 +197,21 @@ function formatPercent(val: number | null | undefined): string {
     return `${val.toFixed(1)}%`;
 }
 
+function formatDeltaBadge(metric?: PeriodComparisonMetric | null): string | null {
+    if (!metric || metric.deltaPercent === null || !Number.isFinite(metric.deltaPercent)) {
+        return null;
+    }
+    const rounded = metric.deltaPercent.toFixed(1);
+    return metric.deltaPercent >= 0 ? `+${rounded}% vs prior` : `${rounded}% vs prior`;
+}
+
+const SHORT_MONTH_DAY_FMT = new Intl.DateTimeFormat('en-GB', { month: 'short', day: 'numeric' });
+
 function formatDateRange(pickupIso: string, returnIso: string): string {
     try {
         const p = new Date(pickupIso);
         const r = new Date(returnIso);
-        const opt: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
-        return `${p.toLocaleDateString('en-US', opt)} – ${r.toLocaleDateString('en-US', opt)}`;
+        return `${SHORT_MONTH_DAY_FMT.format(p)} – ${SHORT_MONTH_DAY_FMT.format(r)}`;
     } catch {
         return 'Dates unconfirmed';
     }
@@ -177,6 +225,8 @@ function formatStatusLabel(raw: string): { label: string; styleClass: string } {
             return { label: 'Awaiting Payment', styleClass: styles.badgePayment };
         case 'active_rental':
             return { label: 'Active on Road', styleClass: styles.badgeActive };
+        case 'converted':
+            return { label: 'Rental Active', styleClass: styles.badgeActive };
         case 'confirmed':
             return { label: 'Confirmed', styleClass: styles.badgeConfirmed };
         case 'completed':
@@ -186,16 +236,37 @@ function formatStatusLabel(raw: string): { label: string; styleClass: string } {
             return { label: 'Cancelled', styleClass: styles.badgeCancelled };
         case 'rejected':
             return { label: 'Rejected', styleClass: styles.badgeRejected };
+        case 'no_show':
+            return { label: 'No Show', styleClass: styles.badgeRejected };
         default:
-            return { label: raw.replace(/_/g, ' '), styleClass: styles.badgeNeutral };
+            return { label: formatEnumLabel(raw), styleClass: styles.badgeNeutral };
     }
 }
 
-// ==========================================================
-// CHARGEMENT CÔTÉ SERVEUR (AUTORITATIF & SANS LATENCE CLIENT)
-// ==========================================================
+function resolveHighlightHref(highlight: OperationalHighlight): string {
+    const key = `${highlight.id} ${highlight.title}`.toLowerCase();
+    if (key.includes('maintenance') || key.includes('fleet')) {
+        return key.includes('maintenance') ? '/admin/maintenance' : '/admin/vehicles';
+    }
+    if (key.includes('payment') || key.includes('revenue') || key.includes('deposit')) {
+        return '/admin/finance?tab=requests';
+    }
+    if (key.includes('overdue') || key.includes('return')) {
+        return '/admin/rentals?filter=overdue';
+    }
+    if (key.includes('pending') || key.includes('approval') || key.includes('risk')) {
+        return '/admin/reservations?status=pending';
+    }
+    return '/admin/reservations';
+}
 
-async function fetchDashboardData(): Promise<LoadedDashboardState> {
+function buildIsoDateOffset(daysOffset: number): string {
+    const d = new Date();
+    d.setUTCDate(d.getUTCDate() + daysOffset);
+    return d.toISOString().slice(0, 10);
+}
+
+async function fetchDashboardData(windowDays: 7 | 30 | 90): Promise<LoadedDashboardState> {
     const token = await resolveAccessToken();
     if (!token) {
         redirect('/login');
@@ -206,13 +277,24 @@ async function fetchDashboardData(): Promise<LoadedDashboardState> {
         'Cache-Control': 'no-store',
     };
 
+    const toDate = buildIsoDateOffset(0);
+    const fromDate = buildIsoDateOffset(-(windowDays - 1));
+    const granularity = windowDays === 90 ? 'week' : 'day';
+    const intelligenceQs = new URLSearchParams({
+        from: fromDate,
+        to: toDate,
+        granularity,
+    }).toString();
+
     const [summaryRes, intelligenceRes, pricingRes] = await Promise.allSettled([
         fetch(buildApiUrl('/dashboard/admin'), { headers, cache: 'no-store' }),
-        fetch(buildApiUrl('/dashboard/admin/intelligence'), { headers, cache: 'no-store' }),
+        fetch(buildApiUrl(`/dashboard/admin/intelligence?${intelligenceQs}`), {
+            headers,
+            cache: 'no-store',
+        }),
         fetch(buildApiUrl('/admin/pricing/status'), { headers, cache: 'no-store' }),
     ]);
 
-    // Summary est le fondement strict
     if (summaryRes.status !== 'fulfilled' || !summaryRes.value.ok) {
         if (summaryRes.status === 'fulfilled' && summaryRes.value.status === 401) {
             redirect('/login');
@@ -226,52 +308,65 @@ async function fetchDashboardData(): Promise<LoadedDashboardState> {
     const summary: BaseSummary = await summaryRes.value.json();
 
     let intelligence: IntelligenceReport | null = null;
+    let intelligenceDegraded = false;
     if (intelligenceRes.status === 'fulfilled' && intelligenceRes.value.ok) {
         try {
             intelligence = await intelligenceRes.value.json();
         } catch {
             intelligence = null;
+            intelligenceDegraded = true;
         }
+    } else {
+        intelligenceDegraded = true;
     }
 
     let pricing: DynamicPricingStatus | null = null;
+    let pricingDegraded = false;
     if (pricingRes.status === 'fulfilled' && pricingRes.value.ok) {
         try {
             pricing = await pricingRes.value.json();
         } catch {
             pricing = null;
+            pricingDegraded = true;
         }
+    } else {
+        pricingDegraded = true;
     }
 
-    return { summary, intelligence, pricing };
+    return { summary, intelligence, intelligenceDegraded, pricing, pricingDegraded };
 }
 
-// ==========================================================
-// COMPOSANT PRINCIPAL DE L'EXECUTIVE CONSOLE
-// ==========================================================
+export default async function AdminDashboardPage({
+    searchParams,
+}: {
+    searchParams?: Promise<{ days?: string }>;
+}) {
+    const resolvedSearch = searchParams ? await searchParams : {};
+    const parsedDays = Number(resolvedSearch?.days);
+    const windowDays: 7 | 30 | 90 =
+        parsedDays === 7 || parsedDays === 90 ? parsedDays : 30;
 
-export default async function AdminDashboardPage() {
     let data: LoadedDashboardState;
     try {
-        data = await fetchDashboardData();
+        data = await fetchDashboardData(windowDays);
     } catch (err: unknown) {
         return (
-            <main className={styles.errorContainer}>
-                <div className={styles.errorCard}>
-                    <span className={styles.eyebrow}>CRITICAL ERROR</span>
-                    <h1>Executive Dashboard Unavailable</h1>
-                    <p>{err instanceof Error ? err.message : 'Telemetry service unavailable'}</p>
-                    <Link href="/admin" className={styles.retryBtn}>
-                        Refresh Console
-                    </Link>
-                </div>
+            <main className={styles.executiveWorkspace}>
+                <AppErrorState
+                    title="Executive Dashboard Unavailable"
+                    message={err instanceof Error ? err.message : 'Telemetry service unavailable'}
+                    action={
+                        <Link href="/admin" className={styles.retryBtn}>
+                            Refresh Console
+                        </Link>
+                    }
+                />
             </main>
         );
     }
 
-    const { summary, intelligence, pricing } = data;
+    const { summary, intelligence, intelligenceDegraded, pricing, pricingDegraded } = data;
 
-    // Métriques clés
     const vehiclesTotal = summary.vehicles.total;
     const vehiclesActive = summary.vehicles.byStatus.active ?? 0;
     const vehiclesReserve = summary.vehicles.byStatus.inactive ?? 0;
@@ -281,111 +376,84 @@ export default async function AdminDashboardPage() {
     const resByStatus = summary.reservations.byStatus;
     const resPending = resByStatus.pending ?? 0;
     const resAwaitingPayment = resByStatus.awaiting_payment ?? 0;
-    const resActiveRental = resByStatus.active_rental ?? 0;
+    const resActiveRental = (resByStatus.active_rental ?? 0) + (resByStatus.converted ?? 0);
     const resConfirmed = resByStatus.confirmed ?? 0;
     const resCompleted = resByStatus.completed ?? 0;
-    const resCancelled = (resByStatus.cancelled ?? 0) + (resByStatus.cancelled_unpaid ?? 0);
+    const resCancelled =
+        (resByStatus.cancelled ?? 0) +
+        (resByStatus.cancelled_unpaid ?? 0) +
+        (resByStatus.expired ?? 0) +
+        (resByStatus.no_show ?? 0);
     const resRejected = resByStatus.rejected ?? 0;
     const urgentActionsCount = resPending + resAwaitingPayment;
 
     const customersTotal = summary.customers.total;
 
-    // Financials
     const financials = intelligence?.financials;
-    const collectedRevenue = financials?.collectedRevenueEur ?? 0;
-    const contractedRevenue = financials?.contractedRevenueEur ?? 0;
-    const pendingPipeline = financials?.pendingPipelineEur ?? 0;
-    const depositsHeld = financials?.depositsHeldEur ?? 0;
+    const collectedRevenue = financials?.collectedRevenueEur ?? null;
+    const contractedRevenue = financials?.contractedRevenueEur ?? null;
+    const pendingPipeline = financials?.pendingPipelineEur ?? null;
+    const depositsHeld = financials?.depositsHeldEur ?? null;
     const conversionRate = intelligence?.reservations.conversionRatePercent ?? null;
     const utilizationRate = intelligence?.fleetUtilization?.overallUtilizationRatePercent ?? null;
 
-    // Time series (30 jours) pour le graphique SVG autoritatif
+    const periodTotalBookings = intelligence?.reservations.totalInPeriod ?? null;
+    const periodConfirmedBookings = intelligence?.reservations.confirmedOrCompletedCount ?? null;
+    const revenueDelta = formatDeltaBadge(financials?.comparisons?.collectedRevenue);
+    const bookingsDelta = formatDeltaBadge(financials?.comparisons?.reservationsCount);
+
     const timeSeries = intelligence?.timeSeries ?? [];
     const hasTimeSeriesData = timeSeries.length > 0;
-    const maxDayCount = Math.max(...timeSeries.map((t) => t.reservationsCount), 4);
+    const upcomingList = intelligence?.upcomingReservations ?? [];
 
-    // Calcul des coordonnées SVG pour la courbe de réservation
-    const chartW = 560;
-    const chartH = 140;
-    const padX = 24;
-    const padY = 16;
-    const innerW = chartW - padX * 2;
-    const innerH = chartH - padY * 2;
-
-    const points = timeSeries.map((t, idx) => {
-        const x = padX + (idx / Math.max(timeSeries.length - 1, 1)) * innerW;
-        const y = chartH - padY - (t.reservationsCount / maxDayCount) * innerH;
-        return { x, y, ...t };
-    });
-
-    const pathD = points.length > 0
-        ? points.reduce((acc, pt, i) => `${acc} ${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`, '')
-        : '';
-
-    const areaD = points.length > 0
-        ? `${pathD} L ${points[points.length - 1].x.toFixed(1)} ${chartH - padY} L ${points[0].x.toFixed(1)} ${chartH - padY} Z`
-        : '';
-
-    // Status breakdown pour la barre de distribution proportionnelle
     const totalStatusItems = Math.max(resTotal, 1);
     const statusSegments = [
-        { label: 'Completed', count: resCompleted, color: 'var(--success-text)', bg: 'var(--success)' },
-        { label: 'Active on Road', count: resActiveRental, color: '#3b82f6', bg: '#2563eb' },
-        { label: 'Confirmed', count: resConfirmed, color: '#10b981', bg: '#059669' },
-        { label: 'Pending Review', count: resPending, color: 'var(--gold-text)', bg: 'var(--champagne)' },
-        { label: 'Awaiting Payment', count: resAwaitingPayment, color: '#f59e0b', bg: '#d97706' },
-        { label: 'Cancelled / Expired', count: resCancelled, color: 'var(--muted)', bg: 'var(--line-strong)' },
-        { label: 'Rejected', count: resRejected, color: 'var(--danger-text)', bg: 'var(--danger)' },
+        { label: 'Completed', count: resCompleted, bg: 'var(--admin-success-ink, var(--success))' },
+        { label: 'Active Rental', count: resActiveRental, bg: 'var(--info-text, #2563eb)' },
+        { label: 'Confirmed', count: resConfirmed, bg: 'var(--gold-text)' },
+        { label: 'Pending Review', count: resPending, bg: 'var(--champagne)' },
+        { label: 'Awaiting Payment', count: resAwaitingPayment, bg: 'var(--admin-warning-ink)' },
+        { label: 'Cancelled / Expired', count: resCancelled, bg: 'var(--line-strong)' },
+        { label: 'Rejected', count: resRejected, bg: 'var(--admin-danger-ink, var(--danger))' },
     ].filter((s) => s.count > 0);
 
     const isPricingActive = Boolean(pricing?.enabled);
+    const activeRuleLabels = Object.entries(pricing?.activeRules ?? {})
+        .filter(([, enabled]) => Boolean(enabled))
+        .map(([key]) => formatEnumLabel(key));
+
+    const primaryAgency = intelligence?.agencies?.[0];
 
     return (
         <main className={styles.executiveWorkspace}>
-
-            {/* ================================================= */}
-            {/* 1. EXECUTIVE OVERVIEW HEADER                      */}
-            {/* ================================================= */}
             <header className={styles.executiveHeader}>
                 <div className={styles.headerTitleBlock}>
-                    <div className={styles.headerEyebrowRow}>
-                        <span className={styles.headerEyebrow}>MAISON EXECUTIVE CONSOLE</span>
-                        <span className={styles.headerSeparator} />
-                        <span className={styles.headerAgency}>BUDAPEST HEADQUARTERS</span>
-                    </div>
+                    {primaryAgency && (
+                        <div className={styles.headerEyebrowRow}>
+                            <span className={styles.headerAgency}>{`${primaryAgency.name} · ${primaryAgency.city}`}</span>
+                        </div>
+                    )}
 
                     <h1 className={styles.executiveTitle}>
                         Executive <em>Overview</em>
                     </h1>
-
-                    <p className={styles.executiveSubtitle}>
-                        Authoritative fleet telemetry, verified reservation lifecycle, and real-time revenue analytics.
-                    </p>
                 </div>
 
                 <div className={styles.headerActionPills}>
-                    <div className={styles.agencyPill} title="Single Agency Model">
-                        <span className={styles.pulseGreen} />
-                        <span>HQ Budapest · Single Agency</span>
-                    </div>
-
-                    <Link href="/admin/availability" className={styles.headerPillLink}>
-                        <CalendarCheck size={14} />
-                        <span>Availability Grid</span>
-                        <ArrowUpRight size={13} />
-                    </Link>
-
-                    <Link href="/admin/pricing" className={styles.headerPillLink}>
-                        <TrendingUp size={14} />
-                        <span>Pricing &amp; Intelligence</span>
-                        <ArrowUpRight size={13} />
-                    </Link>
+                    <DashboardHeaderControls
+                        windowDays={windowDays}
+                        upcomingReservations={upcomingList}
+                    />
                 </div>
             </header>
 
-            {/* ================================================= */}
-            {/* 2. CONCISE DYNAMIC PRICING STATUS (STEP 2: 8 & 9) */}
-            {/* ================================================= */}
+            {(intelligenceDegraded || pricingDegraded) && (
+                <section className={styles.degradedTelemetryBanner} role="status">
+                    <AlertCircle size={16} aria-hidden="true" />
+                    <span>Telemetry offline · baseline counts only.</span>
+                </section>
+            )}
+
             <section className={styles.pricingBannerCard} aria-label="Dynamic Pricing Status">
                 <div className={styles.pricingBannerLeft}>
                     <div className={`${styles.pricingIconRing} ${isPricingActive ? styles.ringActive : styles.ringInactive}`}>
@@ -394,54 +462,57 @@ export default async function AdminDashboardPage() {
 
                     <div className={styles.pricingBannerInfo}>
                         <div className={styles.pricingBadgeRow}>
-                            <span className={styles.pricingSectionLabel}>REVENUE AUTOMATION ENGINE</span>
-                            {isPricingActive ? (
+                            <span className={styles.pricingSectionLabel}>PRICING ENGINE</span>
+                            {pricingDegraded ? (
+                                <span className={styles.pricingPillInactive}>
+                                    <span className={styles.neutralDot} /> UNAVAILABLE
+                                </span>
+                            ) : isPricingActive ? (
                                 <span className={styles.pricingPillActive}>
-                                    <span className={styles.pulseDot} /> LIVE DYNAMIC RATES ACTIVE
+                                    <span className={styles.liveStatusDot} /> LIVE
                                 </span>
                             ) : (
                                 <span className={styles.pricingPillInactive}>
-                                    <span className={styles.neutralDot} /> STANDARD CATALOG RATES ONLY
+                                    <span className={styles.neutralDot} /> STANDARD
                                 </span>
                             )}
                         </div>
 
-                        <p className={styles.pricingBannerDesc}>
-                            {isPricingActive
-                                ? 'Seasonal multipliers, weekend prime adjustments, and duration privileges actively enforced across customer quotes.'
-                                : 'Dynamic adjustments currently suspended. Standard fixed daily catalog rates strictly enforced across all bookings.'}
-                        </p>
+                        <div className={styles.pricingRuleTags}>
+                            {isPricingActive && activeRuleLabels.length > 0 ? (
+                                activeRuleLabels.map((ruleName) => (
+                                    <span key={ruleName}>{ruleName}</span>
+                                ))
+                            ) : (
+                                <span>Standard rates</span>
+                            )}
+                        </div>
                     </div>
                 </div>
 
                 <div className={styles.pricingBannerRight}>
                     <Link href="/admin/pricing" className={styles.pricingConfigureBtn}>
-                        <span>Manage Pricing Settings</span>
+                        <span>Pricing</span>
                         <ArrowRight size={14} />
                     </Link>
                 </div>
             </section>
 
-            {/* ================================================= */}
-            {/* 3. COMPACT EXECUTIVE METRIC CARDS (STEP 2: 2 & 3) */}
-            {/* ================================================= */}
             <section className={styles.metricsGrid} aria-label="Executive Key Performance Indicators">
-
-                {/* KPI 1: FLEET MANAGEMENT */}
                 <Link href="/admin/vehicles" className={styles.kpiCard}>
                     <div className={styles.kpiCardHeader}>
-                        <span className={styles.kpiCategory}>FLEET CAPACITY</span>
+                        <span className={styles.kpiCategory}>FLEET</span>
                         <div className={styles.kpiIconBox}>
                             <Car size={16} />
                         </div>
                     </div>
                     <div className={styles.kpiPrimaryRow}>
                         <strong className={styles.kpiValue}>{vehiclesActive}</strong>
-                        <span className={styles.kpiTotal}>/ {vehiclesTotal} vehicles</span>
+                        <span className={styles.kpiTotal}>/ {vehiclesTotal}</span>
                     </div>
                     <div className={styles.kpiFooter}>
                         <span className={styles.kpiContext}>
-                            {vehiclesReserve} reserve · {vehiclesMaintenance} maintenance
+                            {vehiclesReserve} res · {vehiclesMaintenance} maint
                         </span>
                         <span className={styles.kpiLinkArrow}>
                             <ArrowRight size={12} />
@@ -449,21 +520,22 @@ export default async function AdminDashboardPage() {
                     </div>
                 </Link>
 
-                {/* KPI 2: RESERVATIONS */}
                 <Link href="/admin/reservations" className={styles.kpiCard}>
                     <div className={styles.kpiCardHeader}>
-                        <span className={styles.kpiCategory}>TOTAL BOOKINGS</span>
+                        <span className={styles.kpiCategory}>BOOKINGS</span>
                         <div className={styles.kpiIconBox}>
                             <CalendarCheck size={16} />
                         </div>
                     </div>
                     <div className={styles.kpiPrimaryRow}>
                         <strong className={styles.kpiValue}>{resTotal}</strong>
-                        <span className={styles.kpiMetaLabel}>reservations logged</span>
+                        <span className={styles.kpiMetaLabel}>
+                            {bookingsDelta ?? `${windowDays}d: ${periodTotalBookings ?? '—'}`}
+                        </span>
                     </div>
                     <div className={styles.kpiFooter}>
                         <span className={styles.kpiContext}>
-                            {resConfirmed + resCompleted + resActiveRental} confirmed/active · {formatPercent(conversionRate)} conversion
+                            {resConfirmed + resCompleted + resActiveRental} confirmed · {formatPercent(conversionRate)}
                         </span>
                         <span className={styles.kpiLinkArrow}>
                             <ArrowRight size={12} />
@@ -471,25 +543,24 @@ export default async function AdminDashboardPage() {
                     </div>
                 </Link>
 
-                {/* KPI 3: PENDING OPERATIONAL ACTIONS */}
                 <Link
                     href="/admin/reservations?status=pending"
                     className={`${styles.kpiCard} ${urgentActionsCount > 0 ? styles.kpiCardAlert : ''}`}
-                    title="View filtered pending reservations in management console"
+                    title="Pending reservations"
                 >
                     <div className={styles.kpiCardHeader}>
-                        <span className={styles.kpiCategory}>PENDING OPERATIONS</span>
+                        <span className={styles.kpiCategory}>PENDING</span>
                         <div className={`${styles.kpiIconBox} ${urgentActionsCount > 0 ? styles.kpiIconAlert : ''}`}>
                             <AlertCircle size={16} />
                         </div>
                     </div>
                     <div className={styles.kpiPrimaryRow}>
                         <strong className={styles.kpiValue}>{urgentActionsCount}</strong>
-                        <span className={styles.kpiMetaLabel}>urgent actions</span>
+                        <span className={styles.kpiMetaLabel}>queue</span>
                     </div>
                     <div className={styles.kpiFooter}>
                         <span className={styles.kpiContext}>
-                            {resPending} pending approval · {resAwaitingPayment} awaiting payment
+                            {resPending} approval · {resAwaitingPayment} payment
                         </span>
                         <span className={styles.kpiLinkArrow}>
                             <ArrowRight size={12} />
@@ -497,20 +568,20 @@ export default async function AdminDashboardPage() {
                     </div>
                 </Link>
 
-                {/* KPI 4: VERIFIED CASH REVENUE */}
                 <Link
                     href="/admin/finance?tab=transactions"
                     className={styles.kpiCard}
                     title="View verified revenue and transactions in Finance"
                 >
                     <div className={styles.kpiCardHeader}>
-                        <span className={styles.kpiCategory}>VERIFIED CASH REVENUE</span>
+                        <span className={styles.kpiCategory}>VERIFIED REVENUE ({windowDays}D)</span>
                         <div className={styles.kpiIconBox}>
                             <CreditCard size={16} />
                         </div>
                     </div>
                     <div className={styles.kpiPrimaryRow}>
                         <strong className={styles.kpiValue}>{formatCurrency(collectedRevenue)}</strong>
+                        {revenueDelta && <span className={styles.kpiMetaLabel}>{revenueDelta}</span>}
                     </div>
                     <div className={styles.kpiFooter}>
                         <span className={styles.kpiContext}>
@@ -522,10 +593,9 @@ export default async function AdminDashboardPage() {
                     </div>
                 </Link>
 
-                {/* KPI 5: CONTRACTED PIPELINE & DEPOSITS */}
                 <Link href="/admin/finance" className={styles.kpiCard}>
                     <div className={styles.kpiCardHeader}>
-                        <span className={styles.kpiCategory}>CONTRACTED VALUE</span>
+                        <span className={styles.kpiCategory}>CONTRACTED VALUE ({windowDays}D)</span>
                         <div className={styles.kpiIconBox}>
                             <TrendingUp size={16} />
                         </div>
@@ -543,7 +613,6 @@ export default async function AdminDashboardPage() {
                     </div>
                 </Link>
 
-                {/* KPI 6: CLIENT BASE */}
                 <Link href="/admin/customers" className={styles.kpiCard}>
                     <div className={styles.kpiCardHeader}>
                         <span className={styles.kpiCategory}>CUSTOMER ACCOUNTS</span>
@@ -557,114 +626,68 @@ export default async function AdminDashboardPage() {
                     </div>
                     <div className={styles.kpiFooter}>
                         <span className={styles.kpiContext}>
-                            Private client roster · 100% verified KYC
+                            {periodTotalBookings !== null
+                                ? `${periodTotalBookings} bookings in last ${windowDays} days`
+                                : 'Inspect CRM profiles & licences'}
                         </span>
                         <span className={styles.kpiLinkArrow}>
                             <ArrowRight size={12} />
                         </span>
                     </div>
                 </Link>
-
             </section>
 
-            {/* ================================================= */}
-            {/* 4. REAL CHARTS SECTION: TREND & STATUS (STEP 2: 5)*/}
-            {/* ================================================= */}
             <section className={styles.chartsSplitGrid} aria-label="Authoritative Charts">
-
-                {/* CHART A: 30-DAY BOOKING TELEMETRY (SVG) */}
                 <div className={styles.chartPanel}>
                     <div className={styles.chartPanelHeader}>
                         <div>
-                            <span className={styles.panelEyebrow}>EMPIRICAL BOOKING TELEMETRY</span>
-                            <h2 className={styles.panelTitle}>30-Day Activity & Demand Curve</h2>
+                            <h2 className={styles.panelTitle}>{windowDays}-Day Activity &amp; Demand Curve</h2>
                         </div>
                         <Link
                             href="/admin/pricing#insights"
                             className={styles.chartHeaderBadgeLink}
                             title="Open Pricing & Intelligence"
                         >
-                            <span>30 Days Tracked</span>
+                            <span>{windowDays} Days Tracked</span>
                             <ArrowUpRight size={12} />
                         </Link>
                     </div>
 
-                    <p className={styles.chartPanelDesc}>
-                        Real daily booking counts registered in PostgreSQL. Reflects verified customer demand and reservation creations.
-                    </p>
-
                     {hasTimeSeriesData ? (
                         <div className={styles.svgChartContainer}>
-                            <svg
-                                viewBox={`0 0 ${chartW} ${chartH}`}
-                                className={styles.chartSvg}
-                                preserveAspectRatio="none"
-                                role="img"
-                                aria-label="30-Day Booking Curve"
-                            >
-                                <defs>
-                                    <linearGradient id="champagneGradient" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="0%" stopColor="var(--champagne)" stopOpacity="0.32" />
-                                        <stop offset="85%" stopColor="var(--champagne)" stopOpacity="0.04" />
-                                        <stop offset="100%" stopColor="var(--champagne)" stopOpacity="0" />
-                                    </linearGradient>
-                                </defs>
-
-                                {/* Guide horizontal lines */}
-                                <line x1={padX} y1={padY} x2={chartW - padX} y2={padY} stroke="var(--line-soft)" strokeDasharray="3 3" />
-                                <line x1={padX} y1={chartH / 2} x2={chartW - padX} y2={chartH / 2} stroke="var(--line-soft)" strokeDasharray="3 3" />
-                                <line x1={padX} y1={chartH - padY} x2={chartW - padX} y2={chartH - padY} stroke="var(--line)" />
-
-                                {/* Area fill */}
-                                <path d={areaD} fill="url(#champagneGradient)" />
-
-                                {/* Line stroke */}
-                                <path
-                                    d={pathD}
-                                    fill="none"
-                                    stroke="var(--champagne)"
-                                    strokeWidth="2.4"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                />
-
-                                {/* Points on non-zero days */}
-                                {points.filter((p) => p.reservationsCount > 0).map((pt, idx) => (
-                                    <g key={`pt-${idx}`}>
-                                        <circle
-                                            cx={pt.x}
-                                            cy={pt.y}
-                                            r="4"
-                                            fill="var(--white)"
-                                            stroke="var(--champagne)"
-                                            strokeWidth="2.2"
-                                        />
-                                    </g>
-                                ))}
-                            </svg>
+                            <DashboardTelemetryChart
+                                timeSeries={timeSeries}
+                                windowDays={windowDays}
+                            />
 
                             <div className={styles.chartDateAxis}>
-                                <span>{timeSeries[0]?.label ?? 'Day 1'}</span>
-                                <span>{timeSeries[Math.floor(timeSeries.length / 2)]?.label ?? 'Day 15'}</span>
-                                <span>{timeSeries[timeSeries.length - 1]?.label ?? 'Day 30'}</span>
+                                <span>{timeSeries[0]?.label ?? 'Start'}</span>
+                                <span>{timeSeries[Math.floor(timeSeries.length / 2)]?.label ?? 'Mid'}</span>
+                                <span>{timeSeries[timeSeries.length - 1]?.label ?? 'Latest'}</span>
                             </div>
 
                             <div className={styles.chartSummaryFooter}>
                                 <div className={styles.chartSummaryItem}>
-                                    <span className={styles.summaryLabel}>30-DAY BOOKINGS</span>
-                                    <strong className={styles.summaryVal}>{resTotal}</strong>
+                                    <span className={styles.summaryLabel}>{windowDays}-DAY BOOKINGS</span>
+                                    <strong className={styles.summaryVal}>
+                                        {periodTotalBookings !== null ? periodTotalBookings : '—'}
+                                    </strong>
                                 </div>
                                 <div className={styles.chartSummaryItem}>
-                                    <span className={styles.summaryLabel}>CONFIRMED</span>
-                                    <strong className={styles.summaryVal}>{resConfirmed + resCompleted}</strong>
+                                    <span className={styles.summaryLabel}>CONFIRMED ({windowDays}D)</span>
+                                    <strong className={styles.summaryVal}>
+                                        {periodConfirmedBookings !== null ? periodConfirmedBookings : '—'}
+                                    </strong>
                                 </div>
                                 <div className={styles.chartSummaryItem}>
-                                    <span className={styles.summaryLabel}>COLLECTED REVENUE</span>
+                                    <span className={styles.summaryLabel}>COLLECTED ({windowDays}D)</span>
                                     <strong className={styles.summaryVal}>{formatCurrency(collectedRevenue)}</strong>
                                 </div>
                                 <div className={styles.chartSummaryItem}>
-                                    <span className={styles.summaryLabel}>AVG. DAILY RATE</span>
-                                    <strong className={styles.summaryVal}>{formatCurrency(financials?.averageRentalValueEur)}</strong>
+                                    <span className={styles.summaryLabel}>AVG. RENTAL VALUE</span>
+                                    <strong className={styles.summaryVal}>
+                                        {formatCurrency(financials?.averageRentalValueEur, 2)}
+                                    </strong>
                                 </div>
                             </div>
                         </div>
@@ -676,11 +699,9 @@ export default async function AdminDashboardPage() {
                     )}
                 </div>
 
-                {/* CHART B: RESERVATION LIFECYCLE DISTRIBUTION */}
                 <div className={styles.chartPanel}>
                     <div className={styles.chartPanelHeader}>
                         <div>
-                            <span className={styles.panelEyebrow}>LIFECYCLE TELEMETRY</span>
                             <h2 className={styles.panelTitle}>Reservation Status Distribution</h2>
                         </div>
                         <Link
@@ -693,17 +714,12 @@ export default async function AdminDashboardPage() {
                         </Link>
                     </div>
 
-                    <p className={styles.chartPanelDesc}>
-                        Comprehensive breakdown of all reservation lifecycle states from initial customer checkout to completion.
-                    </p>
-
-                    {/* Proportional Multi-Segment Progress Bar */}
                     <div className={styles.distributionBarContainer} role="progressbar" aria-label="Status Distribution">
-                        {statusSegments.map((seg, idx) => {
+                        {statusSegments.map((seg) => {
                             const pct = ((seg.count / totalStatusItems) * 100).toFixed(1);
                             return (
                                 <div
-                                    key={idx}
+                                    key={seg.label}
                                     className={styles.distributionBarSegment}
                                     style={{ width: `${pct}%`, backgroundColor: seg.bg }}
                                     title={`${seg.label}: ${seg.count} (${pct}%)`}
@@ -712,12 +728,11 @@ export default async function AdminDashboardPage() {
                         })}
                     </div>
 
-                    {/* Status Legend & Breakdown Roster */}
                     <div className={styles.statusLegendRoster}>
-                        {statusSegments.map((seg, idx) => {
+                        {statusSegments.map((seg) => {
                             const pct = ((seg.count / totalStatusItems) * 100).toFixed(1);
                             return (
-                                <div key={idx} className={styles.legendRow}>
+                                <div key={seg.label} className={styles.legendRow}>
                                     <div className={styles.legendRowLeft}>
                                         <span className={styles.legendDot} style={{ backgroundColor: seg.bg }} />
                                         <span className={styles.legendName}>{seg.label}</span>
@@ -731,12 +746,11 @@ export default async function AdminDashboardPage() {
                         })}
                     </div>
 
-                    {/* Conversion & Cancellation Rate Footer */}
                     <div className={styles.conversionFooter}>
                         <div className={styles.conversionBox}>
                             <CheckCircle2 size={15} className={styles.successIcon} />
                             <div>
-                                <span className={styles.convLabel}>CONVERSION RATE</span>
+                                <span className={styles.convLabel}>CONVERSION ({windowDays}D)</span>
                                 <strong className={styles.convValue}>{formatPercent(conversionRate)}</strong>
                             </div>
                         </div>
@@ -744,8 +758,10 @@ export default async function AdminDashboardPage() {
                         <div className={styles.conversionBox}>
                             <AlertCircle size={15} className={styles.warningIcon} />
                             <div>
-                                <span className={styles.convLabel}>CANCELLATION RATE</span>
-                                <strong className={styles.convValue}>{formatPercent(intelligence?.reservations.cancellationRatePercent)}</strong>
+                                <span className={styles.convLabel}>CANCELLATION ({windowDays}D)</span>
+                                <strong className={styles.convValue}>
+                                    {formatPercent(intelligence?.reservations.cancellationRatePercent)}
+                                </strong>
                             </div>
                         </div>
 
@@ -753,53 +769,48 @@ export default async function AdminDashboardPage() {
                             <div className={styles.conversionBox}>
                                 <Car size={15} className={styles.neutralIcon} />
                                 <div>
-                                    <span className={styles.convLabel}>FLEET UTILIZATION</span>
+                                    <span className={styles.convLabel}>UTILIZATION ({windowDays}D)</span>
                                     <strong className={styles.convValue}>{formatPercent(utilizationRate)}</strong>
                                 </div>
                             </div>
                         )}
                     </div>
                 </div>
-
             </section>
 
-            {/* ================================================= */}
-            {/* 5. RECENT RESERVATIONS & OPERATIONAL ACTIONS      */}
-            {/* ================================================= */}
             <section className={styles.operationalGrid} aria-label="Operational Actions & Roster">
-
-                {/* SECTION A: RECENT & UPCOMING BOOKINGS */}
                 <div className={styles.actionPanel}>
                     <div className={styles.actionPanelHeader}>
                         <div>
-                            <span className={styles.panelEyebrow}>IMMOBILISATION ROSTER</span>
-                            <h2 className={styles.panelTitle}>Recent & Upcoming Bookings</h2>
+                            <h2 className={styles.panelTitle}>Recent &amp; Upcoming Bookings</h2>
                         </div>
                         <Link href="/admin/reservations" className={styles.panelHeaderLink}>
-                            <span>View All</span>
+                            <span>View All ({resTotal})</span>
                             <ArrowRight size={13} />
                         </Link>
                     </div>
 
-                    {intelligence?.upcomingReservations && intelligence.upcomingReservations.length > 0 ? (
+                    {upcomingList.length > 0 ? (
                         <div className={styles.bookingsTableWrapper}>
                             <table className={styles.bookingsTable}>
                                 <thead>
                                     <tr>
-                                        <th>REFERENCE</th>
-                                        <th>VEHICLE</th>
-                                        <th>RENTAL DATES</th>
-                                        <th className={styles.thRight}>AMOUNT</th>
-                                        <th className={styles.thRight}>STATUS</th>
+                                        <th scope="col">REFERENCE</th>
+                                        <th scope="col">VEHICLE</th>
+                                        <th scope="col">RENTAL DATES</th>
+                                        <th scope="col" className={styles.thRight}>AMOUNT</th>
+                                        <th scope="col" className={styles.thRight}>STATUS</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {intelligence.upcomingReservations.slice(0, 5).map((booking) => {
+                                    {upcomingList.slice(0, 8).map((booking) => {
                                         const badge = formatStatusLabel(booking.status);
-                                        const inspectUrl = `/admin/reservations?focus=${encodeURIComponent(booking.reservationNumber)}`;
+                                        const inspectUrl = adminReservationUrl({
+                                            focus: booking.reservationNumber,
+                                        });
                                         return (
                                             <tr key={booking.reservationNumber} className={styles.bookingRow}>
-                                                <td className={styles.tdRef}>
+                                                <td className={styles.tdRef} data-label="Reference">
                                                     <Link
                                                         href={inspectUrl}
                                                         className={styles.refLink}
@@ -808,25 +819,38 @@ export default async function AdminDashboardPage() {
                                                         {booking.reservationNumber}
                                                     </Link>
                                                 </td>
-                                                <td className={styles.tdVehicle}>
-                                                    <Link
-                                                        href={inspectUrl}
-                                                        className={styles.vehicleLink}
-                                                        title={`Inspect reservation ${booking.reservationNumber}`}
-                                                    >
-                                                        <strong>{booking.vehicleLabel}</strong>
-                                                        <span>{booking.categoryName}</span>
-                                                    </Link>
+                                                <td data-label="Vehicle">
+                                                    <div className={styles.tdVehicle}>
+                                                        <VehicleIdentity
+                                                            vehicleId={booking.vehicleId}
+                                                            brandName={booking.brandName}
+                                                            modelName={booking.modelName}
+                                                            vehicleName={booking.vehicleLabel}
+                                                            brandLogoUrl={booking.brandLogoUrl}
+                                                            imageUrl={booking.imageUrl}
+                                                            categoryName={booking.categoryName}
+                                                            variant="compact"
+                                                            size="sm"
+                                                            href={
+                                                                booking.vehicleId
+                                                                    ? adminVehicleUrl(booking.vehicleId, { action: 'inspect' })
+                                                                    : inspectUrl
+                                                            }
+                                                            showUnavailableText={false}
+                                                        />
+                                                    </div>
                                                 </td>
-                                                <td className={styles.tdDates}>
+                                                <td className={styles.tdDates} data-label="Rental Dates">
                                                     <span>{formatDateRange(booking.pickupAt, booking.returnAt)}</span>
                                                     <span className={styles.tdDuration}>({booking.rentalDays} days)</span>
                                                 </td>
-                                                <td className={`${styles.tdAmount} ${styles.tdRight}`}>
-                                                    <strong>{formatCurrency(booking.totalAmountEur)}</strong>
-                                                    <span>Dep: {formatCurrency(booking.depositAmountEur)}</span>
+                                                <td className={styles.tdRight} data-label="Amount">
+                                                    <div className={styles.tdAmount}>
+                                                        <strong>{formatCurrency(booking.totalAmountEur, 2)}</strong>
+                                                        <span>Dep: {formatCurrency(booking.depositAmountEur, 0)}</span>
+                                                    </div>
                                                 </td>
-                                                <td className={`${styles.tdStatus} ${styles.thRight}`}>
+                                                <td className={`${styles.tdStatus} ${styles.thRight}`} data-label="Status">
                                                     <Link
                                                         href={inspectUrl}
                                                         className={styles.statusBadgeLink}
@@ -846,25 +870,23 @@ export default async function AdminDashboardPage() {
                     ) : (
                         <div className={styles.emptyBookings}>
                             <Clock size={24} />
-                            <p>No upcoming reservations currently scheduled in this window.</p>
+                            <p>No upcoming bookings.</p>
                             <Link href="/admin/reservations" className={styles.emptyLink}>
-                                Open Reservations Console →
+                                Reservations →
                             </Link>
                         </div>
                     )}
                 </div>
 
-                {/* SECTION B: PRIORITY OPERATIONAL ACTIONS & INSIGHTS */}
                 <div className={styles.actionPanel}>
                     <div className={styles.actionPanelHeader}>
                         <div>
-                            <span className={styles.panelEyebrow}>DISPATCHER PRIORITY ACTIONS</span>
-                            <h2 className={styles.panelTitle}>Operations Risk & Quick Actions</h2>
+                            <h2 className={styles.panelTitle}>Risk &amp; Actions</h2>
                         </div>
                         <Link
                             href="/admin/reservations?status=pending"
                             className={styles.panelHeaderBadgeLink}
-                            title="View pending operational actions"
+                            title="Pending actions"
                         >
                             {urgentActionsCount} Pending
                         </Link>
@@ -873,9 +895,10 @@ export default async function AdminDashboardPage() {
                     <div className={styles.highlightsContainer}>
                         {intelligence?.operationalHighlights && intelligence.operationalHighlights.length > 0 ? (
                             intelligence.operationalHighlights.map((hl) => (
-                                <div
+                                <Link
                                     key={hl.id}
-                                    className={`${styles.highlightCard} ${
+                                    href={resolveHighlightHref(hl)}
+                                    className={`${styles.highlightCard} ${styles.highlightCardLink} ${
                                         hl.severity === 'warning'
                                             ? styles.hlWarning
                                             : hl.severity === 'positive'
@@ -888,58 +911,64 @@ export default async function AdminDashboardPage() {
                                         <span className={styles.hlMetric}>{hl.metricValue}</span>
                                     </div>
                                     <p className={styles.hlDetail}>{hl.detail}</p>
-                                </div>
+                                </Link>
                             ))
                         ) : (
-                            <div className={styles.hlInfo}>
-                                <span className={styles.hlTitle}>All Systems Nominal</span>
-                                <p className={styles.hlDetail}>No critical risk or overdue items detected by the operational monitor.</p>
+                            <div className={`${styles.highlightCard} ${styles.hlInfo}`}>
+                                <span className={styles.hlTitle}>No alerts</span>
+                                <p className={styles.hlDetail}>No pending items.</p>
                             </div>
                         )}
                     </div>
 
-                    {/* Executive Direct Action Links */}
                     <div className={styles.quickActionNav}>
-                        <span className={styles.quickNavLabel}>EXECUTIVE ROUTING</span>
                         <div className={styles.quickNavGrid}>
                             <Link
                                 href="/admin/reservations?status=pending"
                                 className={styles.quickNavBtn}
-                                title="Open reservations filtered by Pending Approval"
                             >
-                                <span>Pending Booking Approvals</span>
+                                <span>Pending Approvals</span>
                                 <ArrowRight size={13} />
                             </Link>
                             <Link
-                                href="/admin/finance?tab=requests&filter=pending"
+                                href="/admin/rentals"
                                 className={styles.quickNavBtn}
-                                title="Open Finance Agency Payment Requests and Holds Queue"
                             >
-                                <span>Payment & Security Holds</span>
+                                <span>Active Rentals</span>
+                                <ArrowRight size={13} />
+                            </Link>
+                            <Link
+                                href="/admin/returns"
+                                className={styles.quickNavBtn}
+                            >
+                                <span>Returns &amp; Deposits</span>
+                                <ArrowRight size={13} />
+                            </Link>
+                            <Link
+                                href="/admin/finance?tab=requests"
+                                className={styles.quickNavBtn}
+                            >
+                                <span>Payment Holds Queue</span>
                                 <ArrowRight size={13} />
                             </Link>
                             <Link
                                 href="/admin/availability"
                                 className={styles.quickNavBtn}
-                                title="Open Fleet Real-Time Availability Calendar"
                             >
-                                <span>Real-Time Fleet Calendar</span>
+                                <span>Availability Grid</span>
                                 <ArrowRight size={13} />
                             </Link>
                             <Link
-                                href="/admin/pricing#insights"
+                                href="/admin/settings"
                                 className={styles.quickNavBtn}
-                                title="Open Pricing & Intelligence"
                             >
-                                <span>Pricing &amp; Intelligence</span>
+                                <span>Settings &amp; Security</span>
                                 <ArrowRight size={13} />
                             </Link>
                         </div>
                     </div>
                 </div>
-
             </section>
-
         </main>
     );
 }

@@ -52,6 +52,7 @@ import {
 import {
     CreateReservationDto,
 } from './dto/create-reservation.dto.js';
+import { ReservationAutoArchiveService } from './reservation-auto-archive.service.js';
 
 // Informations renvoyées par PostgreSQL
 // lors de la recherche d'une voiture disponible.
@@ -79,6 +80,7 @@ export class ReservationsService {
         private readonly premiumService: PremiumService,
         private readonly availability: AvailabilityService,
         @Optional() private readonly config?: ConfigService,
+        @Optional() private readonly autoArchive?: ReservationAutoArchiveService,
     ) { }
 
     // ==========================================
@@ -601,13 +603,15 @@ export class ReservationsService {
             rentalStatus:string|null;noShowDeadlineAt:Date|null;agencyTimezone:string|null;
             rentalStartedAt:Date|null;inspectionMileage:number|null;inspectionFuel:number|null;
             inspectionCondition:string|null;inspectionNotes:string|null;
-            brandName:string|null;modelName:string|null;vehicleName:string|null;imageUrl:string|null;
+            brandId:string|null;brandName:string|null;modelName:string|null;brandLogoUrl:string|null;vehicleName:string|null;imageUrl:string|null;
             returnSummary:unknown}[]=
           await this.reservationsRepository.manager.query(`SELECT r.id AS "reservationId",
+            b.id AS "brandId",
             b.name AS "brandName",
             m.name AS "modelName",
+            b.logo_url AS "brandLogoUrl",
             CONCAT(b.name, ' ', m.name) AS "vehicleName",
-            (SELECT vi.storage_path FROM vehicle_images vi WHERE vi.vehicle_id = v.id ORDER BY vi.is_primary DESC, vi.created_at ASC LIMIT 1) AS "imageUrl",
+            (SELECT vi.storage_path FROM vehicle_images vi WHERE vi.vehicle_id = v.id AND vi.media_type = 'image' ORDER BY vi.is_primary DESC, vi.sort_order ASC, vi.created_at DESC LIMIT 1) AS "imageUrl",
             p.pickup_location_snapshot AS "pickupLocation",
             p.dropoff_location_snapshot AS "dropoffLocation",
             l.started_at AS "checkinAt",l.started_at AS "rentalStartedAt",
@@ -662,8 +666,10 @@ export class ReservationsService {
             WHERE r.id=ANY($1::uuid[])`,[rows.map(r=>r.id),gracePeriodMinutes]);
         const map=new Map(details.map(x=>[x.reservationId,x]));
         for(const r of rows)Object.assign(r,{
+            brandId:map.get(r.id)?.brandId??null,
             brandName:map.get(r.id)?.brandName??null,
             modelName:map.get(r.id)?.modelName??null,
+            brandLogoUrl:map.get(r.id)?.brandLogoUrl??null,
             vehicleName:map.get(r.id)?.vehicleName??null,
             imageUrl:map.get(r.id)?.imageUrl??null,
             pickupLocation:map.get(r.id)?.pickupLocation??null,
@@ -932,9 +938,26 @@ export class ReservationsService {
 
                 // PostgreSQL actualise automatiquement
                 // updated_at grâce au trigger existant.
-                return reservationRepository.save(
+                const saved = await reservationRepository.save(
                     reservation,
                 );
+
+                const archiveOutcome =
+                    await this.autoArchive?.archiveIfEligibleInManager(
+                        manager,
+                        saved.id,
+                        {
+                            source: 'customer_cancellation',
+                            reason: 'Customer cancelled reservation in eligible finalized state.',
+                            respectManualRestore: false,
+                        },
+                    );
+                if (archiveOutcome?.archived && archiveOutcome.archivedAt) {
+                    saved.archivedAt = archiveOutcome.archivedAt;
+                    saved.archivedBy = null;
+                }
+
+                return saved;
             },
         );
     }
@@ -959,8 +982,11 @@ export class ReservationsService {
 
         const extras: any[] = await this.dataSource.query(
             `SELECT concat_ws(' ', b.name, m.name) AS "vehicleName",
+                    b.id AS "brandId",
                     b.name AS "brandName",
                     m.name AS "modelName",
+                    b.logo_url AS "brandLogoUrl",
+                    v.manufacture_year AS "vehicleYear",
                     v.license_plate AS "licensePlate",
                     img.storage_path AS "imageUrl",
                     p.pickup_location_snapshot AS "pickupLocation",
@@ -971,7 +997,8 @@ export class ReservationsService {
              JOIN brands b ON b.id = m.brand_id
              LEFT JOIN LATERAL (
                  SELECT storage_path FROM vehicle_images
-                 WHERE vehicle_id = v.id AND is_primary = true
+                 WHERE vehicle_id = v.id AND media_type = 'image'
+                 ORDER BY is_primary DESC, sort_order ASC, created_at DESC
                  LIMIT 1
              ) img ON true
              LEFT JOIN reservation_preferences p ON p.reservation_id = r.id

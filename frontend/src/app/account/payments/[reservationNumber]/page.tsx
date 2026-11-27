@@ -3,7 +3,24 @@
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
+import { AdminSelect, type AdminSelectOption } from '@/components/admin-controls';
+import { Price } from '@/components/currency-provider';
+import { VehicleBrandLogo } from '@/components/vehicles/VehicleBrandLogo';
+import { VehicleThumbnail } from '@/components/vehicles/VehicleThumbnail';
+import { readApiError } from '@/lib/error-messages';
 import styles from './payment-detail.module.css';
+import { loginUrl } from '@/lib/deep-links';
+
+const BILLING_COUNTRY_OPTIONS: AdminSelectOption[] = [
+  { value: 'FR', label: 'France' },
+  { value: 'HU', label: 'Hungary' },
+  { value: 'MC', label: 'Monaco' },
+  { value: 'CH', label: 'Switzerland' },
+  { value: 'DE', label: 'Germany' },
+  { value: 'GB', label: 'United Kingdom' },
+  { value: 'US', label: 'United States' },
+  { value: 'AE', label: 'United Arab Emirates' },
+];
 
 interface PaymentItem {
   id: string;
@@ -26,6 +43,13 @@ interface FinancialReservation {
   vehicleId?: string;
   vehicleName: string;
   vehiclePhoto?: string | null;
+  brandId?: string | null;
+  brandName?: string;
+  modelName?: string;
+  brandLogoUrl?: string | null;
+  imageUrl?: string | null;
+  vehicleYear?: number | null;
+  licensePlate?: string | null;
   pickupAt: string;
   returnAt: string;
   dailyPrice?: string;
@@ -62,11 +86,6 @@ interface FinancialSummary {
   outstandingEur: string;
   paymentStatus: string;
   refundedEur: string;
-}
-
-function formatAmount(val: string | number | undefined | null): string {
-  const num = Number(val || 0);
-  return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function formatDateTime(iso: string | undefined | null): string {
@@ -111,6 +130,7 @@ export default function ReservationPaymentDetailPage() {
 
   // Payment method selection: 'card' | 'agency'
   const [selectedMethod, setSelectedMethod] = useState<'card' | 'agency'>('card');
+  const [preferCardOverride, setPreferCardOverride] = useState(false);
 
   // Card Form State
   const [cardNumber, setCardNumber] = useState('');
@@ -139,7 +159,7 @@ export default function ReservationPaymentDetailPage() {
     try {
       const authRes = await fetch('/api/auth/me', { cache: 'no-store' });
       if (authRes.status === 401) {
-        router.replace('/login');
+        router.replace(loginUrl(`${window.location.pathname}${window.location.search}`));
         return;
       }
 
@@ -147,7 +167,8 @@ export default function ReservationPaymentDetailPage() {
         cache: 'no-store',
       });
       if (!res.ok) {
-        throw new Error('Reservation financial record not found or access denied.');
+        const parsed = await readApiError(res, 'Unable to load payment details for this reservation.');
+        throw new Error(parsed.message);
       }
       const data: FinancialSummary = await res.json();
       setSummary(data);
@@ -155,7 +176,10 @@ export default function ReservationPaymentDetailPage() {
         setCardholderName((prev) => prev || data.reservation.customerName);
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error loading payment details';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Unable to load payment details right now. Please try again.';
       setError(msg);
     } finally {
       setLoading(false);
@@ -174,7 +198,7 @@ export default function ReservationPaymentDetailPage() {
     setCardNumber('4242 4242 4242 4242');
     setCardExpiry('12/28');
     setCardCvc('888');
-    setCardholderName(summary?.reservation?.customerName || 'SOULAIMEN BEN SALAH');
+    setCardholderName(summary?.reservation?.customerName || 'Luxury Client');
     setBillingCountry('FR');
     setBillingZip('75008');
   };
@@ -275,15 +299,19 @@ export default function ReservationPaymentDetailPage() {
         }),
       });
 
-      const data = await res.json();
       if (!res.ok) {
-        throw new Error(data?.message || 'Failed to submit agency payment request.');
+        const parsed = await readApiError(res, 'Unable to send agency payment request.');
+        throw new Error(parsed.message);
       }
 
-      setSuccessMsg('Agency payment request submitted. Awaiting Admin authorization.');
+      setSuccessMsg('Agency settlement request received. Our concierge team will confirm shortly.');
+      setPreferCardOverride(false);
       await loadData();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error submitting request';
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Unable to send your request right now. Please try again.';
       setError(msg);
     } finally {
       setPaying(false);
@@ -319,7 +347,7 @@ export default function ReservationPaymentDetailPage() {
   if (loading) {
     return (
       <div className={styles.page}>
-        <div style={{ textAlign: 'center', padding: '120px 20px', fontFamily: 'var(--sans)', letterSpacing: '0.12em', color: 'var(--muted)', textTransform: 'uppercase' }}>
+        <div className={styles.loadingBox}>
           Loading luxury payment portal...
         </div>
       </div>
@@ -333,12 +361,12 @@ export default function ReservationPaymentDetailPage() {
           <Link href="/account/payments" className={styles.backLink}>
             ← Back to Payments
           </Link>
-          <div className={styles.formPanel} style={{ textAlign: 'center', padding: '48px 24px' }}>
-            <h3 className={styles.panelTitle} style={{ marginBottom: '12px' }}>Reservation Not Found</h3>
-            <p style={{ color: 'var(--muted)', fontSize: '14px', marginBottom: '24px' }}>
+          <div className={`${styles.formPanel} ${styles.emptyPanel}`}>
+            <h3 className={`${styles.panelTitle} ${styles.emptyTitle}`}>Reservation Not Found</h3>
+            <p className={styles.emptyText}>
               {error || 'Unable to retrieve financial record for this reservation.'}
             </p>
-            <Link href="/account/payments" className={styles.payButton} style={{ display: 'inline-flex' }}>
+            <Link href="/account/payments" className={styles.payButton}>
               View All Payments →
             </Link>
           </div>
@@ -356,6 +384,7 @@ export default function ReservationPaymentDetailPage() {
   // Agency payment state
   const isAgencyRequested = r.agencyPaymentStatus === 'agency_payment_requested';
   const isAgencyRejected = r.agencyPaymentStatus === 'agency_payment_rejected' || r.agencyPaymentStatus === 'rejected';
+  const showAgencyPendingOnly = isAgencyRequested && !preferCardOverride;
 
   return (
     <div className={styles.page}>
@@ -392,7 +421,7 @@ export default function ReservationPaymentDetailPage() {
         {/* Agency payment rejected notice */}
         {isAgencyRejected && isAwaiting && (
           <div className={styles.bannerWarning}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+            <div className={styles.fieldGroup}>
               <strong>Agency Payment Request Declined</strong>
               <span>
                 {r.agencyPaymentDecisionNotes
@@ -420,7 +449,7 @@ export default function ReservationPaymentDetailPage() {
             </p>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div className={styles.statusGroup}>
             {isAgencyRequested && (
               <span className={`${styles.statusTag} ${styles.statusRequested}`}>
                 Awaiting Agency Approval
@@ -450,9 +479,9 @@ export default function ReservationPaymentDetailPage() {
             {isConfirmed ? (
               <div className={styles.statusCallout}>
                 <h3 className={styles.statusCalloutTitle}>
-                  <span style={{ color: 'var(--success)' }}>✓</span> Payment Settled &amp; Booking Confirmed
+                  <span className={styles.iconSuccess}>✓</span> Payment Settled &amp; Booking Confirmed
                 </h3>
-                <p style={{ margin: 0, color: 'var(--muted)', fontSize: '13px', lineHeight: '1.6' }}>
+                <p className={styles.calloutBody}>
                   {r.manualPaymentMethod
                     ? `Settled via Agency Payment (${r.agencyPaymentAgencyName || 'Physical Agency'}). Your vehicle is reserved and awaiting handover.`
                     : 'Your online card payment and refundable security deposit have been verified. Your vehicle is reserved.'}
@@ -473,11 +502,11 @@ export default function ReservationPaymentDetailPage() {
                   </div>
                   <div>
                     <dt>Rental Total Paid</dt>
-                    <dd>€{formatAmount(r.totalAmount)} EUR</dd>
+                    <dd><Price value={r.totalAmount} /></dd>
                   </div>
                   <div>
                     <dt>Deposit Guarantee</dt>
-                    <dd>€{formatAmount(r.depositAmount)} EUR</dd>
+                    <dd><Price value={r.depositAmount} /></dd>
                   </div>
                   {r.paidAt && (
                     <div>
@@ -487,13 +516,13 @@ export default function ReservationPaymentDetailPage() {
                   )}
                 </dl>
               </div>
-            ) : isAgencyRequested ? (
+            ) : showAgencyPendingOnly ? (
               /* Awaiting Agency Approval State */
               <div className={styles.statusCallout}>
                 <h3 className={styles.statusCalloutTitle}>
-                  <span style={{ color: 'var(--gold)' }}>⏳</span> Awaiting Agency Payment Approval
+                  <span className={styles.iconGold}>⏳</span> Awaiting Agency Payment Approval
                 </h3>
-                <p style={{ margin: 0, color: 'var(--ink)', fontSize: '13px', lineHeight: '1.6' }}>
+                <p className={styles.calloutBody}>
                   Your request to settle at our agency counter has been submitted.
                   Our concierge team will review and approve your booking shortly.
                 </p>
@@ -505,22 +534,25 @@ export default function ReservationPaymentDetailPage() {
                   </div>
                   <div>
                     <dt>Amount Due at Pickup</dt>
-                    <dd>€{formatAmount(totalDue)} EUR</dd>
+                    <dd><Price value={totalDue} /></dd>
                   </div>
                   <div>
                     <dt>Status</dt>
-                    <dd style={{ color: 'var(--gold)' }}>PENDING ADMIN APPROVAL</dd>
+                    <dd className={styles.statusPendingGold}>PENDING ADMIN APPROVAL</dd>
                   </div>
                 </dl>
 
-                <div style={{ marginTop: '16px', borderTop: '1px solid var(--line)', paddingTop: '16px' }}>
-                  <p style={{ fontSize: '12px', color: 'var(--muted)', margin: '0 0 12px' }}>
+                <div className={styles.switchBox}>
+                  <p className={styles.switchHint}>
                     Need to expedite or prefer immediate card confirmation? You can switch back to card payment anytime.
                   </p>
                   <button
                     type="button"
                     className={styles.secondaryAction}
-                    onClick={() => setSelectedMethod('card')}
+                    onClick={() => {
+                      setSelectedMethod('card');
+                      setPreferCardOverride(true);
+                    }}
                   >
                     Switch to Instant Card Payment →
                   </button>
@@ -529,33 +561,46 @@ export default function ReservationPaymentDetailPage() {
             ) : isAwaiting ? (
               /* ACTIVE PAYMENT SELECTION & CHECKOUT FORM */
               <>
+                {isAgencyRequested && preferCardOverride && (
+                  <div className={styles.agencySwitchBar}>
+                    <span>An agency counter payment request is currently pending admin review.</span>
+                    <button
+                      type="button"
+                      className={styles.secondaryAction}
+                      onClick={() => setPreferCardOverride(false)}
+                    >
+                      ← View Agency Request Status
+                    </button>
+                  </div>
+                )}
+
                 {/* Method Selector Tabs */}
                 <div className={styles.methodSelectorGrid}>
-                  <div
+                  <button
+                    type="button"
                     className={`${styles.methodCard} ${selectedMethod === 'card' ? styles.methodCardActive : ''}`}
                     onClick={() => setSelectedMethod('card')}
-                    role="button"
-                    tabIndex={0}
+                    aria-pressed={selectedMethod === 'card'}
                   >
                     <span className={styles.methodBadge}>OPTION A — RECOMMENDED</span>
                     <h3 className={styles.methodTitle}>Pay Online by Card</h3>
                     <p className={styles.methodDesc}>
                       Instant confirmation via 256-bit encrypted luxury payment form. Test mode enabled.
                     </p>
-                  </div>
+                  </button>
 
-                  <div
+                  <button
+                    type="button"
                     className={`${styles.methodCard} ${selectedMethod === 'agency' ? styles.methodCardActive : ''}`}
                     onClick={() => setSelectedMethod('agency')}
-                    role="button"
-                    tabIndex={0}
+                    aria-pressed={selectedMethod === 'agency'}
                   >
                     <span className={styles.methodBadge}>OPTION B — PICKUP</span>
                     <h3 className={styles.methodTitle}>Pay at Agency</h3>
                     <p className={styles.methodDesc}>
                       Request manual payment upon arrival at our boutique agency. Requires Admin approval.
                     </p>
-                  </div>
+                  </button>
                 </div>
 
                 {/* OPTION A: EMBEDDED CARD PAYMENT FORM */}
@@ -564,7 +609,7 @@ export default function ReservationPaymentDetailPage() {
                     <div className={styles.panelHeader}>
                       <div>
                         <h3 className={styles.panelTitle}>Credit &amp; Debit Card</h3>
-                        <p style={{ margin: '4px 0 0', fontSize: '12px', color: 'var(--muted)' }}>
+                        <p className={styles.panelHint}>
                           Real Stripe Test Mode integration with instant booking confirmation.
                         </p>
                       </div>
@@ -572,8 +617,8 @@ export default function ReservationPaymentDetailPage() {
                     </div>
 
                     {/* Quick-fill bar for seamless testing */}
-                    <div className={styles.quickFillBar} style={{ marginBottom: '20px' }}>
-                      <span style={{ color: 'var(--muted)' }}>
+                    <div className={styles.quickFillBar}>
+                      <span className={styles.quickFillLabel}>
                         <strong>Stripe Test Mode</strong>: Click to fill standard test credentials
                       </span>
                       <button
@@ -656,21 +701,13 @@ export default function ReservationPaymentDetailPage() {
                           <label className={styles.fieldLabel} htmlFor="billingCountry">
                             Country / Region
                           </label>
-                          <select
+                          <AdminSelect
                             id="billingCountry"
-                            className={styles.input}
+                            ariaLabel="Country or Region"
                             value={billingCountry}
-                            onChange={(e) => setBillingCountry(e.target.value)}
-                          >
-                            <option value="FR">France</option>
-                            <option value="HU">Hungary</option>
-                            <option value="MC">Monaco</option>
-                            <option value="CH">Switzerland</option>
-                            <option value="DE">Germany</option>
-                            <option value="GB">United Kingdom</option>
-                            <option value="US">United States</option>
-                            <option value="AE">United Arab Emirates</option>
-                          </select>
+                            options={BILLING_COUNTRY_OPTIONS}
+                            onChange={setBillingCountry}
+                          />
                         </div>
 
                         <div className={styles.fieldGroup}>
@@ -693,10 +730,16 @@ export default function ReservationPaymentDetailPage() {
                         className={styles.payButton}
                         disabled={paying || countdown?.isExpired}
                       >
-                        {paying ? 'Authorizing & Settling...' : `Authorize & Pay €${formatAmount(totalDue)} EUR →`}
+                        {paying ? (
+                          'Authorizing & Settling...'
+                        ) : (
+                          <>
+                            Authorize &amp; Pay <Price value={totalDue} /> →
+                          </>
+                        )}
                       </button>
 
-                      <div style={{ textAlign: 'center', marginTop: '12px' }}>
+                      <div className={styles.centeredActionRow}>
                         <button
                           type="button"
                           className={styles.secondaryAction}
@@ -716,7 +759,7 @@ export default function ReservationPaymentDetailPage() {
                     <div className={styles.panelHeader}>
                       <div>
                         <h3 className={styles.panelTitle}>Pay at Boutique Agency</h3>
-                        <p style={{ margin: '4px 0 0', fontSize: '12px', color: 'var(--muted)' }}>
+                        <p className={styles.panelHint}>
                           Settle your rental subtotal and security deposit in person upon vehicle pickup.
                         </p>
                       </div>
@@ -750,7 +793,7 @@ export default function ReservationPaymentDetailPage() {
                         className={styles.payButton}
                         disabled={paying || countdown?.isExpired}
                       >
-                        {paying ? 'Submitting Request...' : 'REQUEST AGENCY PAYMENT →'}
+                        {paying ? 'Sending settlement request…' : 'Request agency settlement'}
                       </button>
                     </form>
                   </div>
@@ -760,10 +803,10 @@ export default function ReservationPaymentDetailPage() {
               /* Expired or other status */
               <div className={styles.formPanel}>
                 <h3 className={styles.panelTitle}>Payment Window Closed</h3>
-                <p style={{ color: 'var(--muted)', fontSize: '14px', margin: '8px 0 20px' }}>
+                <p className={styles.closedText}>
                   This reservation is in {r.status} status and cannot be paid online. Please contact concierge support.
                 </p>
-                <Link href="/account/reservations" className={styles.secondaryAction} style={{ display: 'inline-block' }}>
+                <Link href="/account/reservations" className={styles.secondaryAction}>
                   Return to Reservations
                 </Link>
               </div>
@@ -772,19 +815,27 @@ export default function ReservationPaymentDetailPage() {
 
           {/* RIGHT COLUMN: FINANCIAL SIDEBAR */}
           <aside className={styles.sidebarCard}>
-            <div className={styles.vehicleMedia}>
-              {r.vehiclePhoto ? (
-                <img src={r.vehiclePhoto} alt={r.vehicleName} className={styles.vehicleImg} />
-              ) : (
-                <div className={styles.vehicleFallback}>
-                  <span>LUXUAR</span>
-                </div>
-              )}
+            <div className={styles.vehicleMedia} style={{ padding: 6 }}>
+              <VehicleThumbnail
+                imageUrl={r.imageUrl ?? r.vehiclePhoto}
+                brandName={r.brandName}
+                modelName={r.modelName ?? r.vehicleName}
+                variant="drawer"
+                fillContainer
+                priority
+              />
             </div>
 
             <div className={styles.sidebarContent}>
               <div className={styles.vehicleHead}>
-                <h2 className={styles.vehicleName}>{r.vehicleName}</h2>
+                <h2 className={styles.vehicleName} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <VehicleBrandLogo
+                    brandName={r.brandName}
+                    brandLogoUrl={r.brandLogoUrl}
+                    size={20}
+                  />
+                  <span>{r.vehicleName}</span>
+                </h2>
                 <p className={styles.rentalDates}>
                   {formatDateTime(r.pickupAt)} &rarr; {formatDateTime(r.returnAt)} ({r.rentalDays || 1} Days)
                 </p>
@@ -795,7 +846,7 @@ export default function ReservationPaymentDetailPage() {
                 <div className={styles.countdownBox}>
                   <div>
                     <span className={styles.countdownLabel}>24h Payment Window</span>
-                    <div style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '2px' }}>
+                    <div className={styles.countdownSub}>
                       Auto-cancellation if unpaid
                     </div>
                   </div>
@@ -809,7 +860,9 @@ export default function ReservationPaymentDetailPage() {
               <div className={styles.breakdownList}>
                 <div className={styles.breakdownRow}>
                   <span>Daily Rate</span>
-                  <strong>€{formatAmount(r.dailyPrice || (Number(r.totalAmount) / (r.rentalDays || 1)))}</strong>
+                  <strong>
+                    <Price value={r.dailyPrice || (Number(r.totalAmount) / (r.rentalDays || 1))} />
+                  </strong>
                 </div>
                 <div className={styles.breakdownRow}>
                   <span>Rental Duration</span>
@@ -817,23 +870,29 @@ export default function ReservationPaymentDetailPage() {
                 </div>
                 <div className={styles.breakdownRow}>
                   <span>Rental Subtotal</span>
-                  <strong>€{formatAmount(r.totalAmount)} EUR</strong>
+                  <strong>
+                    <Price value={r.totalAmount} />
+                  </strong>
                 </div>
                 <div className={styles.breakdownRow}>
                   <span>Refundable Security Deposit</span>
-                  <strong>€{formatAmount(r.depositAmount)} EUR</strong>
+                  <strong>
+                    <Price value={r.depositAmount} />
+                  </strong>
                 </div>
 
                 <div className={styles.totalRow}>
                   <span className={styles.totalLabel}>Total Due</span>
-                  <span className={styles.totalValue}>€{formatAmount(totalDue)}</span>
+                  <span className={styles.totalValue}>
+                    <Price value={totalDue} />
+                  </span>
                 </div>
               </div>
 
               {/* Security Deposit Guarantee Notice */}
               <div className={styles.depositCallout}>
                 <strong>Refundable Security Deposit Guarantee</strong>
-                The €{formatAmount(r.depositAmount)} deposit is fully refunded back to your payment method immediately upon inspection when the vehicle is returned in good order.
+                The <Price value={r.depositAmount} /> deposit is fully refunded back to your payment method immediately upon inspection when the vehicle is returned in good order.
               </div>
             </div>
           </aside>
@@ -854,8 +913,10 @@ export default function ReservationPaymentDetailPage() {
                     </span>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                    <span className={styles.txAmount}>€{formatAmount(p.amount)} EUR</span>
+                  <div className={styles.txRightRow}>
+                    <span className={styles.txAmount}>
+                      <Price value={p.amount} />
+                    </span>
                     <a
                       href={`/api/finance/me/payments/${p.id}/receipt`}
                       target="_blank"

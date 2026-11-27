@@ -119,8 +119,26 @@ describe('Stripe Booking Lifecycle & Webhook Verification (HTTP APIs)', () => {
         .post('/auth/login')
         .send({ email, password: PASSWORD });
       expect(res.status).toBe(200);
-      tokens[role as keyof typeof tokens] = res.body.token ?? res.body.accessToken;
+      if (res.body.mfaRequired && res.body.preAuthToken) {
+        const skipRes = await request(app.getHttpServer())
+          .post('/auth/mfa/skip')
+          .send({ preAuthToken: res.body.preAuthToken });
+        expect(skipRes.status).toBe(200);
+        tokens[role as keyof typeof tokens] = skipRes.body.accessToken;
+      } else {
+        tokens[role as keyof typeof tokens] = res.body.token ?? res.body.accessToken;
+      }
     }
+
+    // Complete mandatory Zero-Trust step-up MFA elevation for Admin test actor
+    const { MfaService } = await import('../src/auth/mfa/mfa.service.js');
+    const codes = await app.get(MfaService).generateRecoveryCodes(ID.admin);
+    const stepUpRes = await request(app.getHttpServer())
+      .post('/auth/mfa/step-up/recovery')
+      .set('Authorization', `Bearer ${tokens.admin}`)
+      .send({ code: codes[0] });
+    expect(stepUpRes.status).toBe(200);
+    tokens.admin = stepUpRes.body.accessToken ?? tokens.admin;
     console.log('[E2E-LIFECYCLE] Setup completed successfully.');
   }, 120_000);
 
@@ -129,14 +147,19 @@ describe('Stripe Booking Lifecycle & Webhook Verification (HTTP APIs)', () => {
     if (database) await closeDisposableDatabase(database);
   }, 60_000);
 
+  const futureUtcAt10 = (daysAhead: number): string => {
+    const d = new Date(Date.now() + daysAhead * 86_400_000);
+    d.setUTCHours(10, 0, 0, 0);
+    return d.toISOString();
+  };
+
   let reservationNumber = '';
   let paymentIntentId = '';
 
   it('1. Customer creates reservation request -> Status is PENDING', async () => {
-    // Current time in simulation is late October 2026. Use November 2026 (future).
-    // 10:00 UTC is 12:00 Budapest, guaranteed during business hours (09:00-18:00)
-    const pickupAt = '2026-11-10T10:00:00.000Z';
-    const returnAt = '2026-11-13T10:00:00.000Z';
+    // 10:00 UTC is 11:00/12:00 Budapest, guaranteed during business hours (09:00-18:00)
+    const pickupAt = futureUtcAt10(10);
+    const returnAt = futureUtcAt10(13);
 
     const res = await request(app.getHttpServer())
       .post('/reservations')
@@ -294,8 +317,8 @@ describe('Stripe Booking Lifecycle & Webhook Verification (HTTP APIs)', () => {
   });
 
   it('5. Double booking protection: Overlapping booking on same vehicle is blocked', async () => {
-    const pickupAt = '2026-11-11T10:00:00.000Z'; // Overlaps Nov 10-13
-    const returnAt = '2026-11-12T10:00:00.000Z';
+    const pickupAt = futureUtcAt10(11); // Overlaps days 10-13
+    const returnAt = futureUtcAt10(12);
 
     const res = await request(app.getHttpServer())
       .post('/reservations')
@@ -356,8 +379,8 @@ describe('Stripe Booking Lifecycle & Webhook Verification (HTTP APIs)', () => {
 
   it('6c. A rejected agency payment request does NOT invalidate an independently verified Stripe payment', async () => {
     // 1. Create a reservation on vehicle2
-    const pickupAt = '2026-11-20T10:00:00.000Z';
-    const returnAt = '2026-11-22T10:00:00.000Z';
+    const pickupAt = futureUtcAt10(20);
+    const returnAt = futureUtcAt10(22);
     const createRes = await request(app.getHttpServer())
       .post('/reservations')
       .set('Authorization', `Bearer ${tokens.customer}`)
@@ -473,15 +496,17 @@ describe('Stripe Booking Lifecycle & Webhook Verification (HTTP APIs)', () => {
   it('8. Automatic 24h expiration: Overdue reservation expires to CANCELLED_UNPAID without admin', async () => {
     // Create an awaiting_payment reservation on vehicle 2 with expired deadline
     const numExpired = 'RES-EXPIRE-01';
+    const expPickupAt = futureUtcAt10(35);
+    const expReturnAt = futureUtcAt10(37);
     await db.query(`
       INSERT INTO reservations (
         reservation_number, customer_id, vehicle_id, pickup_at, return_at,
         rental_days, daily_price, deposit_amount, total_amount, status, payment_deadline_at
       ) VALUES (
-        $1, $2, $3, '2026-12-01T10:00:00.000Z', '2026-12-03T10:00:00.000Z',
+        $1, $2, $3, $4::timestamptz, $5::timestamptz,
         2, 2500, 5000, 5000, 'awaiting_payment', now() - interval '2 hours'
       )
-    `, [numExpired, ID.customer2, ID.vehicle2]);
+    `, [numExpired, ID.customer2, ID.vehicle2, expPickupAt, expReturnAt]);
 
     // Vehicle 2 is currently blocked by the awaiting_payment reservation
     const overlapBefore = await request(app.getHttpServer())
@@ -489,8 +514,8 @@ describe('Stripe Booking Lifecycle & Webhook Verification (HTTP APIs)', () => {
       .set('Authorization', `Bearer ${tokens.customer}`)
       .send({
         vehicleId: ID.vehicle2,
-        pickupAt: '2026-12-01T10:00:00.000Z',
-        returnAt: '2026-12-03T10:00:00.000Z',
+        pickupAt: expPickupAt,
+        returnAt: expReturnAt,
         pickupLocationId: ID.agency,
         dropoffLocationId: ID.agency,
       });
@@ -515,8 +540,8 @@ describe('Stripe Booking Lifecycle & Webhook Verification (HTTP APIs)', () => {
       .set('Authorization', `Bearer ${tokens.customer}`)
       .send({
         vehicleId: ID.vehicle2,
-        pickupAt: '2026-12-01T10:00:00.000Z',
-        returnAt: '2026-12-03T10:00:00.000Z',
+        pickupAt: expPickupAt,
+        returnAt: expReturnAt,
         pickupLocationId: ID.agency,
         dropoffLocationId: ID.agency,
       });

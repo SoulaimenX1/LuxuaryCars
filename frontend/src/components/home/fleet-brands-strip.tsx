@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import styles from './fleet-brands-strip.module.css';
 
@@ -19,6 +20,7 @@ export function FleetBrandsStrip({
   className = '',
 }: FleetBrandsStripProps) {
   const [brands, setBrands] = useState<FleetBrandItem[]>(initialBrands);
+  const [failedLogos, setFailedLogos] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     let mounted = true;
@@ -42,23 +44,25 @@ export function FleetBrandsStrip({
     };
   }, []);
 
+  const visibleBrands = brands.filter((b) => !failedLogos[b.logoUrl]);
+
   // Exigence : si aucune marque n'a de logo téléversé, omettre la bande
-  if (!brands || brands.length === 0) {
+  if (!visibleBrands || visibleBrands.length === 0) {
     return null;
   }
 
   // Répéter suffisamment les logos pour garantir un défilement infini sans à-coup sur tout écran
-  const repeatCount = brands.length < 6 ? 4 : 2;
+  const repeatCount = visibleBrands.length < 6 ? 4 : 2;
   const items: FleetBrandItem[] = [];
   for (let i = 0; i < repeatCount; i++) {
-    items.push(...brands);
+    items.push(...visibleBrands);
   }
 
   return (
     <div
       className={`${styles.brandStrip} ${className}`}
       role="region"
-      aria-label="Marques de prestige de la flotte"
+      aria-label="Featured fleet marques"
       data-testid="fleet-brands-strip"
     >
       <div className={styles.brandTrack} data-testid="fleet-brands-track">
@@ -70,15 +74,21 @@ export function FleetBrandsStrip({
               href={`/vehicles?brand=${encodeURIComponent(brand.name)}`}
               className={styles.brandItem}
               title={brand.name}
-              aria-label={brand.name}
             >
-              <img
+              <Image
                 src={brand.logoUrl}
                 alt={brand.name}
+                width={90}
+                height={36}
+                unoptimized
                 className={styles.brandLogoImg}
-                loading="lazy"
+                loading="eager"
+                onError={() =>
+                  setFailedLogos((prev) =>
+                    prev[brand.logoUrl] ? prev : { ...prev, [brand.logoUrl]: true },
+                  )
+                }
               />
-              <span className="sr-only">{brand.name}</span>
             </Link>
           ))}
         </div>
@@ -94,13 +104,20 @@ export function FleetBrandsStrip({
               title={brand.name}
               aria-label={brand.name}
             >
-              <img
+              <Image
                 src={brand.logoUrl}
                 alt={brand.name}
+                width={90}
+                height={36}
+                unoptimized
                 className={styles.brandLogoImg}
-                loading="lazy"
+                loading="eager"
+                onError={() =>
+                  setFailedLogos((prev) =>
+                    prev[brand.logoUrl] ? prev : { ...prev, [brand.logoUrl]: true },
+                  )
+                }
               />
-              <span className="sr-only">{brand.name}</span>
             </Link>
           ))}
         </div>

@@ -1,11 +1,75 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { randomUUID } from 'node:crypto';
 import { MfaService } from './mfa.service.js';
 import { MfaGuard } from '../guards/mfa.guard.js';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
 import { RolesGuard } from '../guards/roles.guard.js';
 import { AccountStatus, UserRole, type User } from '../../users/entities/user.entity.js';
+
+function createMockMfaDataSource() {
+    const recoveryCodes: Array<{
+        id: string;
+        user_id: string;
+        code_hash: string;
+        used_at: Date | null;
+        revoked_at: Date | null;
+        created_at: Date;
+    }> = [];
+
+    const queryFn = vi.fn().mockImplementation(async (sql: string, params: any[] = []) => {
+        if (sql.includes('UPDATE mfa_recovery_codes') && sql.includes('revoked_at = now()')) {
+            const [userId] = params;
+            for (const row of recoveryCodes) {
+                if (row.user_id === userId && !row.used_at && !row.revoked_at) {
+                    row.revoked_at = new Date();
+                }
+            }
+            return [];
+        }
+        if (sql.includes('INSERT INTO mfa_recovery_codes')) {
+            const [userId, codeHash] = params;
+            recoveryCodes.push({
+                id: randomUUID(),
+                user_id: userId,
+                code_hash: codeHash,
+                used_at: null,
+                revoked_at: null,
+                created_at: new Date(),
+            });
+            return [];
+        }
+        if (sql.includes('SELECT id, code_hash') && sql.includes('FROM mfa_recovery_codes')) {
+            const [userId] = params;
+            return recoveryCodes
+                .filter((r) => r.user_id === userId && !r.used_at && !r.revoked_at)
+                .map((r) => ({ id: r.id, code_hash: r.code_hash }));
+        }
+        if (sql.includes('UPDATE mfa_recovery_codes') && sql.includes('SET used_at = now()')) {
+            const [rowId] = params;
+            const row = recoveryCodes.find((r) => r.id === rowId && !r.used_at && !r.revoked_at);
+            if (!row) return [];
+            row.used_at = new Date();
+            return [{ id: row.id }];
+        }
+        if (sql.includes('COUNT(*)::int AS remaining_count')) {
+            const [userId] = params;
+            const remaining = recoveryCodes.filter(
+                (r) => r.user_id === userId && !r.used_at && !r.revoked_at,
+            ).length;
+            return [{ remaining_count: remaining }];
+        }
+        return [];
+    });
+
+    return {
+        isInitialized: true,
+        query: queryFn,
+        transaction: async (cb: (manager: { query: typeof queryFn }) => Promise<any>) =>
+            cb({ query: queryFn }),
+    };
+}
 
 describe('MFA & Assurance Foundation Unit Tests', () => {
     let mfaService: MfaService;
@@ -36,10 +100,7 @@ describe('MFA & Assurance Foundation Unit Tests', () => {
                 return null;
             }),
         };
-        dataSource = {
-            isInitialized: false,
-            query: vi.fn(),
-        };
+        dataSource = createMockMfaDataSource();
 
         mfaService = new MfaService(jwtService, usersService, dataSource);
     });
@@ -155,7 +216,7 @@ describe('MFA & Assurance Foundation Unit Tests', () => {
             const codes = await mfaService.generateRecoveryCodes(mockAdminUser.id);
             expect(codes).toHaveLength(10);
             for (const c of codes) {
-                expect(c).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+                expect(c).toMatch(/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}(-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{4}){3}$/);
             }
         });
 

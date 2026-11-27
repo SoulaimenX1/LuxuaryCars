@@ -155,7 +155,19 @@ async function login(email: string, password: string): Promise<string> {
     .post('/auth/login')
     .send({ email, password })
     .expect(200);
-  return (response.body as { accessToken: string }).accessToken;
+  const body = response.body as {
+    accessToken?: string;
+    mfaRequired?: boolean;
+    preAuthToken?: string;
+  };
+  if (body.mfaRequired && body.preAuthToken) {
+    const skipRes = await request(app.getHttpServer())
+      .post('/auth/mfa/skip')
+      .send({ preAuthToken: body.preAuthToken })
+      .expect(200);
+    return (skipRes.body as { accessToken: string }).accessToken;
+  }
+  return body.accessToken as string;
 }
 
 describe('Sécurité HTTP (PostgreSQL réel + NestJS)', () => {

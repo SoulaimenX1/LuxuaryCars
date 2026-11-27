@@ -10,10 +10,12 @@ import {
     Req,
     UseGuards,
 } from '@nestjs/common';
+import { RequireFreshStepUp } from '../decorators/require-mfa.decorator.js';
 import {
     JwtAuthGuard,
     type AuthenticatedUser,
 } from '../guards/jwt-auth.guard.js';
+import { MfaGuard } from '../guards/mfa.guard.js';
 import { resolveSafeClientIp } from '../rate-limit/auth-rate-limit.guard.js';
 import {
     AuthenticateOptionsDto,
@@ -43,7 +45,8 @@ export class PasskeysController {
     // ==========================================
 
     @Post('register/options')
-    @UseGuards(JwtAuthGuard)
+    @UseGuards(JwtAuthGuard, MfaGuard)
+    @RequireFreshStepUp({ maxAgeSeconds: 120 })
     @HttpCode(HttpStatus.OK)
     generateRegistrationOptions(
         @Req() req: { user: AuthenticatedUser },
@@ -52,7 +55,8 @@ export class PasskeysController {
     }
 
     @Post('register/verify')
-    @UseGuards(JwtAuthGuard)
+    @UseGuards(JwtAuthGuard, MfaGuard)
+    @RequireFreshStepUp({ maxAgeSeconds: 120 })
     @HttpCode(HttpStatus.OK)
     verifyRegistration(
         @Req() req: { user: AuthenticatedUser },
@@ -100,14 +104,19 @@ export class PasskeysController {
     }
 
     @Delete(':id')
-    @UseGuards(JwtAuthGuard)
+    @UseGuards(JwtAuthGuard, MfaGuard)
+    @RequireFreshStepUp({ maxAgeSeconds: 120 })
     deleteCredential(
-        @Req() req: { user: AuthenticatedUser },
+        @Req() req: RequestWithMeta & { user: AuthenticatedUser },
         @Param('id') credentialId: string,
     ) {
         return this.passkeysService.deleteUserCredential(
             credentialId,
             req.user.id,
+            {
+                ipAddress: resolveSafeClientIp(req),
+                userAgent: req?.headers?.['user-agent'],
+            },
         );
     }
 }

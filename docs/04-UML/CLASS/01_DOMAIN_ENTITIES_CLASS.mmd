@@ -1,0 +1,124 @@
+classDiagram
+    class User {
+        <<Entity: users>>
+        +id: string
+        +email: string
+        +passwordHash: string null
+        +role: UserRole
+        +status: AccountStatus
+        +firstName: string
+        +lastName: string
+        +phone: string null
+        +emailVerifiedAt: Date null
+        +lastLoginAt: Date null
+        +createdAt: Date
+        +updatedAt: Date
+    }
+    class CustomerProfile {
+        <<Entity: customer_profiles>>
+        +userId: string
+        +dateOfBirth: string
+        +addressLine: string null
+        +city: string null
+        +postalCode: string null
+        +country: string null
+        +licenseNumber: string
+        +licenseCountry: string
+        +licenseIssuedOn: string
+        +licenseExpiresOn: string
+    }
+    class Brand {
+        <<Entity: brands>>
+        +id: string
+        +name: string
+        +logoUrl: string null
+    }
+    class Category {
+        <<Entity: categories>>
+        +id: string
+        +name: string
+        +description: string null
+    }
+    class VehicleModel {
+        <<Entity: vehicle_models>>
+        +id: string
+        +brandId: string
+        +categoryId: string
+        +name: string
+    }
+    class Vehicle {
+        <<Entity: vehicles>>
+        +id: string
+        +modelId: string
+        +model: VehicleModel
+        +manufactureYear: number
+        +licensePlate: string
+        +vin: string
+        +color: string null
+        +transmission: TransmissionType
+        +fuelType: FuelType
+        +seats: number
+        +powerHp: number null
+        +dailyPrice: string
+        +securityDeposit: string
+        +vehicleValue: string
+        +mileageKm: number
+        +description: string null
+    }
+    class VehicleImage {
+        <<Entity: vehicle_images>>
+        +id: string
+        +vehicleId: string
+        +storagePath: string
+        +mediaType: MediaType
+        +posterPath: string null
+        +altText: string null
+        +isPrimary: boolean
+        +sortOrder: number
+    }
+    class Reservation {
+        <<Entity: reservations>>
+        +id: string
+        +reservationNumber: string
+        +customerId: string
+        +vehicleId: string
+        +pickupAt: Date
+        +returnAt: Date
+        +rentalDays: number
+        +dailyPrice: string
+        +depositAmount: string
+        +totalAmount: string
+        +extrasAmount: string
+        +deliveryAmount: string
+        +discountAmount: string
+        +promotionCode: string null
+        +status: ReservationStatus
+        +customerNotes: string null
+    }
+    class Notification {
+        <<Entity: notifications>>
+        +id: string
+        +type: NotificationType
+        +title: string
+        +message: string null
+        +vehicleId: string null
+        +isPublished: boolean
+        +createdAt: Date
+    }
+    class PlatformSetting {
+        <<Entity: platform_settings>>
+        +key: string
+        +value: string
+        +category: string
+        +description: string null
+        +updatedBy: string null
+        +updatedAt: Date
+    }
+    User "1" -- "0..1" CustomerProfile : has driver profile
+    User "1" -- "0..*" Reservation : places
+    Brand "1" -- "0..*" VehicleModel : manufactures
+    Category "1" -- "0..*" VehicleModel : classifies
+    VehicleModel "1" -- "0..*" Vehicle : instantiates fleet unit
+    Vehicle "1" -- "0..*" VehicleImage : displays media
+    Vehicle "1" -- "0..*" Reservation : booked in
+    Vehicle "0..1" -- "0..*" Notification : announces

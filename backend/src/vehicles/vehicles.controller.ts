@@ -10,6 +10,7 @@ import {
     Patch,
     Post,
     Query,
+    Req,
     UploadedFile,
     UseGuards,
     UseInterceptors,
@@ -38,10 +39,18 @@ import {
     RolesGuard,
 } from '../auth/guards/roles.guard.js';
 
+import {
+    MfaGuard,
+} from '../auth/guards/mfa.guard.js';
+
 // Décorateur des permissions.
 import {
     Roles,
 } from '../auth/decorators/roles.decorator.js';
+
+import {
+    RequireMfa,
+} from '../auth/decorators/require-mfa.decorator.js';
 
 // DTO de création.
 import {
@@ -69,6 +78,11 @@ import {
 import {
     CheckAvailabilityDto,
 } from './dto/check-availability.dto.js';
+
+import {
+    FinishMaintenanceDto,
+    StartMaintenanceDto,
+} from './dto/maintenance.dto.js';
 
 // Service contenant la logique métier.
 import {
@@ -119,8 +133,9 @@ export class VehiclesController {
 
     // Réservé aux administrateurs.
     @Post('brands')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     createBrand(
         @Body() dto: CreateBrandDto,
     ) {
@@ -135,8 +150,9 @@ export class VehiclesController {
 
     // Réservé aux administrateurs.
     @Post('categories')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     createCategory(
         @Body() dto: CreateCategoryDto,
     ) {
@@ -151,8 +167,9 @@ export class VehiclesController {
 
     // Réservé aux administrateurs.
     @Post('models')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     createModel(
         @Body() dto: CreateVehicleModelDto,
     ) {
@@ -171,8 +188,9 @@ export class VehiclesController {
     // véhicules liés (les véhicules porteurs de
     // réservations ou d'avis restent protégés).
     @Delete('brands/:id')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     deleteBrand(
         @Param('id', ParseUUIDPipe) id: string,
         @Query('force') force?: string,
@@ -188,8 +206,9 @@ export class VehiclesController {
     // ==========================================
 
     @Post('brands/:id/logo')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     @UseInterceptors(
         FileInterceptor('logo', {
             limits: { fileSize: 5 * 1024 * 1024 },
@@ -210,8 +229,9 @@ export class VehiclesController {
     // ==========================================
 
     @Delete('brands/:id/logo')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     deleteBrandLogo(@Param('id', ParseUUIDPipe) id: string) {
         return this.vehiclesService.deleteBrandLogo(id);
     }
@@ -225,8 +245,9 @@ export class VehiclesController {
     // ?force=true : supprime aussi les modèles et
     // véhicules liés (véhicules réservés protégés).
     @Delete('categories/:id')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     deleteCategory(
         @Param('id', ParseUUIDPipe) id: string,
         @Query('force') force?: string,
@@ -246,8 +267,9 @@ export class VehiclesController {
     // ?force=true : supprime aussi les véhicules liés
     // (véhicules réservés ou évalués protégés).
     @Delete('models/:id')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     deleteModel(
         @Param('id', ParseUUIDPipe) id: string,
         @Query('force') force?: string,
@@ -278,7 +300,7 @@ export class VehiclesController {
     }
 
     @Post('by-plate/:licensePlate/gallery')
-    @UseGuards(JwtAuthGuard,RolesGuard) @Roles(UserRole.ADMIN)
+    @UseGuards(JwtAuthGuard,RolesGuard,MfaGuard) @Roles(UserRole.ADMIN) @RequireMfa()
     @UseInterceptors(FileInterceptor('file',{limits:{fileSize:8*1024*1024}}))
     galleryPhotoUpload(@Param('licensePlate') plate:string,@UploadedFile() file:UploadedImageFile|undefined) {
       return this.vehiclesService.addGalleryPhoto(plate,file);
@@ -321,8 +343,9 @@ export class VehiclesController {
 
     // Réservé aux administrateurs.
     @Post()
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     createVehicle(
         @Body() dto: CreateVehicleDto,
     ) {
@@ -337,8 +360,9 @@ export class VehiclesController {
 
     // Identifier la voiture par son immatriculation.
     @Patch('by-plate/:licensePlate')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     updateVehicle(
         @Param('licensePlate')
         licensePlate: string,
@@ -363,8 +387,9 @@ export class VehiclesController {
     // POST /vehicles/by-plate/TUN-488-FR/image
 
     @Post('by-plate/:licensePlate/image')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     @UseInterceptors(
         FileInterceptor('image', {
             limits: {
@@ -387,8 +412,9 @@ export class VehiclesController {
     }
 
     @Delete('by-plate/:licensePlate/image')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     deleteVehicleImages(
         @Param('licensePlate') licensePlate: string,
     ) {
@@ -405,8 +431,9 @@ export class VehiclesController {
     // DELETE /vehicles/media/2f1c…-uuid
 
     @Delete('media/:mediaId')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     deleteGalleryMedia(
         @Param('mediaId', ParseUUIDPipe)
         mediaId: string,
@@ -417,8 +444,9 @@ export class VehiclesController {
     }
 
     @Patch('media/:mediaId/primary')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     setPrimaryPhoto(
         @Param('mediaId', ParseUUIDPipe) mediaId: string,
     ) {
@@ -437,14 +465,67 @@ export class VehiclesController {
     // réservation ou à un avis est refusée (409).
 
     @Delete('by-plate/:licensePlate')
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     deleteVehicle(
         @Param('licensePlate')
         licensePlate: string,
     ) {
         return this.vehiclesService.deleteVehicle(
             licensePlate,
+        );
+    }
+
+    // ==========================================
+    // 16. GESTION MANUELLE DE LA MAINTENANCE (ADMIN)
+    // ==========================================
+
+    @Get('maintenance/overview')
+    @UseGuards(JwtAuthGuard, RolesGuard)
+    @Roles(UserRole.ADMIN)
+    getMaintenanceOverview() {
+        return this.vehiclesService.getMaintenanceOverview();
+    }
+
+    @Get(':id/maintenance')
+    @UseGuards(JwtAuthGuard, RolesGuard)
+    @Roles(UserRole.ADMIN)
+    getVehicleMaintenance(
+        @Param('id', ParseUUIDPipe) id: string,
+    ) {
+        return this.vehiclesService.getMaintenanceSummary(id);
+    }
+
+    @Post(':id/maintenance/start')
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
+    @Roles(UserRole.ADMIN)
+    @RequireMfa()
+    startVehicleMaintenance(
+        @Param('id', ParseUUIDPipe) id: string,
+        @Body() dto: StartMaintenanceDto,
+        @Req() req: { user: { id: string } },
+    ) {
+        return this.vehiclesService.startMaintenance(
+            id,
+            dto,
+            req.user.id,
+        );
+    }
+
+    @Post(':id/maintenance/finish')
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
+    @Roles(UserRole.ADMIN)
+    @RequireMfa()
+    finishVehicleMaintenance(
+        @Param('id', ParseUUIDPipe) id: string,
+        @Body() dto: FinishMaintenanceDto,
+        @Req() req: { user: { id: string } },
+    ) {
+        return this.vehiclesService.finishMaintenance(
+            id,
+            dto,
+            req.user.id,
         );
     }
 }

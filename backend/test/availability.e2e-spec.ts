@@ -663,73 +663,92 @@ describe('AvailabilityService (PostgreSQL réel)', () => {
 
   it('activates a rental through an agency-bound one-time code and keeps it out of no-show processing', async () => {
     await db.query(
-      `UPDATE rental_locations SET closes_at = '23:59:00' WHERE id = $1`,
+      `UPDATE rental_locations SET opens_at = '00:00:00', closes_at = '23:59:59' WHERE id = $1`,
       [ID.locationA],
     );
-    const pickupAt = new Date(Date.now() - 60_000).toISOString();
-    const returnAt = new Date(Date.now() + 86_400_000).toISOString();
-    const reservation = await insertReservation(db, {
-      from: pickupAt,
-      to: returnAt,
-      status: 'confirmed',
-    });
-    await db.query(
-      `INSERT INTO reservation_preferences
-         (reservation_id, pickup_location_id, dropoff_location_id)
-       VALUES ($1, $2, $2)`,
-      [reservation.id, ID.locationA],
-    );
-    await db.query(
-      `INSERT INTO reservation_checkin_credentials
-         (reservation_id, customer_id, agency_id, code_hash, expires_at)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [
-        reservation.id,
-        ID.customerUser,
-        ID.locationA,
-        checkInCodeHash('12345678'),
-        returnAt,
-      ],
-    );
-    await db.query(
-      `INSERT INTO agency_staff_assignments (user_id, agency_id, assigned_by)
-       VALUES ($1, $2, $1)`,
-      [ID.staffUser, ID.locationA],
-    );
-    const booking = await db.query<{reservation_number: string}>(
-      'SELECT reservation_number FROM reservations WHERE id = $1',
-      [reservation.id],
-    );
+    try {
+      const budapestDay = (d: Date) =>
+        new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Budapest' }).format(d);
+      const nowDate = new Date();
+      const candidatePickup = new Date(nowDate.getTime() - 60_000);
+      // Keep pickupAt on the same Europe/Budapest calendar date even within the first minute after midnight.
+      const sameDayPickup =
+        budapestDay(candidatePickup) === budapestDay(nowDate)
+          ? candidatePickup
+          : nowDate;
+      if (sameDayPickup.getTime() === nowDate.getTime()) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      const pickupAt = sameDayPickup.toISOString();
+      const returnAt = new Date(Date.now() + 86_400_000).toISOString();
+      const reservation = await insertReservation(db, {
+        from: pickupAt,
+        to: returnAt,
+        status: 'confirmed',
+      });
+      await db.query(
+        `INSERT INTO reservation_preferences
+           (reservation_id, pickup_location_id, dropoff_location_id)
+         VALUES ($1, $2, $2)`,
+        [reservation.id, ID.locationA],
+      );
+      await db.query(
+        `INSERT INTO reservation_checkin_credentials
+           (reservation_id, customer_id, agency_id, code_hash, expires_at)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [
+          reservation.id,
+          ID.customerUser,
+          ID.locationA,
+          checkInCodeHash('12345678'),
+          returnAt,
+        ],
+      );
+      await db.query(
+        `INSERT INTO agency_staff_assignments (user_id, agency_id, assigned_by)
+         VALUES ($1, $2, $1)`,
+        [ID.staffUser, ID.locationA],
+      );
+      const booking = await db.query<{reservation_number: string}>(
+        'SELECT reservation_number FROM reservations WHERE id = $1',
+        [reservation.id],
+      );
 
-    const rentalService = new RentalsService(applicationDb, new ConfigService({
-      NO_SHOW_GRACE_PERIOD_MINUTES: 120,
-      DEFAULT_RENTAL_AGENCY_CODE: 'ITEST-A',
-    }));
-    const rental = await rentalService.startRental(ID.staffUser, {
-      reservationNumber: booking.rows[0].reservation_number,
-      code: '12345678',
-      identityVerified: true,
-    });
+      const rentalService = new RentalsService(applicationDb, new ConfigService({
+        NO_SHOW_GRACE_PERIOD_MINUTES: 120,
+        DEFAULT_RENTAL_AGENCY_CODE: 'ITEST-A',
+      }));
+      const rental = await rentalService.startRental(ID.staffUser, {
+        reservationNumber: booking.rows[0].reservation_number,
+        code: '12345678',
+        identityVerified: true,
+      });
 
-    expect(rental.status).toBe('active');
-    const stored = await db.query<{status: string}>(
-      'SELECT status FROM reservations WHERE id = $1',
-      [reservation.id],
-    );
-    expect(stored.rows[0].status).toBe('converted');
-    const credential = await db.query<{consumed_at: Date | null}>(
-      'SELECT consumed_at FROM reservation_checkin_credentials WHERE reservation_id = $1',
-      [reservation.id],
-    );
-    expect(credential.rows[0].consumed_at).toBeTruthy();
+      expect(rental.status).toBe('active');
+      const stored = await db.query<{status: string}>(
+        'SELECT status FROM reservations WHERE id = $1',
+        [reservation.id],
+      );
+      expect(stored.rows[0].status).toBe('converted');
+      const credential = await db.query<{consumed_at: Date | null}>(
+        'SELECT consumed_at FROM reservation_checkin_credentials WHERE reservation_id = $1',
+        [reservation.id],
+      );
+      expect(credential.rows[0].consumed_at).toBeTruthy();
 
-    const inbox = new InboxService(applicationDb);
-    const noShow = new NoShowService(
-      applicationDb,
-      new ConfigService({NO_SHOW_GRACE_PERIOD_MINUTES: 120}),
-      inbox,
-    );
-    await expect(noShow.scanExpiredReservations()).resolves.toBe(0);
+      const inbox = new InboxService(applicationDb);
+      const noShow = new NoShowService(
+        applicationDb,
+        new ConfigService({NO_SHOW_GRACE_PERIOD_MINUTES: 120}),
+        inbox,
+      );
+      await expect(noShow.scanExpiredReservations()).resolves.toBe(0);
+    } finally {
+      await db.query(
+        `UPDATE rental_locations SET opens_at = '09:00', closes_at = '18:00' WHERE id = $1`,
+        [ID.locationA],
+      );
+    }
   });
 
   it('provisions a hashed one-time code for a previously confirmed reservation', async () => {

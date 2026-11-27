@@ -12,9 +12,12 @@ export interface PublicNotificationDto {
   vehicleId: string | null;
 
   // Informations sur la voiture concernée (si disponible).
+  brandId: string | null;
   brandName: string | null;
   modelName: string | null;
   categoryName: string | null;
+  brandLogoUrl: string | null;
+  imageUrl: string | null;
 
   // Marqueurs d'édition, utiles pour l'affichage.
   isSpecial: boolean;

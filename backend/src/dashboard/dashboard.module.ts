@@ -25,6 +25,9 @@ import {
 import {
     PricingModule,
 } from '../pricing/pricing.module.js';
+import {
+    ReservationArchiveModule,
+} from '../reservations/reservation-archive.module.js';
 
 // ==========================================
 // CONTRÔLEUR ET SERVICES
@@ -70,6 +73,8 @@ import {
 
         // Accès au moteur de Dynamic Pricing P5 pour les simulations P7.1
         PricingModule,
+
+        ReservationArchiveModule,
     ],
 
     controllers: [

@@ -39,11 +39,15 @@ describe('Admin Dynamic Pricing Control & Security', () => {
 
     describe('1. RBAC & Mandatory MFA Guard Enforcement', () => {
         function createMockContext(user?: { role?: string; mfaVerified?: boolean }) {
+            const toggleHandler = Object.getOwnPropertyDescriptor(
+                AdminPricingController.prototype,
+                'toggle',
+            )?.value as object;
             return {
                 switchToHttp: () => ({
                     getRequest: () => ({ user }),
                 }),
-                getHandler: () => AdminPricingController.prototype.toggle,
+                getHandler: () => toggleHandler,
                 getClass: () => AdminPricingController,
             } as unknown as ExecutionContext;
         }

@@ -16,7 +16,24 @@ export interface AuditLogDto {
     createdAt: string;
 }
 
-const SENSITIVE_KEY_REGEX = /password|hash|secret|token|authorization|cookie|bearer|cvv|card_?number|credit_?card|private_?key/i;
+const SENSITIVE_KEY_REGEX = /password|hash|secret|token|authorization|cookie|bearer|cvv|card_?number|credit_?card|private_?key|recovery_?code|attestation|signature/i;
+
+export const SECURITY_ACTIVITY_ACTIONS = [
+    'ADMIN_AUTH_SUCCESS',
+    'ADMIN_AUTH_FAILED',
+    'ADMIN_PASSWORD_LOGIN',
+    'ADMIN_MFA_FAILED',
+    'ADMIN_ELEVATION_GRANTED',
+    'ADMIN_ELEVATION_REVOKED',
+    'ADMIN_MUTATION_DENIED',
+    'PASSKEY_REGISTERED',
+    'PASSKEY_REMOVED',
+    'PASSKEY_VERIFIED',
+    'RECOVERY_CODE_USED',
+    'RECOVERY_CODE_FAILED',
+    'RECOVERY_CODES_REGENERATED',
+    'RECOVERY_CODES_BOOTSTRAPPED',
+] as const;
 
 export function sanitizeAuditValues(val: unknown): unknown {
     if (val === null || val === undefined) {
@@ -70,20 +87,40 @@ export class AdminSecurityService {
                         'SECURITY_DEPOSIT_RECEIVED',
                         'SECURITY_DEPOSIT_SETTLED',
                         'FINANCIAL_CHARGE_RECORDED',
-                        'FINANCIAL_INVOICE_ISSUED'
+                        'FINANCIAL_INVOICE_ISSUED',
+                        'ADMIN_MUTATION_DENIED',
+                        'ADMIN_MFA_FAILED',
+                        'ADMIN_AUTH_FAILED',
+                        'RECOVERY_CODE_FAILED',
+                        'RECOVERY_CODES_REGENERATED',
+                        'PASSKEY_REMOVED'
                     ))::int AS critical,
-                    COUNT(DISTINCT actor_id)::int AS unique_actors
+                    COUNT(DISTINCT actor_id)::int AS unique_actors,
+                    COALESCE((SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()), false) AS ssl_active
                 FROM audit_logs;
             `);
 
-            const row = counts?.[0] ?? { total: 0, today: 0, critical: 0, unique_actors: 0 };
+            const row = counts?.[0] ?? {
+                total: 0,
+                today: 0,
+                critical: 0,
+                unique_actors: 0,
+                ssl_active: undefined,
+            };
+            const sslActive = Boolean(
+                row.ssl_active ??
+                    (process.env.DB_SSL === 'true' ||
+                        process.env.DB_SSL === '1'),
+            );
             return {
                 totalAuditLogs: Number(row.total || 0),
                 todayAuditLogs: Number(row.today || 0),
                 criticalAuditLogs: Number(row.critical || 0),
                 uniqueActorsCount: Number(row.unique_actors || 0),
                 rbacEnforcement: 'Strict RBAC (Admin-only)',
-                databaseStatus: 'Online (SSL Encrypted)',
+                databaseStatus: sslActive
+                    ? 'Online (TLS Encrypted)'
+                    : 'Online (Unencrypted TCP)',
             };
         } catch (error) {
             this.logger.warn(`Failed to fetch security overview: ${error instanceof Error ? error.message : String(error)}`);
@@ -100,6 +137,7 @@ export class AdminSecurityService {
 
     async getAuditLogs(options?: {
         action?: string;
+        actions?: readonly string[];
         entityType?: string;
         search?: string;
         limit?: number;
@@ -115,6 +153,9 @@ export class AdminSecurityService {
         if (options?.action && options.action !== 'all') {
             conditions.push(`a.action = $${pIndex++}`);
             params.push(options.action);
+        } else if (options?.actions && options.actions.length > 0) {
+            conditions.push(`a.action = ANY($${pIndex++}::text[])`);
+            params.push([...options.actions]);
         }
 
         if (options?.entityType && options.entityType !== 'all') {
@@ -192,5 +233,38 @@ export class AdminSecurityService {
             this.logger.error(`Error querying audit logs: ${error instanceof Error ? error.message : String(error)}`);
             return { logs: [], total: 0 };
         }
+    }
+
+    async getSecurityActivity(options?: {
+        category?: string;
+        limit?: number;
+        offset?: number;
+    }): Promise<{ events: AuditLogDto[]; total: number }> {
+        const categoryActionMap: Record<string, readonly string[]> = {
+            auth: ['ADMIN_AUTH_SUCCESS', 'PASSKEY_VERIFIED', 'ADMIN_PASSWORD_LOGIN'],
+            failed: ['ADMIN_AUTH_FAILED', 'ADMIN_MFA_FAILED', 'RECOVERY_CODE_FAILED'],
+            elevation: ['ADMIN_ELEVATION_GRANTED', 'ADMIN_ELEVATION_REVOKED'],
+            denied: ['ADMIN_MUTATION_DENIED'],
+            credentials: [
+                'PASSKEY_REGISTERED',
+                'PASSKEY_REMOVED',
+                'RECOVERY_CODE_USED',
+                'RECOVERY_CODES_REGENERATED',
+                'RECOVERY_CODES_BOOTSTRAPPED',
+            ],
+        };
+
+        const filterActions =
+            options?.category && categoryActionMap[options.category]
+                ? categoryActionMap[options.category]
+                : SECURITY_ACTIVITY_ACTIONS;
+
+        const { logs, total } = await this.getAuditLogs({
+            actions: filterActions,
+            limit: options?.limit ?? 25,
+            offset: options?.offset ?? 0,
+        });
+
+        return { events: logs, total };
     }
 }

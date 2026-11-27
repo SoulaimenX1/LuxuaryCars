@@ -6,8 +6,6 @@ import {
     NotFoundException,
 } from '@nestjs/common';
 
-import {readdir,access} from 'node:fs/promises';
-import {join,basename} from 'node:path';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import {
@@ -15,11 +13,6 @@ import {
     In,
     QueryFailedError,
     Repository,
-    SelectQueryBuilder,
-} from 'typeorm';
-
-import type {
-    EntityManager,
 } from 'typeorm';
 
 // ==========================================
@@ -57,16 +50,36 @@ import type {
 } from './vehicle-images.storage.js';
 
 import {
-    isAllowedImageMime,
-    removeStoredVehicleMedia,
-    storeVehicleMedia,
-    vehicleImagesDir,
-} from './vehicle-images.storage.js';
+    addVehicleGalleryPhoto,
+    buildPublicVehicleQuery,
+    deleteVehicleImagesByPlate,
+    deleteVehicleMediaRowById,
+    getVehiclePublicMedia,
+    restoreLocalCatalogPhotos,
+    savePrimaryVehicleImage,
+    setPrimaryVehicleGalleryPhoto,
+} from './vehicle-media.queries.js';
 
 import {
-    deleteBrandLogoFile,
-    saveBrandLogoFile,
-} from './brand-logos.storage.js';
+    finishVehicleMaintenance,
+    getFleetMaintenanceOverview,
+    getVehicleMaintenanceSummary,
+    startVehicleMaintenance,
+    type MaintenanceSchemaState,
+} from './vehicle-maintenance.queries.js';
+
+import {
+    createBrandQuery,
+    createCategoryQuery,
+    createModelQuery,
+    deleteBrandLogoQuery,
+    deleteBrandQuery,
+    deleteCategoryQuery,
+    deleteModelQuery,
+    deleteVehicleQuery,
+    findAllBrandsQuery,
+    uploadBrandLogoQuery,
+} from './vehicle-catalog.queries.js';
 
 // ==========================================
 // DTO DE CRÉATION
@@ -103,6 +116,11 @@ import type {
 import {
     CheckAvailabilityDto,
 } from './dto/check-availability.dto.js';
+
+import {
+    FinishMaintenanceDto,
+    StartMaintenanceDto,
+} from './dto/maintenance.dto.js';
 
 // Service de notifications : une nouvelle voiture
 // alimente automatiquement le flux du site.
@@ -148,561 +166,79 @@ export class VehiclesService {
     // ==========================================
 
     async findAllBrands(options?: { inFleetOnly?: boolean }): Promise<Brand[]> {
-        if (options?.inFleetOnly) {
-            const rows = await this.brandsRepository
-                .createQueryBuilder('brand')
-                .innerJoin('vehicle_models', 'model', 'model.brand_id = brand.id')
-                .innerJoin('vehicles', 'vehicle', 'vehicle.model_id = model.id')
-                .where('vehicle.status = :status', { status: VehicleStatus.ACTIVE })
-                .select('brand.id', 'id')
-                .addSelect('brand.name', 'name')
-                .addSelect('brand.logo_url', 'logoUrl')
-                .groupBy('brand.id')
-                .addGroupBy('brand.name')
-                .addGroupBy('brand.logo_url')
-                .orderBy('brand.name', 'ASC')
-                .getRawMany<{ id: string; name: string; logoUrl: string | null }>();
-
-            return rows.map((r) => {
-                const b = new Brand();
-                b.id = r.id;
-                b.name = r.name;
-                b.logoUrl = r.logoUrl ?? null;
-                return b;
-            });
-        }
-
-        // Classer les marques par ordre alphabétique.
-        return this.brandsRepository.find({
-            order: {
-                name: 'ASC',
-            },
-        });
+        return findAllBrandsQuery(this.brandsRepository, options);
     }
-
-    // ==========================================
-    // 2. CONSULTER LES CATÉGORIES
-    // ==========================================
 
     async findAllCategories(): Promise<Category[]> {
-        // Classer les catégories par ordre alphabétique.
-        return this.categoriesRepository.find({
-            order: {
-                name: 'ASC',
-            },
-        });
+        return this.categoriesRepository.find({ order: { name: 'ASC' } });
     }
-
-    // ==========================================
-    // 3. CONSULTER LES MODÈLES
-    // ==========================================
 
     async findAllModels(): Promise<VehicleModel[]> {
-        // Classer les modèles par ordre alphabétique.
-        return this.modelsRepository.find({
-            order: {
-                name: 'ASC',
-            },
-        });
+        return this.modelsRepository.find({ order: { name: 'ASC' } });
     }
 
-    // ==========================================
-    // 4. CRÉER UNE MARQUE
-    // ==========================================
-
-    async createBrand(
-        dto: CreateBrandDto,
-    ): Promise<Brand> {
-        // Supprimer les espaces inutiles.
-        const name = dto.name.trim();
-
-        // Vérifier si cette marque existe déjà.
-        const existingBrand =
-            await this.brandsRepository.findOne({
-                where: {
-                    name: ILike(name),
-                },
-            });
-
-        if (existingBrand) {
-            throw new ConflictException(
-                'This brand already exists',
-            );
-        }
-
-        // Préparer la nouvelle marque.
-        const brand = this.brandsRepository.create({
-            name,
-        });
-
-        try {
-            // Enregistrer dans PostgreSQL.
-            return await this.brandsRepository.save(
-                brand,
-            );
-        } catch (error) {
-            // Le code 23505 indique un doublon.
-            if (
-                error instanceof QueryFailedError &&
-                (error.driverError as { code?: string })
-                    .code === '23505'
-            ) {
-                throw new ConflictException(
-                    'This brand already exists',
-                );
-            }
-
-            throw error;
-        }
+    async createBrand(dto: CreateBrandDto): Promise<Brand> {
+        return createBrandQuery(this.brandsRepository, dto);
     }
 
-    // ==========================================
-    // LOGO DE MARQUE (UPLOAD / REMPLACE)
-    // ==========================================
-
-    async uploadBrandLogo(
-        brandId: string,
-        file: UploadedImageFile,
-    ): Promise<Brand> {
-        const brand = await this.brandsRepository.findOne({
-            where: { id: brandId },
-        });
-
-        if (!brand) {
-            throw new NotFoundException(`Brand not found (ID: ${brandId}).`);
-        }
-
-        // Supprimer l'ancien logo si existant
-        if (brand.logoUrl) {
-            await deleteBrandLogoFile(brand.logoUrl);
-        }
-
-        const { storagePath } = await saveBrandLogoFile(brand.name, file);
-        brand.logoUrl = storagePath;
-
-        return this.brandsRepository.save(brand);
+    async uploadBrandLogo(brandId: string, file: UploadedImageFile): Promise<Brand> {
+        return uploadBrandLogoQuery(this.brandsRepository, brandId, file);
     }
-
-    // ==========================================
-    // SUPPRIMER LE LOGO D'UNE MARQUE
-    // ==========================================
 
     async deleteBrandLogo(brandId: string): Promise<Brand> {
-        const brand = await this.brandsRepository.findOne({
-            where: { id: brandId },
-        });
-
-        if (!brand) {
-            throw new NotFoundException(`Brand not found (ID: ${brandId}).`);
-        }
-
-        if (brand.logoUrl) {
-            await deleteBrandLogoFile(brand.logoUrl);
-            brand.logoUrl = null;
-            return this.brandsRepository.save(brand);
-        }
-
-        return brand;
+        return deleteBrandLogoQuery(this.brandsRepository, brandId);
     }
 
-    // ==========================================
-    // 5. CRÉER UNE CATÉGORIE
-    // ==========================================
-
-    async createCategory(
-        dto: CreateCategoryDto,
-    ): Promise<Category> {
-        // Nettoyer le nom.
-        const name = dto.name.trim();
-
-        // Vérifier si cette catégorie existe déjà.
-        const existingCategory =
-            await this.categoriesRepository.findOne({
-                where: {
-                    name: ILike(name),
-                },
-            });
-
-        if (existingCategory) {
-            throw new ConflictException(
-                'This category already exists',
-            );
-        }
-
-        // Préparer la catégorie.
-        const category =
-            this.categoriesRepository.create({
-                name,
-                description:
-                    dto.description?.trim() ?? null,
-            });
-
-        try {
-            // Enregistrer dans PostgreSQL.
-            return await this.categoriesRepository.save(
-                category,
-            );
-        } catch (error) {
-            // Gérer une éventuelle erreur de doublon.
-            if (
-                error instanceof QueryFailedError &&
-                (error.driverError as { code?: string })
-                    .code === '23505'
-            ) {
-                throw new ConflictException(
-                    'This category already exists',
-                );
-            }
-
-            throw error;
-        }
+    async createCategory(dto: CreateCategoryDto): Promise<Category> {
+        return createCategoryQuery(this.categoriesRepository, dto);
     }
 
-    // ==========================================
-    // 6. CRÉER UN MODÈLE AUTOMOBILE
-    // ==========================================
-
-    async createModel(
-        dto: CreateVehicleModelDto,
-    ): Promise<VehicleModel> {
-        // Nettoyer les noms reçus.
-        const brandName = dto.brandName.trim();
-        const categoryName = dto.categoryName.trim();
-        const name = dto.name.trim();
-
-        // Rechercher la marque.
-        const brand =
-            await this.brandsRepository.findOne({
-                where: {
-                    name: ILike(brandName),
-                },
-            });
-
-        if (!brand) {
-            throw new NotFoundException(
-                'Brand not found',
-            );
-        }
-
-        // Rechercher la catégorie.
-        const category =
-            await this.categoriesRepository.findOne({
-                where: {
-                    name: ILike(categoryName),
-                },
-            });
-
-        if (!category) {
-            throw new NotFoundException(
-                'Category not found',
-            );
-        }
-
-        // Empêcher un modèle en double
-        // pour la même marque.
-        const existingModel =
-            await this.modelsRepository.findOne({
-                where: {
-                    brandId: brand.id,
-                    name: ILike(name),
-                },
-            });
-
-        if (existingModel) {
-            throw new ConflictException(
-                'This vehicle model already exists',
-            );
-        }
-
-        // Préparer le modèle avec les UUID
-        // retrouvés automatiquement.
-        const model =
-            this.modelsRepository.create({
-                brandId: brand.id,
-                categoryId: category.id,
-                name,
-            });
-
-        try {
-            // Enregistrer le modèle.
-            return await this.modelsRepository.save(
-                model,
-            );
-        } catch (error) {
-            // Gérer une éventuelle erreur d'unicité.
-            if (
-                error instanceof QueryFailedError &&
-                (error.driverError as { code?: string })
-                    .code === '23505'
-            ) {
-                throw new ConflictException(
-                    'This vehicle model already exists',
-                );
-            }
-
-            throw error;
-        }
-    }
-
-    // ==========================================
-    // 6bis. OUTILS DE SUPPRESSION
-    // ==========================================
-    //
-    // Une marque, une catégorie ou un modèle est protégé
-    // par des contraintes PostgreSQL RESTRICT.
-    //
-    // - Sans « force », on refuse avec un message clair.
-    // - Avec « force », on supprime aussi les modèles et
-    //   les véhicules liés (cascade), MAIS tout véhicule
-    //   porteur de réservations ou d'avis reste protégé
-    //   afin de préserver l'historique de location.
-
-    // Détecte une violation de clé étrangère PostgreSQL
-    // (code 23503) renvoyée par le moteur.
-    private isForeignKeyViolation(error: unknown): boolean {
-        return (
-            error instanceof QueryFailedError &&
-            (error.driverError as { code?: string }).code ===
-                '23503'
+    async createModel(dto: CreateVehicleModelDto): Promise<VehicleModel> {
+        return createModelQuery(
+            {
+                brandsRepository: this.brandsRepository,
+                categoriesRepository: this.categoriesRepository,
+                modelsRepository: this.modelsRepository,
+            },
+            dto,
         );
     }
 
-    // Refuse la suppression d'une entrée encore utilisée
-    // lorsque l'administrateur n'a pas demandé « force ».
-    private assertNotInUse(
-        label: string,
-        dependents: number,
-        dependentLabel: string,
-    ): void {
-        if (dependents > 0) {
-            throw new ConflictException(
-                `This ${label} is used by ${dependents} ${dependentLabel}. Use a forced delete to remove it together with them.`,
-            );
-        }
-    }
-
-    // Supprime, dans une seule transaction, les modèles
-    // fournis puis les véhicules qui les utilisent.
-    // « finish » supprime ensuite l'entrée d'origine
-    // (marque ou catégorie) dans la même transaction.
-    private async deleteModelsCascade(
-        models: VehicleModel[],
-        entityLabel: string,
-        finish: (manager: EntityManager) => Promise<unknown>,
-    ): Promise<void> {
-        const modelIds = models.map((model) => model.id);
-
-        try {
-            await this.modelsRepository.manager.transaction(
-                async (manager) => {
-                    if (modelIds.length > 0) {
-                        // Les véhicules liés partent d'abord ;
-                        // s'ils portent des réservations ou des
-                        // avis, PostgreSQL lève 23503 et toute
-                        // la transaction est annulée.
-                        await manager.delete(Vehicle, {
-                            modelId: In(modelIds),
-                        });
-
-                        await manager.delete(VehicleModel, {
-                            id: In(modelIds),
-                        });
-                    }
-
-                    await finish(manager);
-                },
-            );
-        } catch (error) {
-            if (this.isForeignKeyViolation(error)) {
-                throw new ConflictException(
-                    `This ${entityLabel} contains vehicles with reservations or reviews. Delete those vehicles first to preserve rental history.`,
-                );
-            }
-
-            throw error;
-        }
-    }
-
-    // ==========================================
-    // 6ter. SUPPRIMER UNE MARQUE
-    // ==========================================
-
-    async deleteBrand(
-        id: string,
-        force = false,
-    ): Promise<{ deleted: true }> {
-        // Vérifier que la marque existe.
-        const brand = await this.brandsRepository.findOne({
-            where: { id },
-        });
-
-        if (!brand) {
-            throw new NotFoundException(
-                'Brand not found',
-            );
-        }
-
-        // Modèles rattachés à la marque.
-        const linkedModels =
-            await this.modelsRepository.find({
-                where: { brandId: id },
-            });
-
-        // Sans « force » : refus explicite si utilisée.
-        if (!force) {
-            this.assertNotInUse(
-                'brand',
-                linkedModels.length,
-                'vehicle model(s)',
-            );
-        }
-
-        // Avec « force » : suppression en cascade des
-        // modèles et véhicules liés, puis de la marque.
-        await this.deleteModelsCascade(
-            linkedModels,
-            'brand',
-            (manager) =>
-                manager.delete(Brand, { id: brand.id }),
+    async deleteBrand(id: string, force = false): Promise<{ deleted: true }> {
+        return deleteBrandQuery(
+            {
+                brandsRepository: this.brandsRepository,
+                modelsRepository: this.modelsRepository,
+            },
+            id,
+            force,
         );
-
-        if (brand.logoUrl) {
-            await deleteBrandLogoFile(brand.logoUrl);
-        }
-
-        return { deleted: true };
     }
 
-    // ==========================================
-    // 6quater. SUPPRIMER UNE CATÉGORIE
-    // ==========================================
-
-    async deleteCategory(
-        id: string,
-        force = false,
-    ): Promise<{ deleted: true }> {
-        // Vérifier que la catégorie existe.
-        const category =
-            await this.categoriesRepository.findOne({
-                where: { id },
-            });
-
-        if (!category) {
-            throw new NotFoundException(
-                'Category not found',
-            );
-        }
-
-        // Modèles rattachés à la catégorie.
-        const linkedModels =
-            await this.modelsRepository.find({
-                where: { categoryId: id },
-            });
-
-        // Même logique que pour les marques.
-        if (!force) {
-            this.assertNotInUse(
-                'category',
-                linkedModels.length,
-                'vehicle model(s)',
-            );
-        }
-
-        await this.deleteModelsCascade(
-            linkedModels,
-            'category',
-            (manager) =>
-                manager.delete(Category, { id: category.id }),
+    async deleteCategory(id: string, force = false): Promise<{ deleted: true }> {
+        return deleteCategoryQuery(
+            {
+                categoriesRepository: this.categoriesRepository,
+                modelsRepository: this.modelsRepository,
+            },
+            id,
+            force,
         );
-
-        return { deleted: true };
     }
 
-    // ==========================================
-    // 6quinquies. SUPPRIMER UN MODÈLE
-    // ==========================================
-
-    async deleteModel(
-        id: string,
-        force = false,
-    ): Promise<{ deleted: true }> {
-        // Vérifier que le modèle existe.
-        const model = await this.modelsRepository.findOne({
-            where: { id },
-        });
-
-        if (!model) {
-            throw new NotFoundException(
-                'Vehicle model not found',
-            );
-        }
-
-        // Véhicules rattachés au modèle.
-        const linkedVehicles =
-            await this.vehiclesRepository.count({
-                where: { modelId: id },
-            });
-
-        // Sans « force » : refus si le modèle est utilisé.
-        if (!force) {
-            this.assertNotInUse(
-                'model',
-                linkedVehicles,
-                'vehicle(s)',
-            );
-        }
-
-        // Avec « force » : suppression des véhicules liés
-        // puis du modèle. « finish » n'a rien à faire, le
-        // modèle est déjà retiré par la cascade.
-        await this.deleteModelsCascade(
-            [model],
-            'model',
-            async () => undefined,
+    async deleteModel(id: string, force = false): Promise<{ deleted: true }> {
+        return deleteModelQuery(
+            {
+                modelsRepository: this.modelsRepository,
+                vehiclesRepository: this.vehiclesRepository,
+            },
+            id,
+            force,
         );
-
-        return { deleted: true };
     }
 
-    // ==========================================
-    // 6sexies. SUPPRIMER UN VÉHICULE
-    // ==========================================
-
-    async deleteVehicle(
-        licensePlate: string,
-    ): Promise<{ deleted: true }> {
-        // Normaliser l'immatriculation.
-        const plate = licensePlate.trim().toUpperCase();
-
-        const vehicle =
-            await this.vehiclesRepository.findOne({
-                where: { licensePlate: plate },
-            });
-
-        if (!vehicle) {
-            throw new NotFoundException(
-                'Vehicle not found',
-            );
-        }
-
-        try {
-            // Les médias, favoris, notifications et
-            // indisponibilités liés sont supprimés en
-            // cascade par PostgreSQL.
-            await this.vehiclesRepository.remove(vehicle);
-        } catch (error) {
-            // Le code 23503 signale une contrainte de clé
-            // étrangère (réservations, avis clients...).
-            if (this.isForeignKeyViolation(error)) {
-                throw new ConflictException(
-                    'This vehicle has reservations or reviews and cannot be deleted.',
-                );
-            }
-
-            throw error;
-        }
-
-        return { deleted: true };
+    async deleteVehicle(licensePlate: string): Promise<{ deleted: true }> {
+        return deleteVehicleQuery(this.vehiclesRepository, licensePlate);
     }
 
     // ==========================================
@@ -746,6 +282,7 @@ export class VehiclesService {
 
                     order: {
                         isPrimary: 'DESC',
+                        sortOrder: 'ASC',
                         createdAt: 'DESC',
                     },
                 });
@@ -1080,6 +617,22 @@ export class VehiclesService {
 
         // Modifier le statut si nécessaire.
         if (dto.status !== undefined) {
+            if (
+                vehicle.status !== VehicleStatus.MAINTENANCE &&
+                dto.status === VehicleStatus.MAINTENANCE
+            ) {
+                throw new ConflictException(
+                    'Cannot set vehicle status to maintenance directly. Use Put in Maintenance with a reason.',
+                );
+            }
+            if (
+                vehicle.status === VehicleStatus.MAINTENANCE &&
+                dto.status !== VehicleStatus.MAINTENANCE
+            ) {
+                throw new ConflictException(
+                    'Cannot exit maintenance via generic status update. Use Finish Maintenance after confirming repairs and safety checks.',
+                );
+            }
             vehicle.status =
                 dto.status;
         }
@@ -1154,157 +707,37 @@ export class VehiclesService {
     }
 
     // Seules les photographies sont exposées au catalogue public.
-    async getPublicMedia(vehicleId:string) {
-        const vehicle=await this.vehiclesRepository.findOne({where:{id:vehicleId,status:VehicleStatus.ACTIVE}});
-        if(!vehicle) throw new NotFoundException('Vehicle not found');
-        const photos=await this.vehicleImagesRepository.find({
-          where:{vehicleId,mediaType:MediaType.IMAGE},
-          order:{isPrimary:'DESC',sortOrder:'ASC',createdAt:'DESC'},
-        });
-        return {
-          photos:photos
-            .filter(photo=>photo.mediaType===MediaType.IMAGE)
-            .map(photo=>({
-            id:photo.id,
-            url:photo.storagePath,
-            alt:photo.altText??'Vehicle photo',
-          })),
-        };
+    async getPublicMedia(vehicleId: string) {
+        return getVehiclePublicMedia(
+            this.vehiclesRepository,
+            this.vehicleImagesRepository,
+            vehicleId,
+        );
     }
 
     // Add a photograph to the vehicle gallery without replacing its cover.
-    async addGalleryPhoto(licensePlate:string, file:UploadedImageFile|undefined) {
-        if(!file?.buffer?.length) throw new BadRequestException('An image file is required');
-        if(!isAllowedImageMime(file.mimetype)) throw new BadRequestException('Only JPEG, PNG, and WebP images are allowed');
-        if(file.size>8*1024*1024) throw new BadRequestException('Image exceeds 8 MB');
-        const vehicle=await this.vehiclesRepository.findOne({where:{licensePlate:licensePlate.trim().toUpperCase()}});
-        if(!vehicle) throw new NotFoundException('Vehicle not found');
-        const storagePath=await storeVehicleMedia(file,vehicle.licensePlate);
-        try {
-          const count=await this.vehicleImagesRepository.count({where:{vehicleId:vehicle.id,mediaType:MediaType.IMAGE}});
-          const row=this.vehicleImagesRepository.create({vehicleId:vehicle.id,storagePath,
-            mediaType:MediaType.IMAGE,
-            altText:`${vehicle.licensePlate} — photo ${count+1}`,isPrimary:count===0,sortOrder:count});
-          return await this.vehicleImagesRepository.save(row);
-        } catch(error){await removeStoredVehicleMedia(storagePath);throw error;}
-    }
-
-    // ==========================================
-    // 9 bis. ENREGISTRER LA PHOTO D'UN VÉHICULE
-    // ==========================================
-    //
-    // Reçoit un fichier image (multer, en mémoire) et
-    // l'associe à la voiture identifiée par son
-    // immatriculation.
-    //
-    // La photo devient la photo principale de la voiture :
-    // l'ancienne est remplacée (fichier + ligne).
-
-    async saveVehicleImage(
-        licensePlate: string,
-        file: UploadedImageFile | undefined,
-    ): Promise<VehicleImage> {
-        return this.saveVehicleMedia(
+    async addGalleryPhoto(licensePlate: string, file: UploadedImageFile | undefined) {
+        return addVehicleGalleryPhoto(
+            this.vehiclesRepository,
+            this.vehicleImagesRepository,
             licensePlate,
             file,
         );
     }
 
     // ==========================================
-    // 9 ter. ENREGISTRER LA PHOTO PRINCIPALE
+    // 9 bis. ENREGISTRER LA PHOTO D'UN VÉHICULE
     // ==========================================
 
-    private async saveVehicleMedia(
+    async saveVehicleImage(
         licensePlate: string,
         file: UploadedImageFile | undefined,
     ): Promise<VehicleImage> {
-        // ------------------------------------------
-        // A. VÉRIFIER LE FICHIER
-        // ------------------------------------------
-
-        if (
-            !file ||
-            !file.buffer ||
-            file.buffer.length === 0 ||
-            file.buffer.length > 8 * 1024 * 1024
-        ) {
-            throw new BadRequestException(
-                'A valid image file (max 8 MB) is required',
-            );
-        }
-
-        if (!isAllowedImageMime(file.mimetype)) {
-            throw new BadRequestException(
-                'Only JPEG, PNG, and WebP images are allowed',
-            );
-        }
-
-        // ------------------------------------------
-        // B. RETROUVER LA VOITURE
-        // ------------------------------------------
-
-        const plate = licensePlate
-            .trim()
-            .toUpperCase();
-
-        const vehicle =
-            await this.vehiclesRepository.findOne({
-                where: {
-                    licensePlate: plate,
-                },
-            });
-
-        if (!vehicle) {
-            throw new NotFoundException(
-                'Vehicle not found',
-            );
-        }
-
-        // ------------------------------------------
-        // C. ENREGISTRER LE FICHIER SUR LE DISQUE
-        // ------------------------------------------
-
-        const storagePath = await storeVehicleMedia(file, plate);
-
-        // ------------------------------------------
-        // D. REMPLACER LE MÉDIA PRINCIPAL DU MÊME TYPE
-        // ------------------------------------------
-
-        const previous =
-            await this.vehicleImagesRepository.findOne({
-                where: {
-                    vehicleId: vehicle.id,
-                    mediaType: MediaType.IMAGE,
-                    isPrimary: true,
-                },
-            });
-
-        let image: VehicleImage;
-
-        if (previous) {
-            // Supprimer l'ancien fichier (meilleur effort).
-            await removeStoredVehicleMedia(
-                previous.storagePath,
-            );
-
-            previous.storagePath = storagePath;
-            previous.altText = `Photo ${plate}`;
-            previous.createdAt = new Date();
-
-            image = previous;
-        } else {
-            image = this.vehicleImagesRepository.create({
-                vehicleId: vehicle.id,
-                storagePath,
-                mediaType: MediaType.IMAGE,
-                altText: `Photo ${plate}`,
-                isPrimary: true,
-                sortOrder: 0,
-            });
-        }
-
-        return await this.vehicleImagesRepository.save(
-            image,
+        return savePrimaryVehicleImage(
+            this.vehiclesRepository,
+            this.vehicleImagesRepository,
+            licensePlate,
+            file,
         );
     }
 
@@ -1314,40 +747,17 @@ export class VehiclesService {
 
     async deleteVehicleImage(
         licensePlate: string,
-    ): Promise<{deleted: number; storagePaths: string[]}> {
-        const vehicle = await this.vehiclesRepository.findOne({
-            where: {licensePlate: licensePlate.trim().toUpperCase()},
-        });
-        if (!vehicle) {
-            throw new NotFoundException('Vehicle not found');
-        }
-
-        const photos = await this.vehicleImagesRepository.find({
-            where: {vehicleId: vehicle.id, mediaType: MediaType.IMAGE},
-        });
-        if (photos.length === 0) {
-            throw new NotFoundException('No photo to delete for this vehicle');
-        }
-
-        for (const photo of photos) {
-            await removeStoredVehicleMedia(photo.storagePath);
-        }
-        await this.vehicleImagesRepository.remove(photos);
-        return {
-            deleted: photos.length,
-            storagePaths: photos.map(photo => photo.storagePath),
-        };
+    ): Promise<{ deleted: number; storagePaths: string[] }> {
+        return deleteVehicleImagesByPlate(
+            this.vehiclesRepository,
+            this.vehicleImagesRepository,
+            licensePlate,
+        );
     }
 
     // ==========================================
     // 9 sexies bis. SUPPRIMER UN MÉDIA PAR SON ID
     // ==========================================
-    //
-    // Supprime une seule photo de la galerie du véhicule.
-    //
-    // Si le média supprimé était le média principal, le média
-    // restant du même type le plus ancien est promu principal
-    // afin que le catalogue conserve un visuel.
 
     async deleteVehicleMediaById(
         mediaId: string,
@@ -1357,342 +767,11 @@ export class VehiclesService {
         vehicleId: string;
         mediaType: MediaType;
     }> {
-        // ------------------------------------------
-        // A. RETROUVER LE MÉDIA
-        // ------------------------------------------
-
-        const media =
-            await this.vehicleImagesRepository.findOne({
-                where: {
-                    id: mediaId,
-                },
-            });
-
-        if (!media) {
-            throw new NotFoundException(
-                'Media not found',
-            );
-        }
-        if (media.mediaType !== MediaType.IMAGE) {
-            throw new BadRequestException(
-                'Only vehicle photographs can be changed through the active gallery',
-            );
-        }
-
-        const { id: mediaRowId, vehicleId, mediaType, isPrimary } =
-            media;
-
-        // ------------------------------------------
-        // B. EFFACER LE FICHIER SUR LE DISQUE
-        // ------------------------------------------
-
-        await removeStoredVehicleMedia(
-            media.storagePath,
-        );
-
-        // ------------------------------------------
-        // C. EFFACER LA LIGNE EN BASE
-        // ------------------------------------------
-
-        await this.vehicleImagesRepository.remove(
-            media,
-        );
-
-        // ------------------------------------------
-        // D. PROMOUVOIR UNE NOUVELLE PHOTO PRINCIPALE
-        // ------------------------------------------
-
-        if (isPrimary) {
-            const remaining =
-                await this.vehicleImagesRepository.find({
-                    where: {
-                        vehicleId,
-                        mediaType,
-                    },
-
-                    order: {
-                        sortOrder: 'ASC',
-                        createdAt: 'ASC',
-                    },
-                });
-
-            if (remaining.length > 0) {
-                remaining[0].isPrimary = true;
-
-                await this.vehicleImagesRepository.save(
-                    remaining[0],
-                );
-            }
-        }
-
-        return {
-            deleted: 1,
-            id: mediaRowId,
-            vehicleId,
-            mediaType,
-        };
+        return deleteVehicleMediaRowById(this.vehicleImagesRepository, mediaId);
     }
 
     async setPrimaryVehiclePhoto(mediaId: string): Promise<VehicleImage> {
-        return this.vehicleImagesRepository.manager.transaction(async (manager) => {
-            const repository = manager.getRepository(VehicleImage);
-            const photo = await repository.findOne({
-                where: {id: mediaId, mediaType: MediaType.IMAGE},
-            });
-            if (!photo) {
-                throw new NotFoundException('Vehicle photo not found');
-            }
-
-            await repository.update(
-                {vehicleId: photo.vehicleId, mediaType: MediaType.IMAGE, isPrimary: true},
-                {isPrimary: false},
-            );
-            photo.isPrimary = true;
-            return repository.save(photo);
-        });
-    }
-
-    // ==========================================
-    // MÉTHODE PRIVÉE : DONNÉES PUBLIQUES
-    // ==========================================
-
-    private publicVehicleQuery():
-        SelectQueryBuilder<Vehicle> {
-
-        // Construire la requête commune au catalogue
-        // et à la recherche de disponibilité.
-        //
-        // Nous sélectionnons seulement les données
-        // que les visiteurs peuvent consulter.
-
-        return this.vehiclesRepository
-            .createQueryBuilder('vehicle')
-
-            // Associer la voiture à son modèle.
-            .innerJoin(
-                'vehicle.model',
-                'model',
-            )
-
-            // Associer le modèle à sa marque.
-            .innerJoin(
-                Brand,
-                'brand',
-                'brand.id = model.brandId',
-            )
-
-            // Associer le modèle à sa catégorie.
-            .innerJoin(
-                Category,
-                'category',
-                'category.id = model.categoryId',
-            )
-
-            // Identifiant public de la voiture.
-            .select(
-                'vehicle.id',
-                'id',
-            )
-
-            // Marque, modèle et catégorie.
-            .addSelect(
-                'brand.name',
-                'brandName',
-            )
-
-            .addSelect(
-                'brand.logo_url',
-                'brandLogoUrl',
-            )
-
-            .addSelect(
-                'model.name',
-                'modelName',
-            )
-
-            .addSelect(
-                'category.name',
-                'categoryName',
-            )
-
-            // Caractéristiques publiques.
-            .addSelect(
-                'vehicle.manufactureYear',
-                'manufactureYear',
-            )
-
-            .addSelect(
-                'vehicle.color',
-                'color',
-            )
-
-            .addSelect(
-                'vehicle.transmission',
-                'transmission',
-            )
-
-            .addSelect(
-                'vehicle.fuelType',
-                'fuelType',
-            )
-
-            .addSelect(
-                'vehicle.seats',
-                'seats',
-            )
-
-            .addSelect(
-                'vehicle.powerHp',
-                'powerHp',
-            )
-
-            // Prix et description.
-            .addSelect(
-                'vehicle.dailyPrice',
-                'dailyPrice',
-            )
-
-            .addSelect(
-                'vehicle.securityDeposit',
-                'securityDeposit',
-            )
-
-            .addSelect(
-                'vehicle.vehicleValue',
-                'vehicleValue',
-            )
-
-            .addSelect(
-                'vehicle.description',
-                'description',
-            )
-
-            // Caractéristiques éditoriales.
-            .addSelect(
-                'vehicle.engine',
-                'engine',
-            )
-
-            .addSelect(
-                'vehicle.torqueNm',
-                'torqueNm',
-            )
-
-            .addSelect(
-                'vehicle.acceleration0To100',
-                'acceleration0To100',
-            )
-
-            .addSelect(
-                'vehicle.topSpeedKmh',
-                'topSpeedKmh',
-            )
-
-            .addSelect(
-                'vehicle.consumptionL100km',
-                'consumptionL100km',
-            )
-
-            .addSelect(
-                'vehicle.isSpecial',
-                'isSpecial',
-            )
-
-            .addSelect(
-                'vehicle.isLimited',
-                'isLimited',
-            )
-
-            .addSelect(
-                'vehicle.editionSize',
-                'editionSize',
-            )
-
-            .addSelect(
-                'vehicle.announcedAt',
-                'announcedAt',
-            )
-
-            // Photo principale du véhicule (image réelle).
-            .addSelect(
-                `(
-                    SELECT image.storage_path
-                    FROM vehicle_images image
-                    WHERE image.vehicle_id = vehicle.id
-                      AND image.media_type = 'image'
-                      AND image.is_primary = true
-                    LIMIT 1
-                )`,
-                'imageUrl',
-            )
-
-            // Nombre de réservations honorées : classement
-            // des voitures les plus louées.
-            .addSelect(
-                `(
-                    SELECT COUNT(*)::int
-                    FROM reservations reservation
-                    WHERE reservation.vehicle_id = vehicle.id
-                      AND reservation.status IN (
-                          'confirmed',
-                          'converted'
-                      )
-                )`,
-                'reservationCount',
-            );
-    }
-
-    // ============================================================
-    // RÉCUPÉRATION NON DESTRUCTIVE DES PHOTOS EXISTANTES
-    // ============================================================
-    // Certaines anciennes installations possèdent les photos
-    // frontend/public/vehicles/lc-0001-....png sans ligne correspondante
-    // dans vehicle_images. Nous ne modifions JAMAIS la base ici :
-    // une photo locale est utilisée uniquement en secours.
-    // L'immatriculation temporaire utilisée pour la recherche
-    // n'est jamais envoyée au navigateur.
-    private async restoreLocalCatalogPhotos(
-        rows: Array<PublicVehicleDto & { _localPhotoPlate: string }>,
-    ): Promise<PublicVehicleDto[]> {
-        const photoDir = vehicleImagesDir();
-        let filenames: string[];
-        try {
-            filenames = (await readdir(photoDir))
-                .filter(name => /\.(png|jpe?g|webp|avif|gif)$/i.test(name))
-                .sort((a, b) => b.localeCompare(a));
-        } catch {
-            // Le catalogue doit rester consultable sans le dossier public.
-            filenames = [];
-        }
-
-        const matches = new Map<string, string>();
-        for (const filename of filenames) {
-            const match = /^(lc-\d{4})-(?:image-)?\d+\.(?:png|jpe?g|webp|avif|gif)$/i.exec(filename);
-            if (match && !matches.has(match[1].toLowerCase())) {
-                matches.set(match[1].toLowerCase(), filename);
-            }
-        }
-
-        return Promise.all(rows.map(async ({ _localPhotoPlate, ...vehicle }) => {
-            const plate = (_localPhotoPlate ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-            const filename = matches.get(plate);
-            if (!filename) return vehicle;
-
-            // Une URL distante ou une photo locale existante a priorité.
-            if (vehicle.imageUrl && !vehicle.imageUrl.startsWith('/vehicles/')) {
-                return vehicle;
-            }
-            if (vehicle.imageUrl?.startsWith('/vehicles/')) {
-                const imageFilename = basename(vehicle.imageUrl);
-                try {
-                    await access(join(photoDir, imageFilename));
-                    return vehicle;
-                } catch {
-                    // Photo référencée absente : secours par immatriculation.
-                }
-            }
-            return { ...vehicle, imageUrl: `/vehicles/${filename}` };
-        }));
+        return setPrimaryVehicleGalleryPhoto(this.vehicleImagesRepository, mediaId);
     }
 
     // ==========================================
@@ -1701,36 +780,25 @@ export class VehiclesService {
 
     async findPublicCatalog():
         Promise<PublicVehicleDto[]> {
-
-        // Le catalogue présente uniquement
-        // les voitures administrativement actives.
-        //
-        // Il ne vérifie pas encore si elles sont
-        // libres pendant une période précise.
-
-        const rows = await this.publicVehicleQuery()
+        const rows = await buildPublicVehicleQuery(this.vehiclesRepository)
             .addSelect('vehicle.licensePlate', '_localPhotoPlate')
-
             .where(
                 'vehicle.status = :status',
                 {
                     status: VehicleStatus.ACTIVE,
                 },
             )
-
             .orderBy(
                 'brand.name',
                 'ASC',
             )
-
             .addOrderBy(
                 'model.name',
                 'ASC',
             )
-
             .getRawMany<PublicVehicleDto & { _localPhotoPlate: string }>();
 
-        return this.restoreLocalCatalogPhotos(rows);
+        return restoreLocalCatalogPhotos(rows);
     }
 
     // ==========================================
@@ -1816,7 +884,7 @@ export class VehiclesService {
         // afin de ne jamais construire une requête SQL
         // avec des dates concaténées manuellement.
 
-        const rows = await this.publicVehicleQuery()
+        const rows = await buildPublicVehicleQuery(this.vehiclesRepository)
             .addSelect('vehicle.licensePlate', '_localPhotoPlate')
 
             .where(
@@ -1856,6 +924,57 @@ export class VehiclesService {
             // informations du catalogue public.
             .getRawMany<PublicVehicleDto & { _localPhotoPlate: string }>();
 
-        return this.restoreLocalCatalogPhotos(rows);
+        return restoreLocalCatalogPhotos(rows);
+    }
+
+    // ==========================================
+    // 12. GESTION MANUELLE DE LA MAINTENANCE
+    // ==========================================
+
+    private readonly maintenanceState: MaintenanceSchemaState = {
+        ready: false,
+    };
+
+    async getMaintenanceOverview() {
+        return getFleetMaintenanceOverview(
+            this.vehiclesRepository.manager,
+            this.maintenanceState,
+        );
+    }
+
+    async getMaintenanceSummary(vehicleId: string) {
+        return getVehicleMaintenanceSummary(
+            this.vehiclesRepository.manager,
+            this.maintenanceState,
+            vehicleId,
+        );
+    }
+
+    async startMaintenance(
+        vehicleId: string,
+        dto: StartMaintenanceDto,
+        adminId: string,
+    ) {
+        return startVehicleMaintenance(
+            this.vehiclesRepository.manager,
+            this.maintenanceState,
+            vehicleId,
+            dto,
+            adminId,
+        );
+    }
+
+    async finishMaintenance(
+        vehicleId: string,
+        dto: FinishMaintenanceDto,
+        adminId: string,
+    ) {
+        return finishVehicleMaintenance(
+            this.vehiclesRepository.manager,
+            this.maintenanceState,
+            vehicleId,
+            dto,
+            adminId,
+        );
     }
 }

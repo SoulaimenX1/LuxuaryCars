@@ -153,7 +153,19 @@ async function loginUser(email: string): Promise<string> {
     .post('/auth/login')
     .send({ email, password: PASSWORD })
     .expect(200);
-  return (res.body as { accessToken: string }).accessToken;
+  const body = res.body as {
+    accessToken?: string;
+    mfaRequired?: boolean;
+    preAuthToken?: string;
+  };
+  if (body.mfaRequired && body.preAuthToken) {
+    const skipRes = await request(app.getHttpServer())
+      .post('/auth/mfa/skip')
+      .send({ preAuthToken: body.preAuthToken })
+      .expect(200);
+    return (skipRes.body as { accessToken: string }).accessToken;
+  }
+  return body.accessToken as string;
 }
 
 describe('Audit: Permissions, Agency Data Isolation, Concurrency & Security', () => {

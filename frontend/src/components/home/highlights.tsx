@@ -12,6 +12,9 @@ import type {
 } from '@/lib/catalog-types';
 
 import { Price } from '@/components/currency-provider';
+import { formatLabel } from '@/lib/format';
+import { VehicleBrandLogo } from '@/components/vehicles/VehicleBrandLogo';
+import { VehicleThumbnail } from '@/components/vehicles/VehicleThumbnail';
 
 import styles from './highlights.module.css';
 
@@ -48,25 +51,26 @@ function isVehicle(value: unknown): value is VehicleItem {
 
 function ShowcaseCard({
   vehicle,
+  rank,
 }: {
   vehicle: VehicleItem;
+  rank?: number;
 }) {
+  const bookingCount = vehicle.reservationCount ?? 0;
+
   return (
     <Link
       href={`/vehicles/${vehicle.id}`}
       className={styles.card}
     >
       <div className={styles.media}>
-        {vehicle.imageUrl ? (
-          <img
-            className={styles.image}
-            src={vehicle.imageUrl}
-            alt={`${vehicle.brandName} ${vehicle.modelName}`}
-            loading="lazy"
-          />
-        ) : (
-          <div className={styles.imageFallback} />
-        )}
+        <VehicleThumbnail
+          imageUrl={vehicle.imageUrl}
+          brandName={vehicle.brandName}
+          modelName={vehicle.modelName}
+          variant="card"
+          fillContainer
+        />
 
         {vehicle.isLimited && (
           <span className={styles.badge}>
@@ -82,14 +86,34 @@ function ShowcaseCard({
             Special edition
           </span>
         )}
+
+        {rank !== undefined && bookingCount > 0 && (
+          <span className={styles.requestBadge}>
+            #{rank} · {bookingCount}{' '}
+            {bookingCount === 1 ? 'booking' : 'bookings'}
+          </span>
+        )}
       </div>
 
       <div className={styles.body}>
-        <span className={styles.brand}>
-          {vehicle.brandName}
+        <span className={styles.brand} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <VehicleBrandLogo
+            brandName={vehicle.brandName}
+            brandLogoUrl={vehicle.brandLogoUrl}
+            size={18}
+          />
+          <span>{vehicle.brandName}</span>
         </span>
 
         <h3 className={styles.modelName}>{vehicle.modelName}</h3>
+
+        <div className={styles.specChips}>
+          <span>{vehicle.powerHp} HP</span>
+          {vehicle.acceleration0To100 != null && (
+            <span>{Number(vehicle.acceleration0To100).toFixed(1)}s 0–100</span>
+          )}
+          <span>{formatLabel(vehicle.fuelType).replace(/_/g, ' ')}</span>
+        </div>
 
         <div className={styles.meta}>
           <span className={styles.price}>
@@ -104,10 +128,14 @@ function ShowcaseCard({
   );
 }
 
-export default function HomeHighlights() {
+export default function HomeHighlights({
+  initialVehicles = [],
+}: {
+  initialVehicles?: VehicleItem[];
+}) {
   const [vehicles, setVehicles] = useState<
     VehicleItem[]
-  >([]);
+  >(initialVehicles);
 
   useEffect(() => {
     let active = true;
@@ -116,6 +144,7 @@ export default function HomeHighlights() {
       try {
         const response = await fetch(
           '/api/vehicles/catalog',
+          { cache: 'no-store' },
         );
 
         if (!response.ok) {
@@ -130,8 +159,7 @@ export default function HomeHighlights() {
 
         setVehicles(data.filter(isVehicle));
       } catch {
-        // Vitrine silencieuse : en cas d'erreur, rien
-        // n'est affiché.
+        // Vitrine silencieuse : en cas d'erreur, on conserve les données SSR.
       }
     }
 
@@ -146,17 +174,35 @@ export default function HomeHighlights() {
     return null;
   }
 
-  // Classement par popularité réelle (réservations
-  // honorées). À défaut de réservation, on met en avant
-  // les modèles les plus prestigieux.
-  const byBookings = [...vehicles].sort(
-    (a, b) =>
+  // Classement par popularité réelle (réservations confirmées,
+  // converties, en cours ou terminées en base de données).
+  // Les égalités sont départagées par le tarif journalier puis la puissance.
+  const byBookings = [...vehicles].sort((a, b) => {
+    const countDiff =
       (b.reservationCount ?? 0) -
-      (a.reservationCount ?? 0),
-  );
+      (a.reservationCount ?? 0);
+
+    if (countDiff !== 0) {
+      return countDiff;
+    }
+
+    const priceDiff =
+      Number(b.dailyPrice) - Number(a.dailyPrice);
+
+    if (priceDiff !== 0) {
+      return priceDiff;
+    }
+
+    return (b.powerHp ?? 0) - (a.powerHp ?? 0);
+  });
 
   const hasBookings =
     (byBookings[0]?.reservationCount ?? 0) > 0;
+
+  const totalBookings = vehicles.reduce(
+    (sum, vehicle) => sum + (vehicle.reservationCount ?? 0),
+    0,
+  );
 
   // À défaut de réservation, on évite de répéter les
   // éditions limitées (déjà mises en avant plus bas).
@@ -192,28 +238,37 @@ export default function HomeHighlights() {
     <section className={styles.highlights}>
       <div className={styles.container}>
         <div className={styles.showcase}>
-          <header className={styles.head}>
-            <p className={styles.label}>
-              MOST REQUESTED
-            </p>
+          <header className={styles.headRow}>
+            <div className={styles.head}>
+              <p className={styles.label}>
+                MOST REQUESTED
+              </p>
 
-            <h2>
-              The most rented
-              <em> cars</em>
-            </h2>
+              <h2>
+                Most requested
+                <em> fleet</em>
+              </h2>
 
-            <p className={styles.lead}>
-              {hasBookings
-                ? 'Ranked by confirmed bookings across our fleet.'
-                : 'A selection of the most prestigious models in our collection.'}
-            </p>
+              <p className={styles.lead}>
+                {hasBookings
+                  ? `Ranked from ${totalBookings} confirmed & completed ${
+                      totalBookings === 1 ? 'reservation' : 'reservations'
+                    } across ${vehicles.length} active vehicles.`
+                  : 'Curated flagship models ready for immediate reservation.'}
+              </p>
+            </div>
+
+            <Link href="/vehicles" className={styles.headLink}>
+              Browse all {vehicles.length} vehicles <span>↗</span>
+            </Link>
           </header>
 
           <div className={styles.grid}>
-            {mostRented.map((vehicle) => (
+            {mostRented.map((vehicle, index) => (
               <ShowcaseCard
                 key={vehicle.id}
                 vehicle={vehicle}
+                rank={hasBookings ? index + 1 : undefined}
               />
             ))}
           </div>
@@ -221,20 +276,24 @@ export default function HomeHighlights() {
 
         {limited.length > 0 && (
           <div className={styles.showcase}>
-            <header className={styles.head}>
-              <p className={styles.label}>
-                LIMITED EDITIONS
-              </p>
+            <header className={styles.headRow}>
+              <div className={styles.head}>
+                <p className={styles.label}>
+                  LIMITED EDITIONS
+                </p>
 
-              <h2>
-                Available now,
-                <em> in limited numbers</em>
-              </h2>
+                <h2>
+                  Rare allocations
+                  <em> available now</em>
+                </h2>
+              </div>
 
-              <p className={styles.lead}>
-                Rare editions available for a short
-                period only.
-              </p>
+              <Link
+                href="/vehicles?edition=limited"
+                className={styles.headLink}
+              >
+                All limited editions <span>↗</span>
+              </Link>
             </header>
 
             <div className={styles.grid}>

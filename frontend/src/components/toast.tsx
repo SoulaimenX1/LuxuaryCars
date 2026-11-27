@@ -10,29 +10,24 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Info,
+  Loader2,
+  X,
+} from 'lucide-react';
 import styles from './toast.module.css';
 
-// ==========================================================
-// NOTIFICATIONS VOLANTES (toasts)
-// ==========================================================
-//
-// Un hote unique, monte a la racine, sert le site client ET
-// l'administration. Il complete la modale de confirmation
-// (confirm-dialog) pour signaler chaque action importante :
-// succes, information, erreur.
-//
-//   const toast = useToast();
-//   toast.success('Vehicle activated.');
-//   toast.error('Unable to reach the server.');
-
-export type ToastTone = 'success' | 'error' | 'info';
+export type ToastTone = 'success' | 'error' | 'warning' | 'info' | 'loading';
 
 export interface ToastOptions {
   tone?: ToastTone;
   title?: string;
   message: string;
   durationMs?: number;
+  persistent?: boolean;
 }
 
 interface ToastRecord {
@@ -41,20 +36,38 @@ interface ToastRecord {
   title?: string;
   message: string;
   durationMs: number;
+  persistent: boolean;
+  revision: number;
 }
 
 export interface ToastApi {
   show: (options: ToastOptions | string, tone?: ToastTone) => number;
-  success: (message: string, title?: string) => number;
-  error: (message: string, title?: string) => number;
-  info: (message: string, title?: string) => number;
+  success: (message: string, title?: string, options?: Partial<ToastOptions>) => number;
+  error: (message: string, title?: string, options?: Partial<ToastOptions>) => number;
+  warning: (message: string, title?: string, options?: Partial<ToastOptions>) => number;
+  info: (message: string, title?: string, options?: Partial<ToastOptions>) => number;
+  loading: (message: string, title?: string) => number;
+  update: (id: number, options: ToastOptions) => void;
   dismiss: (id: number) => void;
 }
 
 const ToastContext = createContext<ToastApi | null>(null);
 
-const DEFAULT_DURATION = 5200;
-const ERROR_DURATION = 7600;
+const DURATION_BY_TONE: Record<ToastTone, number> = {
+  success: 4000,
+  info: 5000,
+  warning: 6000,
+  error: 8500,
+  loading: 0,
+};
+
+const DEFAULT_TITLE_BY_TONE: Partial<Record<ToastTone, string>> = {
+  success: 'Completed',
+  error: 'Unable to complete the request',
+  warning: 'Attention',
+  info: 'Information',
+};
+
 const MAX_VISIBLE = 4;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -65,36 +78,99 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts((current) => current.filter((item) => item.id !== id));
   }, []);
 
-  const show = useCallback<ToastApi['show']>((options, tone) => {
+  const show = useCallback<ToastApi['show']>((options, explicitTone) => {
     const normalized: ToastOptions =
       typeof options === 'string'
-        ? { message: options, tone: tone ?? 'info' }
+        ? { message: options, tone: explicitTone ?? 'info' }
         : options;
 
-    const id = nextId.current++;
-    const record: ToastRecord = {
-      id,
-      tone: normalized.tone ?? 'info',
-      title: normalized.title,
-      message: normalized.message,
-      durationMs:
-        normalized.durationMs ??
-        (normalized.tone === 'error' ? ERROR_DURATION : DEFAULT_DURATION),
-    };
+    const tone: ToastTone = normalized.tone ?? 'info';
+    const message = normalized.message.trim();
+    const title = normalized.title?.trim() || DEFAULT_TITLE_BY_TONE[tone];
+    const persistent =
+      normalized.persistent ?? (tone === 'loading');
+    const durationMs = persistent
+      ? 0
+      : (normalized.durationMs ?? DURATION_BY_TONE[tone]);
 
-    setToasts((current) => [...current, record].slice(-MAX_VISIBLE));
-    return id;
+    let matchedId: number | null = null;
+    const candidateId = nextId.current;
+
+    setToasts((current) => {
+      const existing = current.find(
+        (item) =>
+          item.tone === tone &&
+          item.message === message &&
+          (item.title ?? '') === (title ?? ''),
+      );
+      if (existing) {
+        matchedId = existing.id;
+        return current.map((item) =>
+          item.id === existing.id
+            ? { ...item, durationMs, persistent, revision: item.revision + 1 }
+            : item,
+        );
+      }
+
+      const id = candidateId;
+      nextId.current += 1;
+      matchedId = id;
+      const record: ToastRecord = {
+        id,
+        tone,
+        title,
+        message,
+        durationMs,
+        persistent,
+        revision: 0,
+      };
+      return [...current, record].slice(-MAX_VISIBLE);
+    });
+
+    return matchedId ?? candidateId;
+  }, []);
+
+  const update = useCallback<ToastApi['update']>((id, options) => {
+    const tone: ToastTone = options.tone ?? 'info';
+    const persistent = options.persistent ?? (tone === 'loading');
+    const durationMs = persistent
+      ? 0
+      : (options.durationMs ?? DURATION_BY_TONE[tone]);
+
+    setToasts((current) =>
+      current.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              tone,
+              title: options.title?.trim() || DEFAULT_TITLE_BY_TONE[tone],
+              message: options.message.trim(),
+              durationMs,
+              persistent,
+              revision: item.revision + 1,
+            }
+          : item,
+      ),
+    );
   }, []);
 
   const api = useMemo<ToastApi>(
     () => ({
       show,
-      success: (message, title) => show({ message, title, tone: 'success' }),
-      error: (message, title) => show({ message, title, tone: 'error' }),
-      info: (message, title) => show({ message, title, tone: 'info' }),
+      success: (message, title, opts) =>
+        show({ ...opts, message, title, tone: 'success' }),
+      error: (message, title, opts) =>
+        show({ ...opts, message, title, tone: 'error' }),
+      warning: (message, title, opts) =>
+        show({ ...opts, message, title, tone: 'warning' }),
+      info: (message, title, opts) =>
+        show({ ...opts, message, title, tone: 'info' }),
+      loading: (message, title) =>
+        show({ message, title: title ?? 'In progress', tone: 'loading', persistent: true }),
+      update,
       dismiss,
     }),
-    [show, dismiss],
+    [show, update, dismiss],
   );
 
   return (
@@ -102,7 +178,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
 
       <div className={styles.viewport} role="region" aria-label="Notifications">
-        <ol className={styles.list} aria-live="polite" aria-relevant="additions">
+        <ol className={styles.list} aria-live="polite" aria-relevant="additions text">
           {toasts.map((item) => (
             <ToastItem key={item.id} toast={item} onDismiss={dismiss} />
           ))}
@@ -120,31 +196,53 @@ function ToastItem({
   onDismiss: (id: number) => void;
 }) {
   useEffect(() => {
+    if (toast.persistent || toast.durationMs <= 0) {
+      return undefined;
+    }
     const timer = window.setTimeout(() => onDismiss(toast.id), toast.durationMs);
     return () => window.clearTimeout(timer);
-  }, [toast.id, toast.durationMs, onDismiss]);
+  }, [toast.id, toast.durationMs, toast.persistent, toast.revision, onDismiss]);
+
+  const Icon =
+    toast.tone === 'success'
+      ? CheckCircle2
+      : toast.tone === 'error'
+        ? AlertCircle
+        : toast.tone === 'warning'
+          ? AlertTriangle
+          : toast.tone === 'loading'
+            ? Loader2
+            : Info;
 
   return (
     <li
       className={styles.toast}
       data-tone={toast.tone}
-      role={toast.tone === 'error' ? 'alert' : 'status'}
+      role={toast.tone === 'error' || toast.tone === 'warning' ? 'alert' : 'status'}
+      aria-live={toast.tone === 'error' ? 'assertive' : 'polite'}
     >
-      <span className={styles.marker} aria-hidden="true" />
+      <span className={styles.iconWrap} aria-hidden="true">
+        <Icon
+          size={17}
+          className={toast.tone === 'loading' ? styles.spinnerIcon : undefined}
+        />
+      </span>
 
       <div className={styles.body}>
         {toast.title ? <p className={styles.title}>{toast.title}</p> : null}
         <p className={styles.message}>{toast.message}</p>
       </div>
 
-      <button
-        type="button"
-        className={styles.close}
-        aria-label="Dismiss notification"
-        onClick={() => onDismiss(toast.id)}
-      >
-        {'\u00d7'}
-      </button>
+      {toast.tone !== 'loading' && (
+        <button
+          type="button"
+          className={styles.close}
+          aria-label="Dismiss notification"
+          onClick={() => onDismiss(toast.id)}
+        >
+          <X size={15} aria-hidden="true" />
+        </button>
+      )}
     </li>
   );
 }

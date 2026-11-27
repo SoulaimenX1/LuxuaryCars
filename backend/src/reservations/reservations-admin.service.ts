@@ -13,9 +13,7 @@ import {
 
 import {
     DataSource,
-    EntityManager,
     IsNull,
-    QueryFailedError,
     Repository,
 } from 'typeorm';
 
@@ -41,7 +39,7 @@ import {
 } from '../users/entities/user.entity.js';
 
 // DTOs de gestion des blocs de maintenance.
-import {
+import type {
     CreateVehicleBlockDto,
     UpdateVehicleBlockDto,
 } from './dto/vehicle-block.dto.js';
@@ -61,9 +59,23 @@ import {
     AvailabilityService,
 } from '../availability/availability.service.js';
 import { StripePaymentService } from '../finance/stripe-payment.service.js';
-import { zonedParts } from '../zones/zones.queries.js';
-import {checkInCodeHash, newCheckInCode} from '../rentals/check-in-code.js';
-import {noShowDeadlineExpression} from './no-show-deadline.js';
+import { checkInCodeHash, newCheckInCode } from '../rentals/check-in-code.js';
+import { noShowDeadlineExpression } from './no-show-deadline.js';
+import { ReservationAutoArchiveService } from './reservation-auto-archive.service.js';
+import {
+    deleteCancelledReservation,
+    enrichReservationsWithLocationDetails,
+    replaceAgencyHandoverPoints,
+    toggleReservationArchived,
+} from './reservations-admin.queries.js';
+import {
+    createVehicleUnavailability,
+    listUnavailabilityByMonth,
+    listUnavailabilityHistory,
+    releaseVehicleUnavailability,
+    rethrowBlockConflict,
+    updateVehicleUnavailability,
+} from './reservations-unavailability.queries.js';
 
 @Injectable()
 export class ReservationsAdminService {
@@ -84,6 +96,9 @@ export class ReservationsAdminService {
 
         @Optional()
         private readonly stripePaymentService?: StripePaymentService,
+
+        @Optional()
+        private readonly autoArchive?: ReservationAutoArchiveService,
     ) { }
 
     // ==========================================
@@ -107,7 +122,7 @@ export class ReservationsAdminService {
                 createdAt: 'ASC',
             },
         });
-        return this.withLocationDetails(rows);
+        return enrichReservationsWithLocationDetails(this.dataSource, rows);
     }
 
     // Afficher tous les statuts pour une administration complète (avec isolation stricte pour le personnel d'agence).
@@ -125,67 +140,17 @@ export class ReservationsAdminService {
                 )`, { userId: user.id })
                 .orderBy('r.createdAt', 'DESC')
                 .getMany();
-            return this.withLocationDetails(rows);
+            return enrichReservationsWithLocationDetails(this.dataSource, rows);
         }
         const rows = await this.reservationsRepository.find({
             order: { createdAt: 'DESC' },
         });
-        return this.withLocationDetails(rows);
-    }
-
-    // Enrichissement de lecture : libellés figés, sans altérer le schéma Reservation.
-    private async withLocationDetails(rows:Reservation[]):Promise<Reservation[]> {
-        if(!rows.length)return rows;
-        const details:{
-            reservationId:string;
-            pickupLocation:string|null;
-            dropoffLocation:string|null;
-            customerName:string;
-            vehicleName:string;
-            licensePlate:string;
-        }[]=
-          await this.dataSource.query(`SELECT reservation_id AS "reservationId",
-            p.pickup_location_snapshot AS "pickupLocation",
-            p.dropoff_location_snapshot AS "dropoffLocation",
-            concat_ws(' ',u.first_name,u.last_name) AS "customerName",
-            concat_ws(' ',b.name,m.name) AS "vehicleName",
-            v.license_plate AS "licensePlate"
-            FROM reservation_preferences p
-            JOIN reservations r ON r.id=p.reservation_id
-            JOIN users u ON u.id=r.customer_id
-            JOIN vehicles v ON v.id=r.vehicle_id
-            JOIN vehicle_models m ON m.id=v.model_id
-            JOIN brands b ON b.id=m.brand_id
-            WHERE p.reservation_id=ANY($1::uuid[])`,[rows.map(r=>r.id)]);
-        const map=new Map(details.map(x=>[x.reservationId,x]));
-        for(const r of rows)Object.assign(r,{
-            pickupLocation:map.get(r.id)?.pickupLocation??null,
-            dropoffLocation:map.get(r.id)?.dropoffLocation??null,
-            customerName:map.get(r.id)?.customerName??null,
-            vehicleName:map.get(r.id)?.vehicleName??null,
-            licensePlate:map.get(r.id)?.licensePlate??null,
-        });
-        return rows;
+        return enrichReservationsWithLocationDetails(this.dataSource, rows);
     }
 
     // Récupérer les périodes d'indisponibilité pour le calendrier.
     async getUnavailability(month: string): Promise<unknown[]> {
-        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
-            throw new BadRequestException('Invalid month. Expected YYYY-MM.');
-        }
-        const [year, index] = month.split('-').map(Number);
-        const start = new Date(Date.UTC(year, index - 1, 1));
-        const end = new Date(Date.UTC(year, index, 1));
-        return this.dataSource.query(
-            `SELECT u.id AS "id", u.vehicle_id AS "vehicleId", u.starts_at AS "startsAt",
-                    u.ends_at AS "endsAt", u.reason, u.notes,
-                    u.created_at AS "createdAt"
-             FROM vehicle_unavailability u
-             WHERE u.starts_at < $2::timestamptz
-               AND u.ends_at > $1::timestamptz
-             ORDER BY u.starts_at ASC`,
-            [start.toISOString(), end.toISOString()],
-        );
+        return listUnavailabilityByMonth(this.dataSource, month);
     }
 
     // ==========================================
@@ -196,46 +161,7 @@ export class ReservationsAdminService {
         adminId: string,
         dto: CreateVehicleBlockDto,
     ): Promise<unknown> {
-        const startsAt = new Date(dto.startsAt);
-        const endsAt = new Date(dto.endsAt);
-        if (
-            Number.isNaN(startsAt.getTime()) ||
-            Number.isNaN(endsAt.getTime())
-        ) {
-            throw new BadRequestException('Invalid maintenance period');
-        }
-        if (endsAt <= startsAt) {
-            throw new BadRequestException('The end must be after the start');
-        }
-
-        const vehicles: { id: string }[] = await this.dataSource.query(
-            `SELECT id FROM vehicles WHERE id = $1::uuid`,
-            [dto.vehicleId],
-        );
-        if (!vehicles[0]) {
-            throw new NotFoundException('Vehicle not found');
-        }
-
-        try {
-            const rows = await this.dataSource.query(
-                `INSERT INTO vehicle_unavailability
-                   (vehicle_id, starts_at, ends_at, reason, notes, created_by)
-                 VALUES ($1::uuid, $2::timestamptz, $3::timestamptz, $4::unavailability_reason, $5, $6::uuid)
-                 RETURNING id, vehicle_id AS "vehicleId", starts_at AS "startsAt",
-                           ends_at AS "endsAt", reason, notes`,
-                [
-                    dto.vehicleId,
-                    startsAt.toISOString(),
-                    endsAt.toISOString(),
-                    dto.reason,
-                    dto.notes?.trim() || null,
-                    adminId,
-                ],
-            );
-            return rows[0];
-        } catch (error) {
-            this.rethrowBlockConflict(error);
-        }
+        return createVehicleUnavailability(this.dataSource, adminId, dto);
     }
 
     // ==========================================
@@ -246,244 +172,29 @@ export class ReservationsAdminService {
         id: string,
         dto: UpdateVehicleBlockDto,
     ): Promise<unknown> {
-        const existing: {
-            id: string;
-            startsAt: Date;
-            endsAt: Date;
-        }[] = await this.dataSource.query(
-            `SELECT id, starts_at AS "startsAt", ends_at AS "endsAt"
-             FROM vehicle_unavailability WHERE id = $1::uuid`,
-            [id],
-        );
-        if (!existing[0]) {
-            throw new NotFoundException('Maintenance block not found');
-        }
-
-        const startsAt = dto.startsAt
-            ? new Date(dto.startsAt)
-            : new Date(existing[0].startsAt);
-        const endsAt = dto.endsAt
-            ? new Date(dto.endsAt)
-            : new Date(existing[0].endsAt);
-        if (
-            Number.isNaN(startsAt.getTime()) ||
-            Number.isNaN(endsAt.getTime())
-        ) {
-            throw new BadRequestException('Invalid maintenance period');
-        }
-        if (endsAt <= startsAt) {
-            throw new BadRequestException('The end must be after the start');
-        }
-
-        try {
-            // Sémantique PATCH : un champ absent est conservé ; un champ
-            // fourni (texte, chaîne vide ou null) est appliqué. Le drapeau
-            // booléen distingue « absent » de « volontairement vidé ».
-            const notesProvided = dto.notes !== undefined;
-            const notesValue =
-                typeof dto.notes === 'string'
-                    ? dto.notes.trim() || null
-                    : null;
-            const result = await this.dataSource.query(
-                `UPDATE vehicle_unavailability
-                 SET starts_at = $2::timestamptz,
-                     ends_at = $3::timestamptz,
-                     reason = COALESCE($4::unavailability_reason, reason),
-                     notes = CASE WHEN $6::boolean THEN $5 ELSE notes END
-                 WHERE id = $1::uuid
-                 RETURNING id, vehicle_id AS "vehicleId", starts_at AS "startsAt",
-                           ends_at AS "endsAt", reason, notes`,
-                [
-                    id,
-                    startsAt.toISOString(),
-                    endsAt.toISOString(),
-                    dto.reason ?? null,
-                    notesValue,
-                    notesProvided,
-                ],
-            );
-            // TypeORM 1.x : UPDATE ... RETURNING renvoie [lignes, nombre].
-            const rows: {
-                id: string;
-                vehicleId: string;
-                startsAt: Date;
-                endsAt: Date;
-                reason: string;
-                notes: string | null;
-            }[] = Array.isArray(result?.[0]) ? result[0] : result;
-            if (!rows[0]) {
-                throw new NotFoundException('Maintenance block not found');
-            }
-            return rows[0];
-        } catch (error) {
-            this.rethrowBlockConflict(error);
-        }
+        return updateVehicleUnavailability(this.dataSource, id, dto);
     }
 
     // ==========================================
     // 1.d LIBÉRER UN BLOC DE MAINTENANCE
     // ==========================================
 
-    // Retire le bloc : le véhicule redevient planifiable. Aucune
-    // réservation n'est supprimée et aucun client n'est affecté.
-    //
-    // La libération est NON DESTRUCTIVE pour la traçabilité : le
-    // contenu du bloc est d'abord copié dans le journal d'audit
-    // `vehicle_unavailability_audit`, puis le bloc actif est supprimé,
-    // le tout dans UNE SEULE transaction. La ligne est verrouillée
-    // (FOR UPDATE) pour éviter toute incohérence concurrente. Si
-    // l'insertion d'audit échoue, la suppression est annulée.
     async releaseUnavailability(
         id: string,
         adminId: string,
         reason?: string,
     ): Promise<{ released: number }> {
-        return this.dataSource.transaction(async (manager) => {
-            const rows: {
-                id: string;
-                vehicleId: string;
-                startsAt: Date;
-                endsAt: Date;
-                reason: string;
-                notes: string | null;
-                createdBy: string | null;
-                createdAt: Date | null;
-            }[] = await manager.query(
-                `SELECT id,
-                        vehicle_id AS "vehicleId",
-                        starts_at AS "startsAt",
-                        ends_at AS "endsAt",
-                        reason,
-                        notes,
-                        created_by AS "createdBy",
-                        created_at AS "createdAt"
-                 FROM vehicle_unavailability
-                 WHERE id = $1::uuid
-                 FOR UPDATE`,
-                [id],
-            );
-            const block = rows[0];
-            if (!block) {
-                throw new NotFoundException(
-                    'Maintenance block not found',
-                );
-            }
-
-            // 1) Copier la trace AVANT toute suppression. ON CONFLICT
-            //    neutralise tout doublon (libération répétée / rejeu)
-            //    sans jamais écraser l'historique existant.
-            await manager.query(
-                `INSERT INTO vehicle_unavailability_audit
-                   (unavailability_id, vehicle_id, starts_at, ends_at,
-                    reason, notes, created_by, created_at,
-                    released_by, release_reason)
-                 VALUES ($1::uuid, $2::uuid, $3::timestamptz,
-                         $4::timestamptz, $5::unavailability_reason,
-                         $6, $7::uuid, $8::timestamptz, $9::uuid, $10)
-                 ON CONFLICT (unavailability_id) DO NOTHING`,
-                [
-                    block.id,
-                    block.vehicleId,
-                    block.startsAt,
-                    block.endsAt,
-                    block.reason,
-                    block.notes,
-                    block.createdBy,
-                    block.createdAt,
-                    adminId,
-                    reason?.trim() || null,
-                ],
-            );
-
-            // 2) Retirer le bloc actif : le véhicule redevient
-            //    planifiable dès la validation de la transaction.
-            const deletedResult = await manager.query(
-                `DELETE FROM vehicle_unavailability
-                 WHERE id = $1::uuid
-                 RETURNING id`,
-                [id],
-            );
-            // TypeORM 1.x : DELETE ... RETURNING renvoie [lignes, nombre].
-            const deleted: { id: string }[] =
-                Array.isArray(deletedResult?.[0])
-                    ? deletedResult[0]
-                    : deletedResult;
-            if (!deleted[0]) {
-                // Course concurrente : le bloc a déjà été libéré.
-                throw new NotFoundException(
-                    'Maintenance block not found',
-                );
-            }
-            return { released: 1 };
-        });
+        return releaseVehicleUnavailability(this.dataSource, id, adminId, reason);
     }
 
     // ==========================================
     // 1.e HISTORIQUE DES BLOCS LIBÉRÉS (AUDIT)
     // ==========================================
 
-    // Liste des blocs de maintenance libérés, lue dans le journal
-    // d'audit immuable. Filtrage facultatif par mois (chevauchement).
-    // Réservée aux administrateurs par le contrôleur.
     async getUnavailabilityHistory(
         month?: string,
     ): Promise<unknown[]> {
-        let start: string | null = null;
-        let end: string | null = null;
-
-        if (month !== undefined && month !== null && month !== '') {
-            if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
-                throw new BadRequestException(
-                    'Invalid month. Expected YYYY-MM.',
-                );
-            }
-            const [year, index] = month.split('-').map(Number);
-            start = new Date(Date.UTC(year, index - 1, 1)).toISOString();
-            end = new Date(Date.UTC(year, index, 1)).toISOString();
-        }
-
-        const params: string[] = start && end ? [start, end] : [];
-        const overlap = start && end
-            ? `WHERE a.starts_at < $2::timestamptz
-                 AND a.ends_at > $1::timestamptz`
-            : '';
-
-        return this.dataSource.query(
-            `SELECT a.id AS "id",
-                    a.unavailability_id AS "unavailabilityId",
-                    a.vehicle_id AS "vehicleId",
-                    a.starts_at AS "startsAt",
-                    a.ends_at AS "endsAt",
-                    a.reason,
-                    a.notes,
-                    a.created_at AS "createdAt",
-                    a.released_at AS "releasedAt",
-                    a.release_reason AS "releaseReason",
-                    TRIM(CONCAT(u.first_name, ' ', u.last_name))
-                        AS "releasedByName"
-             FROM vehicle_unavailability_audit a
-             LEFT JOIN users u ON u.id = a.released_by
-             ${overlap}
-             ORDER BY a.released_at DESC
-             LIMIT 200`,
-            params,
-        );
-    }
-
-    // Traduire les conflits PostgreSQL (exclusion GiST et trigger
-    // réservation) en erreurs HTTP explicites, jamais en 500.
-    private rethrowBlockConflict(error: unknown): never {
-        if (error instanceof QueryFailedError) {
-            const code = (
-                error.driverError as { code?: string } | undefined
-            )?.code;
-            if (code === '23P01') {
-                throw new ConflictException(
-                    'This period overlaps an existing reservation or another maintenance block.',
-                );
-            }
-        }
-        throw error;
+        return listUnavailabilityHistory(this.dataSource, month);
     }
 
     // ==========================================
@@ -552,9 +263,26 @@ export class ReservationsAdminService {
                     reason.trim();
 
                 // Conserver la réservation et son historique.
-                return repository.save(
+                const saved = await repository.save(
                     reservation,
                 );
+
+                const archiveOutcome =
+                    await this.autoArchive?.archiveIfEligibleInManager(
+                        manager,
+                        saved.id,
+                        {
+                            source: 'admin_rejection',
+                            reason: 'Reservation rejected by administrator in eligible finalized state.',
+                            respectManualRestore: false,
+                        },
+                    );
+                if (archiveOutcome?.archived && archiveOutcome.archivedAt) {
+                    saved.archivedAt = archiveOutcome.archivedAt;
+                    saved.archivedBy = null;
+                }
+
+                return saved;
             },
         );
     }
@@ -746,7 +474,24 @@ export class ReservationsAdminService {
             reservation.decisionReason = 'Payment window expired (unpaid)';
             if (adminId) reservation.decidedBy = adminId;
 
-            return reservationRepository.save(reservation);
+            const saved = await reservationRepository.save(reservation);
+
+            const archiveOutcome =
+                await this.autoArchive?.archiveIfEligibleInManager(
+                    manager,
+                    saved.id,
+                    {
+                        source: 'admin_cancel_unpaid',
+                        reason: 'Unpaid reservation cancelled in eligible finalized state.',
+                        respectManualRestore: false,
+                    },
+                );
+            if (archiveOutcome?.archived && archiveOutcome.archivedAt) {
+                saved.archivedAt = archiveOutcome.archivedAt;
+                saved.archivedBy = null;
+            }
+
+            return saved;
         });
     }
 
@@ -997,7 +742,7 @@ export class ReservationsAdminService {
                             quote.dropoffLocationName,
                         ],
                     );
-                    await this.updateAgencyHandoverPoints(
+                    await replaceAgencyHandoverPoints(
                         manager,
                         locked.id,
                         quote.pickupLocationId,
@@ -1057,7 +802,7 @@ export class ReservationsAdminService {
 
             return { reservation, priceDifference };
         } catch (error) {
-            this.rethrowBlockConflict(error);
+            rethrowBlockConflict(error);
         }
     }
 
@@ -1169,105 +914,17 @@ export class ReservationsAdminService {
         };
     }
 
-    private async updateAgencyHandoverPoints(
-        manager: EntityManager,
-        reservationId: string,
-        agencyId: string,
-        pickupAt: Date,
-        returnAt: Date,
-    ): Promise<void> {
-        const agencies: { name: string; city: string; timezone: string }[] =
-            await manager.query(
-                `SELECT name, city, timezone FROM rental_locations
-                 WHERE id = $1::uuid AND enabled = true AND category = 'showroom'
-                   AND can_pickup = true AND can_dropoff = true`,
-                [agencyId],
-            );
-        const agency = agencies[0];
-        if (!agency) {
-            throw new ConflictException('The selected vehicle has no active assigned agency');
-        }
-
-        const currentPoints: { direction: string; frozen: boolean }[] =
-            await manager.query(
-                `SELECT direction, frozen FROM reservation_service_points
-                 WHERE reservation_id = $1::uuid FOR UPDATE`,
-                [reservationId],
-            );
-        if (currentPoints.some((point) => point.frozen)) {
-            throw new ConflictException(
-                'Frozen agency handover records cannot be changed',
-            );
-        }
-
-        await manager.query(
-            `INSERT INTO reservation_service_point_revisions
-               (reservation_id, direction, revision, snapshot, reason)
-             SELECT point.reservation_id,
-                    point.direction,
-                    COALESCE((
-                      SELECT MAX(revision.revision)
-                      FROM reservation_service_point_revisions revision
-                      WHERE revision.reservation_id = point.reservation_id
-                        AND revision.direction = point.direction
-                    ), 0) + 1,
-                    to_jsonb(point),
-                    'Administrative agency-only reservation edit'
-             FROM reservation_service_points point
-             WHERE point.reservation_id = $1::uuid`,
-            [reservationId],
-        );
-
-        const timezone = agency.timezone || 'Europe/Paris';
-        const canonical = `${agency.name} \u2014 ${agency.city}`;
-        for (const { direction, scheduledAt } of [
-            { direction: 'pickup', scheduledAt: pickupAt },
-            { direction: 'dropoff', scheduledAt: returnAt },
-        ] as const) {
-            const parts = zonedParts(scheduledAt, timezone);
-            const localTime = `${String(Math.floor(parts.minutes / 60)).padStart(2, '0')}:${String(parts.minutes % 60).padStart(2, '0')}`;
-            await manager.query(
-                `INSERT INTO reservation_service_points
-                   (reservation_id, direction, method, location_id, address,
-                    scheduled_at, local_date, local_time, timezone, canonical)
-                 VALUES ($1, $2, 'APPROVED_POINT', $3::uuid, NULL, $4, $5, $6, $7, $8)
-                 ON CONFLICT (reservation_id, direction) DO UPDATE SET
-                   method = 'APPROVED_POINT',
-                   location_id = EXCLUDED.location_id,
-                   address = NULL,
-                   scheduled_at = EXCLUDED.scheduled_at,
-                   local_date = EXCLUDED.local_date,
-                   local_time = EXCLUDED.local_time,
-                   timezone = EXCLUDED.timezone,
-                   meeting_instructions = NULL,
-                   entry_notes = NULL,
-                   canonical = EXCLUDED.canonical`,
-                [
-                    reservationId,
-                    direction,
-                    agencyId,
-                    scheduledAt.toISOString(),
-                    parts.date,
-                    localTime,
-                    timezone,
-                    canonical,
-                ],
-            );
-        }
-    }
-
     // ==========================================
     // 4. ARCHIVER UNE RÉSERVATION
     // ==========================================
 
-    // L'archive est purement organisationnelle : elle retire la
-    // réservation de la liste de travail sans changer son statut
-    // ni la supprimer. L'opération est réversible.
     async archiveReservation(
         reservationNumber: string,
         adminId: string,
     ): Promise<Reservation> {
-        return this.setArchived(
+        return toggleReservationArchived(
+            this.dataSource,
+            this.autoArchive,
             reservationNumber,
             new Date(),
             adminId,
@@ -1280,128 +937,14 @@ export class ReservationsAdminService {
 
     async restoreReservation(
         reservationNumber: string,
+        adminId?: string,
     ): Promise<Reservation> {
-        return this.setArchived(
+        return toggleReservationArchived(
+            this.dataSource,
+            this.autoArchive,
             reservationNumber,
             null,
-            null,
-        );
-    }
-
-    // Bascule commune : archive (date + administrateur) ou
-    // restauration (NULL). Opération idempotente et atomique.
-    private async setArchived(
-        reservationNumber: string,
-        archivedAt: Date | null,
-        adminId: string | null,
-    ): Promise<Reservation> {
-        const number =
-            reservationNumber.trim().toUpperCase();
-
-        return this.dataSource.transaction(
-            async (manager) => {
-                const repository =
-                    manager.getRepository(Reservation);
-
-                // Verrouiller la ligne le temps de la bascule.
-                const reservation =
-                    await repository.findOne({
-                        where: {
-                            reservationNumber: number,
-                        },
-
-                        lock: {
-                            mode: 'pessimistic_write',
-                        },
-                    });
-
-                if (!reservation) {
-                    throw new NotFoundException(
-                        'Reservation not found',
-                    );
-                }
-
-                // Idempotence : déjà dans l'état demandé,
-                // on renvoie la réservation inchangée.
-                const alreadyArchived =
-                    Boolean(reservation.archivedAt);
-
-                if (archivedAt && alreadyArchived) {
-                    return reservation;
-                }
-
-                if (!archivedAt && !alreadyArchived) {
-                    return reservation;
-                }
-
-                // Seules les réservations terminées, confirmées, rejetées
-                // ou annulées peuvent être archivées. Les réservations encore
-                // en cours (pending, awaiting_payment, active_rental, converted)
-                // restent obligatoirement visibles dans la liste de travail.
-                const archivableStatuses = [
-                    ReservationStatus.CONFIRMED,
-                    ReservationStatus.REJECTED,
-                    ReservationStatus.COMPLETED,
-                    ReservationStatus.CANCELLED,
-                    ReservationStatus.CANCELLED_UNPAID,
-                    ReservationStatus.NO_SHOW,
-                ];
-
-                if (
-                    archivedAt &&
-                    !archivableStatuses.includes(reservation.status)
-                ) {
-                    throw new BadRequestException(
-                        'Only confirmed, completed, rejected, or cancelled reservations can be archived',
-                    );
-                }
-
-                // --------------------------------------
-                // RÈGLE MÉTIER — PAS D'ARCHIVAGE ANTICIPÉ
-                // --------------------------------------
-                //
-                // Une réservation confirmée continue de bloquer la
-                // disponibilité du véhicule jusqu'à sa date de retour.
-                // L'archiver avant l'échéance la retirerait de la liste
-                // de travail alors qu'elle est encore opérationnelle :
-                // l'opération est donc refusée côté serveur (jamais
-                // seulement dans l'interface React).
-                if (
-                    archivedAt &&
-                    reservation.status === ReservationStatus.CONFIRMED
-                ) {
-                    // 1) Le retour planifié doit être passé.
-                    if (reservation.returnAt > new Date()) {
-                        throw new ConflictException(
-                            'A confirmed reservation cannot be archived before its scheduled return date.',
-                        );
-                    }
-
-                    // 2) Aucun contrat de location ne doit être encore
-                    //    actif : tant que le véhicule est réellement en
-                    //    cours de location, l'archivage reste interdit.
-                    const activeRentals: { id: string }[] =
-                        await manager.query(
-                            `SELECT id FROM rentals
-                             WHERE reservation_id = $1::uuid
-                               AND status = 'active'
-                             LIMIT 1`,
-                            [reservation.id],
-                        );
-                    if (activeRentals[0]) {
-                        throw new ConflictException(
-                            'This reservation still has an active rental and cannot be archived.',
-                        );
-                    }
-                }
-
-                reservation.archivedAt = archivedAt;
-                reservation.archivedBy = archivedAt
-                    ? adminId
-                    : null;
-
-                return repository.save(reservation);
-            },
+            adminId ?? null,
         );
     }
 
@@ -1409,79 +952,9 @@ export class ReservationsAdminService {
     // 6. SUPPRIMER DÉFINITIVEMENT UNE RÉSERVATION
     // ==========================================
 
-    // Réservé aux réservations annulées : une annulation n'a plus
-    // d'utilité opérationnelle et peut être effacée. Les lignes
-    // rattachées (préférences, extras, avis) sont retirées en
-    // cascade par la base. En revanche, si un contrat de location
-    // (rentals) référence encore la réservation, la suppression
-    // est refusée afin de préserver l'historique financier.
     async deleteReservation(
         reservationNumber: string,
     ): Promise<{ deleted: true }> {
-        const number =
-            reservationNumber.trim().toUpperCase();
-
-        return this.dataSource.transaction(
-            async (manager) => {
-                const repository =
-                    manager.getRepository(Reservation);
-
-                // Verrouiller la ligne le temps de la suppression.
-                const reservation =
-                    await repository.findOne({
-                        where: {
-                            reservationNumber: number,
-                        },
-
-                        lock: {
-                            mode: 'pessimistic_write',
-                        },
-                    });
-
-                if (!reservation) {
-                    throw new NotFoundException(
-                        'Reservation not found',
-                    );
-                }
-
-                // Seules les réservations annulées peuvent
-                // être supprimées définitivement.
-                if (
-                    reservation.status !==
-                    ReservationStatus.CANCELLED
-                ) {
-                    throw new ConflictException(
-                        'Only cancelled reservations can be deleted',
-                    );
-                }
-
-                try {
-                    await repository.remove(reservation);
-                } catch (error) {
-                    if (this.isForeignKeyViolation(error)) {
-                        throw new ConflictException(
-                            'This reservation is linked to a rental contract and cannot be deleted.',
-                        );
-                    }
-
-                    throw error;
-                }
-
-                return { deleted: true };
-            },
-        );
-    }
-
-    // Détecte une violation de clé étrangère PostgreSQL
-    // (code 23503) remontée par TypeORM.
-    private isForeignKeyViolation(error: unknown): boolean {
-        return (
-            error instanceof QueryFailedError &&
-            (
-                error as QueryFailedError & {
-                    driverError?: { code?: string };
-                }
-            ).driverError?.code === '23503'
-        );
+        return deleteCancelledReservation(this.dataSource, reservationNumber);
     }
 }

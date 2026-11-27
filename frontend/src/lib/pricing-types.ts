@@ -22,8 +22,10 @@ export interface ScopedPricingRule {
   recommendationId?: string;
   vehicleId: string;
   licensePlate: string;
+  brandId?: string | null;
   brand: string;
   model: string;
+  brandLogoUrl?: string | null;
   category: string;
   imageUrl?: string;
   originalDailyPrice: number;
@@ -61,7 +63,14 @@ export interface Forecast {
   predictedRange: { min: number; max: number };
   historicalEvidence: string;
   confidenceLevel: 'low' | 'moderate' | 'high';
+  dataCompleteness?: number;
+  mainFactors?: string[];
   recommendedHumanAction: string;
+  trendDirection?: 'accelerating' | 'steady' | 'softening';
+  trendPercent?: number;
+  seasonalMultiplier?: number;
+  confirmedOnBooks?: number;
+  pendingPipeline?: number;
 }
 
 export interface CategoryBreakdown {
@@ -75,14 +84,51 @@ export interface CategoryBreakdown {
   utilizationScore: number;
   occupancyPercent?: number;
   turnoverRatio?: number;
+  confirmedBookingsCount?: number;
+  lostBookingsCount?: number;
+  conversionRatePercent?: number;
+  averageLeadTimeDays?: number;
+  averageRentalDays?: number;
+  priceElasticity?: number;
+  minDailyPrice?: number;
+  maxDailyPrice?: number;
+}
+
+export interface PricingSignalContribution {
+  key: string;
+  label: string;
+  rawValue: string;
+  normalizedScore: number;
+  weightPercent: number;
+  weightedContributionBps: number;
+  direction: 'up' | 'down' | 'neutral';
+}
+
+export interface VehicleTelemetrySummary {
+  bookingsCount: number;
+  confirmedCount: number;
+  pendingCount: number;
+  lostCount: number;
+  occupancyPercent: number;
+  forwardOccupancy30dPercent: number;
+  conversionRatePercent: number;
+  favoriteCount: number;
+  reviewCount: number;
+  averageRating: number | null;
+  avgLeadTimeDays: number;
+  categoryAvgPrice: number;
+  peerPriceZScore: number;
+  unavailabilityDays30d: number;
 }
 
 export interface Recommendation {
   recommendationId: string;
   vehicleId: string;
   licensePlate: string;
+  brandId?: string | null;
   brand: string;
   model: string;
+  brandLogoUrl?: string | null;
   category: string;
   imageUrl?: string;
   currentDailyPrice: number;
@@ -96,6 +142,13 @@ export interface Recommendation {
   humanApprovalRequired: boolean;
   status: 'pending_review' | 'applied' | 'dismissed';
   appliedPrice?: number;
+  priorityScore?: number;
+  estimatedElasticity?: number;
+  projectedConversionDeltaPercent?: number;
+  projectedMonthlyRevenueDelta?: number;
+  signals?: PricingSignalContribution[];
+  telemetry?: VehicleTelemetrySummary;
+  ruleExpiredWarning?: boolean;
 }
 
 export interface SeasonalityInsight {
@@ -104,6 +157,10 @@ export interface SeasonalityInsight {
   seasonalDemandIndex: number;
   industryBenchmarkNotice: string;
   historicalSampleWarning: string;
+  modeledIndex?: number;
+  empiricalIndex?: number | null;
+  seasonalitySource?: 'industry_baseline' | 'blended';
+  nextPeakWindow?: string;
 }
 
 export interface AnalyticsData {
@@ -130,6 +187,12 @@ export interface SimulationResult {
   simulatedGrossTotal: number;
   varianceTotal: number;
   dynamicPricingActive: boolean;
+  estimatedElasticity?: number;
+  projectedDemandDeltaPercent?: number;
+  projectedMonthlyRevenueCurrent?: number;
+  projectedMonthlyRevenueSimulated?: number;
+  projectedMonthlyRevenueDelta?: number;
+  simulationStartDate?: string;
   breakdown: {
     baseDailyRate: number;
     effectiveDailyRate: number;

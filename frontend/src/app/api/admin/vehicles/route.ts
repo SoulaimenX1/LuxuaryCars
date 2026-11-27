@@ -92,7 +92,9 @@ function hasInvalidOrigin(request: Request): boolean {
 // Cela évite 4 requêtes différentes depuis la page React.
 // ==========================================================
 
-export async function GET(): Promise<NextResponse> {
+export async function GET(
+    request: Request,
+): Promise<NextResponse> {
     const token = await getToken();
 
     if (!token) {
@@ -104,6 +106,66 @@ export async function GET(): Promise<NextResponse> {
                 status: 401,
             },
         );
+    }
+
+    const url = new URL(request.url);
+    const maintenanceOverview = url.searchParams.get('maintenanceOverview');
+    const maintenanceVehicleId = url.searchParams.get('maintenanceVehicleId');
+
+    if (maintenanceOverview === '1' || maintenanceOverview === 'true') {
+        try {
+            const backendResponse = await fetch(
+                buildApiUrl('/vehicles/maintenance/overview'),
+                {
+                    method: 'GET',
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                    cache: 'no-store',
+                },
+            );
+
+            return forwardResponse(backendResponse);
+        } catch {
+            return NextResponse.json(
+                {
+                    message: 'Unable to load maintenance overview.',
+                },
+                {
+                    status: 502,
+                },
+            );
+        }
+    }
+
+    if (maintenanceVehicleId && maintenanceVehicleId.trim()) {
+        try {
+            const backendResponse = await fetch(
+                buildApiUrl(
+                    `/vehicles/${encodeURIComponent(
+                        maintenanceVehicleId.trim(),
+                    )}/maintenance`,
+                ),
+                {
+                    method: 'GET',
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                    cache: 'no-store',
+                },
+            );
+
+            return forwardResponse(backendResponse);
+        } catch {
+            return NextResponse.json(
+                {
+                    message: 'Unable to load vehicle maintenance data.',
+                },
+                {
+                    status: 502,
+                },
+            );
+        }
     }
 
     try {
@@ -358,6 +420,7 @@ export async function POST(
     // ========================================================
 
     let endpoint: string;
+    let payload: Record<string, unknown> = data as Record<string, unknown>;
 
     switch (resource) {
         case 'brand':
@@ -375,6 +438,43 @@ export async function POST(
         case 'vehicle':
             endpoint = '/vehicles';
             break;
+
+        case 'maintenance-start': {
+            const vehicleId = (data as Record<string, unknown>).vehicleId;
+            if (typeof vehicleId !== 'string' || !vehicleId.trim()) {
+                return NextResponse.json(
+                    { message: 'Vehicle ID is required.' },
+                    { status: 400 },
+                );
+            }
+            endpoint = `/vehicles/${encodeURIComponent(vehicleId.trim())}/maintenance/start`;
+            const notes = (data as Record<string, unknown>).notes;
+            payload = {
+                reason: (data as Record<string, unknown>).reason,
+                ...(typeof notes === 'string' && notes.trim() ? { notes: notes.trim() } : {}),
+            };
+            break;
+        }
+
+        case 'maintenance-finish': {
+            const vehicleId = (data as Record<string, unknown>).vehicleId;
+            if (typeof vehicleId !== 'string' || !vehicleId.trim()) {
+                return NextResponse.json(
+                    { message: 'Vehicle ID is required.' },
+                    { status: 400 },
+                );
+            }
+            endpoint = `/vehicles/${encodeURIComponent(vehicleId.trim())}/maintenance/finish`;
+            const completionNotes = (data as Record<string, unknown>).completionNotes;
+            payload = {
+                repairsConfirmed: (data as Record<string, unknown>).repairsConfirmed,
+                safetyChecksConfirmed: (data as Record<string, unknown>).safetyChecksConfirmed,
+                ...(typeof completionNotes === 'string' && completionNotes.trim()
+                    ? { completionNotes: completionNotes.trim() }
+                    : {}),
+            };
+            break;
+        }
 
         default:
             return NextResponse.json(
@@ -402,7 +502,7 @@ export async function POST(
                     'Content-Type': 'application/json',
                 },
 
-                body: JSON.stringify(data),
+                body: JSON.stringify(payload),
 
                 cache: 'no-store',
             },

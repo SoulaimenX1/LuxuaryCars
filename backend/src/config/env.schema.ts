@@ -72,6 +72,45 @@ export const envSchema = z
             .string()
             .min(1),
 
+        DB_SSL: booleanFromEnv.default(false),
+
+        DB_SSL_REJECT_UNAUTHORIZED: booleanFromEnv.default(true),
+
+        DB_POOL_MAX: z.coerce
+            .number()
+            .int()
+            .min(1)
+            .max(100)
+            .default(20),
+
+        DB_POOL_IDLE_TIMEOUT_MS: z.coerce
+            .number()
+            .int()
+            .min(1000)
+            .max(600000)
+            .default(30000),
+
+        DB_POOL_CONNECTION_TIMEOUT_MS: z.coerce
+            .number()
+            .int()
+            .min(500)
+            .max(60000)
+            .default(5000),
+
+        DB_STATEMENT_TIMEOUT_MS: z.coerce
+            .number()
+            .int()
+            .min(0)
+            .max(300000)
+            .default(15000),
+
+        DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS: z.coerce
+            .number()
+            .int()
+            .min(0)
+            .max(300000)
+            .default(30000),
+
         // Vehicle rental fallback used only when no physical assignment exists.
         DEFAULT_RENTAL_AGENCY_CODE: z
             .string()

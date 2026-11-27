@@ -1,50 +1,114 @@
 /* ==============================================================
-   LUXUAR — RENTAL & AUDIT HISTORY
-   Maison 2027 · Ultra-Luxury Identity (Rolls-Royce / Patek Philippe)
+   LUXURYCARS — RENTAL & AUDIT HISTORY
+   Maison 2027 · Luxury Identity (Rolls-Royce / Patek Philippe)
    ============================================================== */
 
 .page {
-  padding: 40px 48px;
+  padding: 0 0 48px;
   max-width: 1400px;
   margin: 0 auto;
 }
 
 @media (max-width: 768px) {
   .page {
-    padding: 24px 16px;
+    padding: 0 0 32px;
   }
 }
 
 .headerBlock {
-  margin-bottom: 32px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 28px;
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.headerActionBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 15px;
+  background: var(--surface-mirror, var(--white));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-button, 4px);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-subtle);
+  transition: background-color var(--dur-1) var(--ease-lux), border-color var(--dur-1) var(--ease-lux), color var(--dur-1) var(--ease-lux);
+}
+
+.headerActionBtn:hover:not(:disabled) {
+  border-color: var(--champagne);
+  background: var(--champagne-soft);
+  color: var(--gold-text);
+}
+
+.headerActionBtn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.sectionSwitcher {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 22px;
 }
 
 .eyebrow {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-family: var(--sans);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--champagne-2);
+  color: var(--gold-text);
   margin-bottom: 8px;
+}
+
+.eyebrow a {
+  color: inherit;
+  text-decoration: none;
+  transition: color 0.16s ease;
+}
+
+.eyebrow a:hover {
+  color: var(--ink);
+  text-decoration: underline;
 }
 
 .title {
   font-family: var(--font-newsreader, var(--serif));
-  font-size: 30px;
-  font-weight: 550;
+  font-size: clamp(28px, 3vw, 36px);
+  font-weight: 600;
   color: var(--ink);
   letter-spacing: -0.02em;
-  margin: 0 0 8px 0;
+  line-height: 1.15;
+  margin: 0 0 6px 0;
 }
 
-.subtitle {
-  font-size: 14px;
-  color: var(--muted);
-  max-width: 720px;
-  line-height: 1.6;
-  margin: 0;
+.title em {
+  font-style: italic;
+  color: var(--gold-text);
+  font-weight: 500;
 }
 
 .statsRow {
@@ -55,14 +119,32 @@
 }
 
 .statCard {
-  background: var(--surface);
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-mirror, var(--surface));
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   padding: 20px 24px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  box-shadow: var(--shadow-subtle);
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-soft);
+  transition: transform var(--dur-1) var(--ease-lux), border-color var(--dur-1) var(--ease-lux);
+}
+
+.statCard::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--gold-rule);
+}
+
+.statCard:hover {
+  border-color: var(--champagne-line);
+  transform: translateY(-1px);
 }
 
 .statLabel {
@@ -77,7 +159,8 @@
   font-family: var(--font-manrope, var(--sans));
   font-size: 26px;
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
   color: var(--ink);
 }
 
@@ -97,16 +180,64 @@
 }
 
 .filterPill {
-  height: 42px;
-  padding: 0 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 15px;
   background: var(--admin-filter-bg);
   border: 1px solid var(--admin-filter-border);
-  border-radius: var(--admin-filter-radius, 0px);
-  color: var(--admin-filter-placeholder);
+  border-radius: var(--admin-filter-radius, 4px);
+  color: var(--muted-text, var(--admin-filter-placeholder));
   font-size: 12.5px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums lining-nums;
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-lux);
+  transition: background-color var(--dur-1) var(--ease-lux), border-color var(--dur-1) var(--ease-lux), color var(--dur-1) var(--ease-lux), opacity var(--dur-1) var(--ease-lux), transform var(--dur-1) var(--ease-lux), box-shadow var(--dur-1) var(--ease-lux);
+}
+
+.controlsRight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.dateInput {
+  height: 40px;
+  padding: 0 10px;
+  background: var(--admin-filter-bg);
+  border: 1px solid var(--admin-filter-border);
+  border-radius: var(--admin-filter-radius, 4px);
+  color: var(--admin-filter-text);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.searchWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.searchClearBtn {
+  position: absolute;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.searchClearBtn:hover {
+  color: var(--ink);
+  background: var(--surface-hover);
 }
 
 .filterPill:hover {
@@ -115,27 +246,22 @@
 }
 
 .filterPillActive {
-  background: var(--ink);
-  color: var(--ivory);
-  border-color: var(--ink);
-}
-
-:global(html[data-theme="dark"]) .filterPillActive {
-  background: #2A2417;
-  color: #F5F2EB;
-  border-color: #544936;
-  box-shadow: none;
+  background: var(--champagne-soft);
+  color: var(--gold-text);
+  border-color: var(--champagne);
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
 }
 
 .searchInput {
-  height: 42px;
+  height: 40px;
   min-width: 280px;
-  padding: 0 16px;
+  padding: 0 34px 0 14px;
   background: var(--admin-filter-bg);
   border: 1px solid var(--admin-filter-border);
-  border-radius: var(--admin-filter-radius, 0px);
+  border-radius: var(--admin-filter-radius, 4px);
   color: var(--admin-filter-text);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
   outline: none;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
@@ -151,6 +277,7 @@
 }
 
 /* History Cards */
+.list,
 .historyList {
   display: flex;
   flex-direction: column;
@@ -158,14 +285,24 @@
 }
 
 .historyCard {
-  background: var(--surface);
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-mirror, var(--surface));
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   padding: 24px;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  box-shadow: var(--shadow-subtle);
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-soft);
+  transition: border-color var(--dur-1) var(--ease-lux), box-shadow var(--dur-2) var(--ease-lux);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}
+
+.historyCard:hover {
+  border-color: var(--champagne-line);
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--mirror-glow), var(--shadow-soft);
 }
 
 .cardTop {
@@ -176,22 +313,18 @@
   gap: 12px;
 }
 
-.cardTitle {
-  font-family: var(--font-manrope, var(--sans));
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ink);
-  margin: 0;
-}
-
 .resRef {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
   font-family: var(--mono);
   font-size: 11.5px;
-  padding: 2px 8px;
+  padding: 2px 10px;
   border-radius: 4px;
   background: var(--surface-2);
   border: 1px solid var(--line);
   color: var(--muted);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .statusPill {
@@ -204,18 +337,21 @@
 }
 
 .statusCompleted {
-  background: rgba(16, 185, 129, 0.12);
-  color: #10b981;
+  background: var(--admin-success-bg);
+  color: var(--admin-success-ink);
+  border: 1px solid var(--admin-success-line);
 }
 
 .statusCancelled {
-  background: rgba(220, 38, 38, 0.12);
-  color: #ef4444;
+  background: var(--admin-danger-bg);
+  color: var(--admin-danger-ink);
+  border: 1px solid var(--admin-danger-line);
 }
 
 .statusRejected {
   background: rgba(140, 140, 140, 0.12);
   color: var(--muted);
+  border: 1px solid var(--line);
 }
 
 .grid {
@@ -233,10 +369,10 @@
 }
 
 .itemLabel {
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   color: var(--muted-2);
 }
 
@@ -244,6 +380,80 @@
   font-size: 13.5px;
   color: var(--ink);
   font-weight: 500;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.refundRefWrap {
+  text-align: right;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.refundRefCode {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--gold-text);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.releaseReasonBox {
+  font-size: 12px;
+  color: var(--muted-text);
+  background: var(--surface-2);
+  padding: 9px 14px;
+  border-radius: var(--radius-button);
+  border-left: 2px solid var(--champagne-line);
+}
+
+.footerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.auditTableWrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface-mirror, var(--surface));
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-soft);
+}
+
+.auditTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.auditTable th {
+  text-align: left;
+  padding: 12px 14px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-text);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.auditTable td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.auditActionPill {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--champagne-soft);
+  border: 1px solid var(--champagne-line);
+  color: var(--gold-text);
 }
 
 .refundBox {
@@ -275,7 +485,7 @@
 }
 
 .linkButton {
-  color: var(--champagne-2);
+  color: var(--gold-text);
   text-decoration: none;
   font-weight: 600;
   font-size: 12px;
@@ -285,37 +495,17 @@
   text-decoration: underline;
 }
 
-.emptyState {
-  text-align: center;
-  padding: 72px 24px;
-  background: var(--white);
-  border: 1px solid var(--champagne-line);
-  border-radius: var(--radius-card);
-  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-soft);
-  position: relative;
-}
-
-.emptyState::before {
-  content: '';
-  display: block;
-  width: 36px;
-  height: 1px;
-  background: var(--champagne);
-  margin: 0 auto 20px auto;
-}
-
-
 /* ==============================================================
    RESPONSIVE DESIGN (PHASE 9B)
    ============================================================== */
 
 @media (max-width: 640px) {
-  .header {
+  .headerBlock {
+    margin-bottom: 24px;
+  }
+  .controlsRow {
     flex-direction: column;
     align-items: stretch;
-  }
-  .filters {
-    flex-direction: column;
   }
   .filterGroup {
     flex-wrap: wrap;
@@ -326,17 +516,20 @@
     width: 100%;
     box-sizing: border-box;
   }
-  .cardHeader {
+  .cardTop {
     flex-direction: column;
     align-items: flex-start;
-    gap: 12px;
+    gap: 10px;
+  }
+  .refundRefWrap {
+    text-align: left;
   }
   .cardFooter {
     flex-direction: column;
     align-items: flex-start;
     gap: 12px;
   }
-  .detailsGrid {
-    grid-template-columns: 1fr;
+  .statsRow {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

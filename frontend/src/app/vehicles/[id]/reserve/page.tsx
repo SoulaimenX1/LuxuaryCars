@@ -5,6 +5,8 @@ import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { VehicleItem } from '@/lib/catalog-types';
+import { Price } from '@/components/currency-provider';
+import { loginUrl } from '@/lib/deep-links';
 import {
   BookingApiError,
   checkInterval,
@@ -37,6 +39,8 @@ import UnavailableAlternatives from '@/components/booking/UnavailableAlternative
 import styles from './reserve.module.css';
 import bookingStyles from '@/components/booking/booking.module.css';
 import { useToast } from '@/components/toast';
+import { AppAlert, AppButton, AppModal } from '@/components/ui';
+import { extractErrorMessage } from '@/lib/error-messages';
 
 // ==========================================================
 // PARCOURS DE RÉSERVATION
@@ -62,9 +66,9 @@ interface BookingDraft {
 }
 
 function messageOf(error: unknown): string {
-  if (error instanceof BookingApiError) return error.message;
-  if (error instanceof Error) return error.message;
-  return 'Something went wrong. Please try again.';
+  return extractErrorMessage(error, {
+    fallback: "We couldn't complete your request. Please try again.",
+  });
 }
 
 function isAbort(error: unknown): boolean {
@@ -395,13 +399,23 @@ export default function ReservePage() {
   // Permis du client connecté (le serveur revalide à la confirmation).
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
     setLicenceLoading(true);
     setLicenceError('');
-    fetchCustomerLicence()
-      .then(({ profile, missing }) => {
+
+    fetch('/api/auth/session', { cache: 'no-store', signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : { user: null }))
+      .then((session: { user?: unknown }) => {
         if (!active) return;
-        setLicence(profile);
-        setLicenceMissing(missing);
+        if (!session?.user) {
+          setAuthRequired(true);
+          return null;
+        }
+        return fetchCustomerLicence(controller.signal).then(({ profile, missing }) => {
+          if (!active) return;
+          setLicence(profile);
+          setLicenceMissing(missing);
+        });
       })
       .catch((error: unknown) => {
         if (!active || isAbort(error)) return;
@@ -414,7 +428,10 @@ export default function ReservePage() {
       .finally(() => {
         if (active) setLicenceLoading(false);
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, []);
 
   // Fermeture de la fenêtre « permis requis » avec la touche Échap.
@@ -643,7 +660,8 @@ export default function ReservePage() {
 
   async function confirm() {
     if (authRequired) {
-      router.push(`/auth/login?returnUrl=${encodeURIComponent(window.location.pathname)}`);
+      const target = `${window.location.pathname}${window.location.search}`;
+      router.push(loginUrl(target));
       return;
     }
     // Sans permis enregistré, la confirmation ouvre une fenêtre
@@ -789,7 +807,7 @@ export default function ReservePage() {
 
   const vehicleLabel = `${vehicle.brandName} ${vehicle.modelName}`;
   const agencyLabel = selectedLocation
-    ? `LUXUAR Agency — ${selectedLocation.name}`
+    ? `LUXURY CARS Agency — ${selectedLocation.name}`
     : 'Agency not confirmed';
   const pickupLabel = pickupDate
     ? `${formatDate(pickupDate)} · ${pickupTime}${timezone ? ` (${timezone})` : ''}`
@@ -835,12 +853,11 @@ export default function ReservePage() {
 
       <h1 className={styles.title}>Reserve this vehicle</h1>
       <p className={styles.subtitle}>
-        You are reserving the exact vehicle shown below. Availability, prices and the security deposit
-        are calculated by our system from live data.
+        Live availability &amp; verified reservation rates.
       </p>
 
       {authRequired && (
-        <div className={bookingStyles.noticeBox} role="alert">
+        <div className={bookingStyles.warningBox} role="alert">
           Please{' '}
           <Link
             href="/login"
@@ -854,7 +871,7 @@ export default function ReservePage() {
       )}
 
       {!authRequired && !licenceLoading && !isClientLicenceVerified && (
-        <div className={bookingStyles.noticeBox} role="alert">
+        <div className={bookingStyles.warningBox} role="alert">
           <strong>Client verification required:</strong> Non-verified clients cannot create
           reservations. Please{' '}
           <Link
@@ -935,7 +952,6 @@ export default function ReservePage() {
             {options.length === 0 ? (
               <p className={bookingStyles.loading}>No optional service is currently offered.</p>
             ) : (
-              <>
               <div className={bookingStyles.optionList}>
                 {options.map((option) => {
                   const active = extraIds.includes(option.id);
@@ -946,6 +962,7 @@ export default function ReservePage() {
                     >
                       <input
                         type="checkbox"
+                        className={bookingStyles.optionNativeInput}
                         checked={active}
                         onChange={() =>
                           setExtraIds((current) =>
@@ -955,13 +972,16 @@ export default function ReservePage() {
                           )
                         }
                       />
+                      <span className={bookingStyles.optionCheckBox} aria-hidden="true">
+                        {active ? '✓' : ''}
+                      </span>
                       <span className={bookingStyles.optionBody}>
                         <span className={bookingStyles.optionName}>{option.name}</span>
                         {option.description && (
                           <span className={bookingStyles.optionMeta}>{option.description}</span>
                         )}
                         <span className={bookingStyles.optionMeta}>
-                          {option.amount} EUR
+                          <Price value={option.amount} />
                           {option.pricing === 'daily' ? ' / day' : ' once'}
                         </span>
                       </span>
@@ -969,21 +989,27 @@ export default function ReservePage() {
                   );
                 })}
               </div>
-
-              <div className={bookingStyles.optionList} style={{ marginTop: '1rem' }}>
-                <label className={bookingStyles.option} style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
-                  <span className={bookingStyles.optionName}>Promotion code (optional)</span>
-                  <input
-                    type="text"
-                    value={promotionCode}
-                    onChange={(e) => setPromotionCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 30))}
-                    placeholder="e.g. VIP10"
-                    style={{ marginTop: '0.5rem', padding: '0.5rem', width: '100%', maxWidth: '280px' }}
-                  />
-                </label>
-              </div>
-              </>
             )}
+          </section>
+
+          <section className={bookingStyles.step}>
+            <header className={bookingStyles.stepHeader}>
+              <span className={bookingStyles.stepNumber}>5</span>
+              <h2 className={bookingStyles.stepTitle}>Promotion code</h2>
+            </header>
+            <div className={bookingStyles.promoField}>
+              <label htmlFor="reserve-promo-code" className={bookingStyles.promoLabel}>
+                Privilege or promotional code (optional)
+              </label>
+              <input
+                id="reserve-promo-code"
+                type="text"
+                value={promotionCode}
+                onChange={(e) => setPromotionCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 30))}
+                placeholder="e.g. VIP10"
+                className={bookingStyles.promoInput}
+              />
+            </div>
           </section>
 
           <section className={bookingStyles.step}>
@@ -1018,6 +1044,7 @@ export default function ReservePage() {
               <h2 className={bookingStyles.stepTitle}>Review &amp; confirm</h2>
             </header>
             <BookingReview
+              vehicle={vehicle}
               vehicleLabel={vehicleLabel}
               agencyLabel={agencyLabel}
               pickupLabel={pickupLabel}
@@ -1039,109 +1066,76 @@ export default function ReservePage() {
         </aside>}
       </div>
 
-      {showLicenceModal && (
-        <div
-          className={bookingStyles.modalOverlay}
-          role="presentation"
-          onClick={() => setShowLicenceModal(false)}
-        >
-          <div
-            className={bookingStyles.modalCard}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="licence-modal-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <span className={bookingStyles.modalEyebrow}>Driving licence required</span>
+      <AppModal
+        open={showLicenceModal}
+        onClose={() => setShowLicenceModal(false)}
+        size="sm"
+        eyebrow="Driving licence required"
+        title="Register your driving licence"
+        description="You need to add your driving licence details to your profile before confirming this reservation."
+        footer={
+          <>
+            <AppButton variant="secondary" onClick={() => setShowLicenceModal(false)}>
+              Cancel
+            </AppButton>
+            <Link href="/account/profile" className={bookingStyles.modalPrimary}>
+              Add driving licence
+            </Link>
+          </>
+        }
+      >
+        <AppAlert tone="info" title="Dates preserved">
+          Your selected dates and extras are saved in this browser so you can finish confirming as soon as your licence details are added.
+        </AppAlert>
+      </AppModal>
 
-            <h2 id="licence-modal-title" className={bookingStyles.modalTitle}>
-              You must register your driving licence
-            </h2>
-
-            <p className={bookingStyles.modalMessage}>
-              You need to add your driving licence details to your profile before
-              confirming.
-            </p>
-
-            <div className={bookingStyles.modalActions}>
-              <Link href="/account/profile" className={bookingStyles.modalPrimary} autoFocus>
-                Add my licence
-              </Link>
-
-              <button
-                type="button"
-                className={bookingStyles.modalSecondary}
-                onClick={() => setShowLicenceModal(false)}
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
+      <AppModal
+        open={showEmailVerificationModal}
+        onClose={() => setShowEmailVerificationModal(false)}
+        size="sm"
+        eyebrow="Verification required"
+        title="Verify your email address"
+        description="Please verify your email before making a reservation. Your selected dates remain preserved."
+        footer={
+          <>
+            <AppButton
+              variant="secondary"
+              onClick={() => setShowEmailVerificationModal(false)}
+            >
+              Close
+            </AppButton>
+            <Link href="/verify-email" className={bookingStyles.modalSecondary}>
+              Open verification page
+            </Link>
+            <AppButton
+              variant="primary"
+              isLoading={resendingEmail}
+              loadingLabel="Sending link…"
+              onClick={() => void handleResendVerification()}
+            >
+              Resend verification email
+            </AppButton>
+          </>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {resendEmailSuccess && (
+            <AppAlert tone="success" title="Verification link sent">
+              A fresh verification link has been dispatched to your email address. Please check your inbox.
+            </AppAlert>
+          )}
+          {resendEmailError && (
+            <AppAlert tone="error" title="Unable to resend email">
+              {resendEmailError}
+            </AppAlert>
+          )}
+          {!resendEmailSuccess && !resendEmailError && (
+            <AppAlert tone="warning" title="Email confirmation pending">
+              Open the confirmation link previously sent to your email address, or click resend below.
+            </AppAlert>
+          )}
         </div>
-      )}
-
-      {showEmailVerificationModal && (
-        <div
-          className={bookingStyles.modalOverlay}
-          role="presentation"
-          onClick={() => setShowEmailVerificationModal(false)}
-        >
-          <div
-            className={bookingStyles.modalCard}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="email-verify-modal-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <span className={bookingStyles.modalEyebrow}>Verification Required</span>
-
-            <h2 id="email-verify-modal-title" className={bookingStyles.modalTitle}>
-              Email Verification Mandatory
-            </h2>
-
-            <p className={bookingStyles.modalMessage}>
-              For the security of every LUXUAR rental, your email address must be verified before a
-              reservation can be requested. Please open the verification link we sent you, or request a
-              new one below. Your selected dates are kept.
-            </p>
-
-            {resendEmailSuccess && (
-              <p style={{ color: 'var(--success)', fontSize: '0.9rem', marginBottom: '1rem' }}>
-                ✓ A new verification link has been sent to your email address. Please check your inbox.
-              </p>
-            )}
-
-            {resendEmailError && (
-              <p style={{ color: 'var(--danger)', fontSize: '0.9rem', marginBottom: '1rem' }}>
-                {resendEmailError}
-              </p>
-            )}
-
-            <div className={bookingStyles.modalActions}>
-              <button
-                type="button"
-                className={bookingStyles.modalPrimary}
-                disabled={resendingEmail}
-                onClick={() => void handleResendVerification()}
-              >
-                {resendingEmail ? 'Sending...' : 'Resend verification email'}
-              </button>
-
-              <Link href="/verify-email" className={bookingStyles.modalSecondary}>
-                Go to email verification
-              </Link>
-
-              <button
-                type="button"
-                className={bookingStyles.modalSecondary}
-                onClick={() => setShowEmailVerificationModal(false)}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      </AppModal>
     </main>
   );
 }

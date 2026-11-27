@@ -47,6 +47,7 @@ import {
     ReservationsAdminService,
 } from './reservations-admin.service.js';
 import {NoShowService} from './no-show.service.js';
+import {ReservationArchiveModule} from './reservation-archive.module.js';
 
 @Module({
     imports: [
@@ -67,6 +68,7 @@ import {NoShowService} from './no-show.service.js';
         AvailabilityModule,
         NotificationsModule,
         FinanceModule,
+        ReservationArchiveModule,
     ],
 
     controllers: [
@@ -87,6 +89,7 @@ import {NoShowService} from './no-show.service.js';
     ],
     exports: [
         NoShowService,
+        ReservationArchiveModule,
     ],
 })
 export class ReservationsModule { }

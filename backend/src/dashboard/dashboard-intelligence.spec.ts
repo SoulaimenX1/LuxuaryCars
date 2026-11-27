@@ -461,13 +461,15 @@ describe('Phase 2: Business Intelligence & Reporting', () => {
   });
 
   it('7. enforces ADMIN role authorization metadata on DashboardController endpoints', () => {
+    const getHandler = (key: keyof DashboardController) =>
+      Object.getOwnPropertyDescriptor(DashboardController.prototype, key)?.value as object;
     const adminRoles = Reflect.getMetadata(
       ROLES_KEY,
-      DashboardController.prototype.getAdminDashboard,
+      getHandler('getAdminDashboard'),
     );
     const intelRoles = Reflect.getMetadata(
       ROLES_KEY,
-      DashboardController.prototype.getAdminIntelligence,
+      getHandler('getAdminIntelligence'),
     );
 
     expect(adminRoles).toEqual([UserRole.ADMIN]);

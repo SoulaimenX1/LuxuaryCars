@@ -37,6 +37,18 @@ describe('SettingsService', () => {
             expect(settings.hypercarMinAge).toBe(28);
             expect(settings.baseCurrency).toBe('EUR');
         });
+
+        it('preserves 0% VAT rate instead of falling back to 20%', async () => {
+            mockDataSource.query
+                .mockResolvedValueOnce([])
+                .mockResolvedValueOnce([{ count: 12 }])
+                .mockResolvedValueOnce([
+                    { key: 'vat_rate_percentage', value: '0', updated_at: '2026-11-05T12:00:00Z', updated_by: null },
+                ]);
+
+            const settings = await service.getSettings();
+            expect(settings.vatRatePercentage).toBe(0);
+        });
     });
 
     describe('updateSettings validation', () => {

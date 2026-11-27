@@ -14,8 +14,7 @@
 
 .header {
   border-bottom: 1px solid var(--line);
-  background: var(--header-bg-soft);
-  backdrop-filter: blur(18px);
+  background: var(--header-bg);
 }
 
 .headerInner {
@@ -48,7 +47,7 @@
 }
 
 .nav a:hover {
-  color: var(--champagne);
+  color: var(--gold-text);
 }
 
 /* ==============================================================
@@ -70,14 +69,14 @@
 }
 
 .back:hover {
-  color: var(--champagne);
+  color: var(--gold-text);
 }
 
 .eyebrow {
   color: var(--gold-text);
-  font-size: 10px;
+  font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 2.8px;
+  letter-spacing: 2.4px;
 }
 
 .title {
@@ -184,9 +183,9 @@
 
 .details dt {
   color: var(--muted-3);
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 1.2px;
+  letter-spacing: 1px;
   text-transform: uppercase;
 }
 
@@ -206,9 +205,9 @@
 .label {
   margin-top: 24px;
   color: var(--gold-text);
-  font-size: 9px;
+  font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 1.8px;
+  letter-spacing: 1.4px;
   text-transform: uppercase;
 }
 
@@ -348,7 +347,7 @@ html[data-theme="dark"] .card, html[data-theme="dark"] .success { background:var
 
 /* FINITIONS — surfaces et libellés alignés sur le reste de la maison. */
 .details { border-radius: var(--radius-card); overflow: hidden; }
-.details dt { color: var(--gold-text); font-size: 9px; letter-spacing: .12em; }
+.details dt { color: var(--gold-text); font-size: 11px; letter-spacing: .1em; }
 .error { border-radius: var(--radius-field); }
 .notice { color: var(--muted-text); }
 .button { border-radius: var(--radius-button); box-shadow: var(--button-shadow); }

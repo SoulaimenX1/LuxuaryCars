@@ -148,8 +148,9 @@ export class DashboardController {
 
     @Post('admin/maintenance/records')
     @HttpCode(HttpStatus.CREATED)
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     recordMaintenanceActivity(
         @Body() dto: CreateMaintenanceRecordRequestDto,
         @Req() req?: { user?: { id?: string; sub?: string } },
@@ -168,7 +169,6 @@ export class DashboardController {
     @Get('admin/pricing-demand/overview')
     @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
-    @RequireMfa()
     getPricingDemandOverview(
         @Query() query: PricingDemandOverviewQueryDto,
     ): Promise<PricingDemandOverviewResponseDto> {
@@ -199,7 +199,6 @@ export class DashboardController {
     @HttpCode(HttpStatus.OK)
     @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
-    @RequireMfa()
     simulatePricingRecommendation(
         @Param('id') recommendationId: string,
         @Body() dto: SimulatePricingRecommendationDto,
@@ -231,7 +230,6 @@ export class DashboardController {
     @Get('admin/pricing-demand/rules')
     @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
-    @RequireMfa()
     getApprovedPricingRules(): Promise<ScopedPricingRuleDto[]> {
         return this.pricingDemandService.getApprovedPricingRules();
     }
@@ -269,8 +267,9 @@ export class DashboardController {
 
     @Post('admin/operations-risk/actions/send-reminder')
     @HttpCode(HttpStatus.OK)
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     sendOperationsReminder(
         @Body() dto: SendReminderActionDto,
         @Req() req?: { user?: { id?: string; sub?: string } },
@@ -281,8 +280,9 @@ export class DashboardController {
 
     @Post('admin/operations-risk/actions/flag-review')
     @HttpCode(HttpStatus.OK)
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     flagOperationsRiskForReview(
         @Body() dto: FlagReviewActionDto,
         @Req() req?: { user?: { id?: string; sub?: string } },
@@ -293,8 +293,9 @@ export class DashboardController {
 
     @Post('admin/operations-risk/actions/resolve')
     @HttpCode(HttpStatus.OK)
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     resolveOperationsRisk(
         @Body() dto: ResolveRiskActionDto,
         @Req() req?: { user?: { id?: string; sub?: string } },
@@ -305,8 +306,9 @@ export class DashboardController {
 
     @Post('admin/operations-risk/actions/cancel-expired')
     @HttpCode(HttpStatus.OK)
-    @UseGuards(JwtAuthGuard, RolesGuard)
+    @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
     @Roles(UserRole.ADMIN)
+    @RequireMfa()
     cancelExpiredReservation(
         @Body() dto: CancelExpiredActionDto,
         @Req() req?: { user?: { id?: string; sub?: string } },

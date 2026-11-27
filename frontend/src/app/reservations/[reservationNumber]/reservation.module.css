@@ -29,7 +29,7 @@
 }
 
 .backLink:hover {
-  color: var(--champagne);
+  color: var(--gold-text);
 }
 
 /* Header summary */
@@ -126,7 +126,7 @@
   border: 1px solid var(--line-strong);
   background: var(--ivory-2);
   color: var(--muted);
-  transition: all var(--dur-2) var(--ease-lux);
+  transition: border-color var(--dur-2) var(--ease-lux), background-color var(--dur-2) var(--ease-lux), color var(--dur-2) var(--ease-lux), box-shadow var(--dur-2) var(--ease-lux);
 }
 
 .stepActive .stepCircle {
@@ -137,9 +137,9 @@
 }
 
 .stepDone .stepCircle {
-  border-color: var(--success);
+  border-color: var(--success-line);
   background: var(--success-bg);
-  color: var(--success);
+  color: var(--success-text);
 }
 
 .stepTitle {
@@ -250,13 +250,128 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 12px;
-  border-radius: var(--radius-field);
-  font-size: 10px;
+  padding: 6px 12px;
+  border-radius: var(--radius-badge);
+  font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 1.5px;
+  letter-spacing: 1.2px;
   text-transform: uppercase;
   width: fit-content;
+  border: 1px solid transparent;
+}
+
+.statusTagPending {
+  background: var(--champagne-soft);
+  border-color: var(--champagne-line);
+  color: var(--gold-text);
+}
+
+.statusTagWarning {
+  background: var(--warning-bg, var(--champagne-soft));
+  border-color: var(--warning-line, var(--champagne-line));
+  color: var(--warning-text, var(--gold-text));
+}
+
+.statusTagSuccess {
+  background: var(--success-bg);
+  border-color: var(--success-line);
+  color: var(--success-text);
+}
+
+.statusTagInfo {
+  background: var(--champagne-soft);
+  border-color: var(--champagne-line);
+  color: var(--gold-text);
+}
+
+.statusTagDanger {
+  background: var(--danger-bg);
+  border-color: var(--danger-line);
+  color: var(--danger-text);
+}
+
+.statusHeroTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.statusDeadline {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gold-text);
+}
+
+.actionRow {
+  margin-top: 8px;
+}
+
+.actionColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.stripeMeta {
+  font-size: 12px;
+  color: var(--muted-text);
+}
+
+.monoWrap {
+  font-family: monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.timerExpired {
+  color: var(--danger-text);
+}
+
+.textSuccess {
+  color: var(--success-text);
+}
+
+.textDanger {
+  color: var(--danger-text);
+}
+
+.textMuted {
+  color: var(--muted-text);
+}
+
+.spanTwo {
+  grid-column: span 2;
+}
+
+.rentalPeriodGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.rightColumnStack {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.priceRowDiscount {
+  color: var(--success-text);
+}
+
+.priceRowEmphasis {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.priceRowDeposit {
+  color: var(--gold-text);
+  font-weight: 600;
 }
 
 .statusDesc {
@@ -342,24 +457,31 @@
   justify-content: center;
   gap: 10px;
   width: 100%;
-  padding: 16px 28px;
-  background: linear-gradient(135deg, var(--champagne-2), var(--champagne));
-  color: var(--noir);
+  min-height: 48px;
+  padding: 14px 24px;
+  background-color: var(--champagne);
+  background-image: var(--gold-metal);
+  color: var(--on-accent);
+  box-shadow:
+    0 8px 20px rgba(20, 17, 13, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
   font-size: 13.5px;
   font-weight: 700;
-  letter-spacing: 1.2px;
+  letter-spacing: 1px;
   text-transform: uppercase;
-  border: none;
+  text-align: center;
+  text-decoration: none;
+  border: 1px solid var(--champagne);
   border-radius: var(--radius-button);
   cursor: pointer;
-  box-shadow: 0 4px 18px rgba(165, 134, 84, 0.35);
-  transition: all var(--dur-1) var(--ease-lux);
+  transition: background var(--dur-1) var(--ease-lux), border-color var(--dur-1) var(--ease-lux), color var(--dur-1) var(--ease-lux);
 }
 
 .payButton:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 24px rgba(165, 134, 84, 0.5);
-  filter: brightness(1.05);
+  background-color: var(--ink);
+  background-image: none;
+  border-color: var(--ink);
+  color: var(--ivory);
 }
 
 .payButton:disabled {
@@ -383,7 +505,7 @@
   border: 1px solid var(--champagne-line);
   border-radius: var(--radius-button);
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-lux);
+  transition: background-color var(--dur-1) var(--ease-lux), border-color var(--dur-1) var(--ease-lux), color var(--dur-1) var(--ease-lux);
 }
 
 .testPayButton:hover:not(:disabled) {
@@ -395,9 +517,10 @@
   align-items: center;
   justify-content: center;
   width: 100%;
+  min-height: 44px;
   padding: 12px;
   background: transparent;
-  color: var(--danger);
+  color: var(--danger-text);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.8px;
@@ -405,7 +528,7 @@
   border: 1px solid var(--danger-line);
   border-radius: var(--radius-button);
   cursor: pointer;
-  transition: all var(--dur-1) var(--ease-lux);
+  transition: background var(--dur-1) var(--ease-lux);
 }
 
 .cancelButton:hover {
@@ -417,20 +540,36 @@
   overflow: hidden;
   border-radius: var(--radius-card);
   border: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--panel-elevated);
 }
 
 .vehicleMedia {
   position: relative;
   width: 100%;
   height: 220px;
-  background: var(--noir);
+  background: var(--ivory-2);
+  border-bottom: 1px solid var(--line);
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .vehicleMedia img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+}
+
+.vehiclePlaceholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  font-family: var(--serif);
+  font-size: 1rem;
+  letter-spacing: .16em;
+  color: var(--muted-text);
 }
 
 .vehicleBody {
@@ -461,11 +600,11 @@
 }
 
 .specLabel {
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 1.2px;
+  letter-spacing: 1px;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--muted-text);
 }
 
 .specValue {
@@ -507,8 +646,8 @@
 }
 
 .inspectionRow dt {
-  font-size: 11px;
-  color: var(--muted);
+  font-size: 12px;
+  color: var(--muted-text);
 }
 
 .inspectionRow dd {
@@ -533,7 +672,7 @@
   font-weight: 700;
   letter-spacing: 1px;
   text-transform: uppercase;
-  color: var(--success);
+  color: var(--success-text);
 }
 
 /* Loading & Empty states */
@@ -547,4 +686,23 @@
   gap: 16px;
   text-align: center;
   padding: 64px 24px;
+}
+
+@media (max-width: 640px) {
+  .panel {
+    padding: 20px;
+  }
+  .rentalPeriodGrid,
+  .vehicleSpecs,
+  .inspectionList {
+    grid-template-columns: 1fr;
+  }
+  .spanTwo {
+    grid-column: span 1;
+  }
+  .timerBox {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
 }

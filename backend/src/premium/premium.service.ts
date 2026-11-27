@@ -235,8 +235,28 @@ export class PremiumService {
     });
   }
   async favorites(userId:string) {
-    return this.dataSource.query(`SELECT f.vehicle_id AS "vehicleId",f.created_at AS "createdAt"
-      FROM favorite_vehicles f JOIN vehicles v ON v.id=f.vehicle_id
+    return this.dataSource.query(`SELECT f.vehicle_id AS "vehicleId",
+      f.created_at AS "createdAt",
+      b.id AS "brandId",
+      b.name AS "brandName",
+      vm.name AS "modelName",
+      b.logo_url AS "brandLogoUrl",
+      c.name AS "categoryName",
+      v.manufacture_year AS "manufactureYear",
+      v.daily_price AS "dailyPrice",
+      v.status AS "status",
+      img.storage_path AS "imageUrl"
+      FROM favorite_vehicles f
+      JOIN vehicles v ON v.id=f.vehicle_id
+      JOIN vehicle_models vm ON vm.id=v.model_id
+      JOIN brands b ON b.id=vm.brand_id
+      LEFT JOIN categories c ON c.id=vm.category_id
+      LEFT JOIN LATERAL (
+        SELECT vi.storage_path FROM vehicle_images vi
+        WHERE vi.vehicle_id = v.id AND vi.media_type = 'image'
+        ORDER BY vi.is_primary DESC, vi.sort_order ASC, vi.created_at DESC
+        LIMIT 1
+      ) img ON true
       WHERE f.customer_id=$1 ORDER BY f.created_at DESC`,[userId]);
   }
   async reviews(vehicleId:string) {
@@ -305,11 +325,17 @@ export class PremiumService {
   // formulaire ne s'affiche que lorsque de tels services existent.
   async reviewableReservations(userId:string) {
     const rows: {reservationNumber:string;vehicleId:string;closedAt:string;
+      brandId:string|null;brandName:string|null;modelName:string|null;brandLogoUrl:string|null;imageUrl:string|null;
       vehicleLabel:string|null;hasServices:boolean;services:string[]}[] =
       await this.dataSource.query(
         `SELECT r.reservation_number AS "reservationNumber",
                 r.vehicle_id AS "vehicleId",
                 l.closed_at AS "closedAt",
+                b.id AS "brandId",
+                b.name AS "brandName",
+                vm.name AS "modelName",
+                b.logo_url AS "brandLogoUrl",
+                (SELECT vi.storage_path FROM vehicle_images vi WHERE vi.vehicle_id = v.id AND vi.media_type = 'image' ORDER BY vi.is_primary DESC, vi.sort_order ASC, vi.created_at DESC LIMIT 1) AS "imageUrl",
                 b.name || ' ' || vm.name AS "vehicleLabel",
                 (EXISTS(SELECT 1 FROM reservation_extras e WHERE e.reservation_id = r.id)
                  OR r.delivery_amount > 0) AS "hasServices",

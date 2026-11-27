@@ -434,12 +434,13 @@ describe('Phase 3 — Fleet Health & Predictive Maintenance Intelligence', () =>
   });
 
   it('7. enforces @Roles(UserRole.ADMIN) on all Phase 3 maintenance endpoints in DashboardController', () => {
-    const proto = DashboardController.prototype;
+    const getHandler = (key: keyof DashboardController) =>
+      Object.getOwnPropertyDescriptor(DashboardController.prototype, key)?.value as object;
     expect(
-      Reflect.getMetadata(ROLES_KEY, proto.getFleetMaintenanceOverview),
+      Reflect.getMetadata(ROLES_KEY, getHandler('getFleetMaintenanceOverview')),
     ).toEqual([UserRole.ADMIN]);
     expect(
-      Reflect.getMetadata(ROLES_KEY, proto.recordMaintenanceActivity),
+      Reflect.getMetadata(ROLES_KEY, getHandler('recordMaintenanceActivity')),
     ).toEqual([UserRole.ADMIN]);
   });
 

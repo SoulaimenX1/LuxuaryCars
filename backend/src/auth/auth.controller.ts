@@ -2,6 +2,7 @@ import {
     Body,
     Controller,
     Get,
+    Headers,
     HttpCode,
     HttpStatus,
     Inject,
@@ -144,8 +145,11 @@ export class AuthController {
 
     @Post('logout')
     @HttpCode(HttpStatus.OK)
-    logout(@Body() dto?: LogoutDto) {
-        return this.authService.logout(dto);
+    logout(
+        @Body() dto?: LogoutDto,
+        @Headers('authorization') authorization?: string,
+    ) {
+        return this.authService.logout(dto, authorization);
     }
 
     // ==========================================

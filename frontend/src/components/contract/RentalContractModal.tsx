@@ -1,16 +1,15 @@
 'use client';
 
-import { useEffect, useCallback } from 'react';
 import {
-  X,
   Download,
   Calendar,
   ShieldCheck,
-  Car,
   Printer,
-  FileText,
   CheckCircle,
 } from 'lucide-react';
+import { AppButton, AppModal } from '@/components/ui';
+import { VehicleBrandLogo } from '@/components/vehicles/VehicleBrandLogo';
+import { VehicleThumbnail } from '@/components/vehicles/VehicleThumbnail';
 import styles from './contract-modal.module.css';
 import { Price } from '@/components/currency-provider';
 
@@ -19,8 +18,10 @@ export interface RentalContractData {
   reservationNumber: string;
   rentalId?: string;
   vehicleName: string;
+  brandId?: string | null;
   brandName?: string;
   modelName?: string;
+  brandLogoUrl?: string | null;
   licensePlate?: string;
   imageUrl?: string | null;
   customerName: string;
@@ -75,23 +76,6 @@ export default function RentalContractModal({
   onClose,
   contract,
 }: RentalContractModalProps) {
-  const handleKeyDown = useCallback(
-    (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    },
-    [onClose],
-  );
-
-  useEffect(() => {
-    if (!isOpen) return;
-    window.addEventListener('keydown', handleKeyDown);
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = '';
-    };
-  }, [isOpen, handleKeyDown]);
-
   if (!isOpen || !contract) return null;
 
   const pdfUrl = contract.rentalId
@@ -99,130 +83,155 @@ export default function RentalContractModal({
     : null;
 
   return (
-    <div
-      className={styles.backdrop}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="contract-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <AppModal
+      open={isOpen && Boolean(contract)}
+      onClose={onClose}
+      size="lg"
+      printable
+      eyebrow="Official Rental Contract"
+      title={`Agreement ${contract.contractNumber}`}
+      description={`Official rental dossier for reservation ${contract.reservationNumber}`}
+      footer={
+        <>
+          <AppButton variant="outline" onClick={() => window.print()}>
+            <Printer size={15} aria-hidden="true" />
+            <span>Print agreement</span>
+          </AppButton>
+          {pdfUrl && (
+            <a
+              href={pdfUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={styles.pdfDownloadBtn}
+              title="Download Official A4 PDF Agreement"
+            >
+              <Download size={14} aria-hidden="true" />
+              <span>Download PDF</span>
+            </a>
+          )}
+          <AppButton variant="primary" onClick={onClose}>
+            Close
+          </AppButton>
+        </>
+      }
     >
-      <div className={styles.modalWindow}>
-        {/* Navigation & Actions Bar */}
-        <div className={styles.topBar}>
-          <div className={styles.topBarLeft}>
-            <span className={styles.docBadge}>
-              <FileText size={14} />
-              Official Rental Contract
+        {/* Clean Modern Paper Agreement Sheet */}
+        <div className={styles.docBody}>
+          {/* Editorial White Header with Brushed-Gold LUXUAR Emblem */}
+          <div className={styles.docHeaderBand}>
+            <div className={styles.brandLockup}>
+              <svg
+                className={styles.brandDiamond}
+                viewBox="0 0 28 28"
+                width="28"
+                height="28"
+                fill="none"
+                aria-hidden="true"
+              >
+                <polygon
+                  points="14,2 26,14 14,26 2,14"
+                  stroke="#A98646"
+                  strokeWidth="1.6"
+                />
+                <polygon
+                  points="14,8 20,14 14,20 8,14"
+                  stroke="#B79558"
+                  strokeWidth="1.2"
+                />
+                <line x1="14" y1="2" x2="14" y2="26" stroke="#B79558" strokeWidth="1.2" />
+                <line x1="2" y1="14" x2="26" y2="14" stroke="#B79558" strokeWidth="1.2" />
+              </svg>
+              <div>
+                <span className={styles.brandWordmark}>L U X U A R</span>
+                <span className={styles.brandTagline}>PREMIUM CAR RENTAL</span>
+              </div>
+            </div>
+
+            <div className={styles.docTitleBlock}>
+              <span className={styles.docKicker}>VEHICLE CUSTODY &amp; HIRE CONTRACT</span>
+              <h2 id="contract-modal-title" className={styles.docTitle}>
+                OFFICIAL RENTAL AGREEMENT
+              </h2>
+              <p className={styles.docSubtitle}>
+                Budapest Flagship Showroom
+              </p>
+            </div>
+          </div>
+
+          {/* Reference & Status Strip */}
+          <div className={styles.refStrip}>
+            <div className={styles.refPair}>
+              <span className={styles.refLabel}>CONTRACT</span>
+              <span className={styles.refValue}>{contract.contractNumber}</span>
+            </div>
+            <div className={styles.refPair}>
+              <span className={styles.refLabel}>DOSSIER REF</span>
+              <span className={styles.refValue}>{contract.reservationNumber}</span>
+            </div>
+            <span className={styles.statusPill}>
+              <span className={styles.statusDot} aria-hidden="true" />
+              {contract.paymentStatus || 'ACTIVE & IN CUSTODY'}
             </span>
           </div>
 
-          <div className={styles.topBarActions}>
-            <button
-              type="button"
-              className={styles.closeButton}
-              title="Print Agreement"
-              onClick={() => window.print()}
-            >
-              <Printer size={15} />
-            </button>
-
-            {pdfUrl && (
-              <a
-                href={pdfUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={styles.pdfDownloadBtn}
-                title="Download Official A4 PDF Agreement"
-              >
-                <Download size={13} />
-                Download PDF
-              </a>
-            )}
-
-            <button
-              type="button"
-              className={styles.closeButton}
-              title="Close contract dossier"
-              onClick={onClose}
-              aria-label="Close"
-            >
-              <X size={16} />
-            </button>
-          </div>
-        </div>
-
-        {/* Paper Contract Layout */}
-        <div className={styles.docBody}>
-          {/* Header Band */}
-          <div className={styles.docHeaderBand}>
-            <div>
-              <span className={styles.brandEyebrow}>
-                LUXURYCARS · MAISON DE LOCATION HAUTE PERFORMANCE
-              </span>
-              <h2 id="contract-modal-title" className={styles.docTitle}>
-                LUXURY VEHICLE HIRE AGREEMENT
-              </h2>
-              <p className={styles.docSubtitle}>
-                Official Rental Dossier &amp; Terms Acknowledgement
-              </p>
-            </div>
-
-            <div className={styles.headerRefBox}>
-              <div className={styles.refRow}>
-                <span className={styles.refLabel}>CONTRACT:</span>
-                <span className={styles.refValue}>{contract.contractNumber}</span>
-              </div>
-              <div className={styles.refRow}>
-                <span className={styles.refLabel}>RESERVATION:</span>
-                <span className={styles.refValue}>{contract.reservationNumber}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Vehicle Showcase */}
+          {/* Open White Vehicle Showcase Card (Zero Black Box) */}
           <div className={styles.vehicleShowcase}>
             <div className={styles.vehicleImageFrame}>
-              {contract.imageUrl ? (
-                <img
-                  src={contract.imageUrl}
-                  alt={contract.vehicleName}
-                  className={styles.vehicleImage}
-                />
-              ) : (
-                <Car size={54} style={{ color: 'var(--champagne)', opacity: 0.6 }} />
-              )}
+              <VehicleThumbnail
+                imageUrl={contract.imageUrl}
+                brandName={contract.brandName}
+                modelName={contract.modelName ?? contract.vehicleName}
+                variant="card"
+                fillContainer
+                priority
+              />
             </div>
 
             <div className={styles.vehicleMeta}>
-              <p className={styles.vehicleBrand}>
-                {contract.brandName || 'LUXURYCARS SELECTION'}
-              </p>
+              <div className={styles.vehicleMetaTop}>
+                <p className={styles.vehicleBrand}>
+                  <VehicleBrandLogo
+                    brandName={contract.brandName}
+                    brandLogoUrl={contract.brandLogoUrl}
+                    size={16}
+                  />
+                  <span>{(contract.brandName || 'LUXUAR FLEET').toUpperCase()}</span>
+                </p>
+                {contract.licensePlate && (
+                  <span className={styles.platePill}>PLATE: {contract.licensePlate}</span>
+                )}
+              </div>
+
               <h3 className={styles.vehicleName}>
-                {contract.vehicleName || contract.modelName || 'High-Performance Supercar'}
+                {(contract.vehicleName || contract.modelName || 'Luxury Fleet Asset').toUpperCase()}
               </h3>
-              {contract.licensePlate && (
-                <div className={styles.vehiclePlate}>
-                  <span>Assigned Vehicle Plate:</span>
-                  <span className={styles.platePill}>{contract.licensePlate}</span>
+
+              <div className={styles.vehicleDatesRow}>
+                <div>
+                  <span className={styles.miniLabel}>PICKUP</span>
+                  <span className={styles.miniValue}>{formatDateTime(contract.pickupAt)}</span>
+                  <span className={styles.miniSub}>{contract.pickupLocation || 'Budapest Flagship Showroom'}</span>
                 </div>
-              )}
+                <div>
+                  <span className={styles.miniLabel}>RETURN</span>
+                  <span className={styles.miniValue}>{formatDateTime(contract.returnAt)}</span>
+                  <span className={styles.miniSub}>{contract.dropoffLocation || 'Budapest Flagship Showroom'}</span>
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Customer & Logistics + Financials Grid */}
+          {/* Hirer & Logistics Cards */}
           <div className={styles.dossierGrid}>
-            {/* Box 1: Hirer & Handover Logistics */}
             <div className={styles.dossierBox}>
               <div className={styles.boxHeader}>
-                <Calendar size={14} style={{ color: 'var(--champagne)' }} />
-                <h4 className={styles.boxTitle}>Hirer &amp; Handover Schedule</h4>
+                <Calendar size={14} style={{ color: '#9A7432' }} />
+                <h4 className={styles.boxTitle}>01 · Registered Hirer &amp; Operators</h4>
               </div>
 
               <dl className={styles.dataList}>
-                <dt className={styles.dataLabel}>Customer</dt>
-                <dd className={styles.dataValue}>{contract.customerName || 'Valued Client'}</dd>
+                <dt className={styles.dataLabel}>Primary Hirer</dt>
+                <dd className={styles.dataValue}>{contract.customerName || 'Valued Private Client'}</dd>
 
                 {contract.customerEmail && (
                   <>
@@ -231,58 +240,48 @@ export default function RentalContractModal({
                   </>
                 )}
 
-                <dt className={styles.dataLabel}>Collection</dt>
-                <dd className={styles.dataValue}>
-                  {formatDateTime(contract.pickupAt)}
-                  <div style={{ fontSize: 11, color: 'var(--muted-text)', marginTop: 2 }}>
-                    {contract.pickupLocation || 'Budapest Luxury Showroom'}
-                  </div>
-                </dd>
+                {contract.customerPhone && (
+                  <>
+                    <dt className={styles.dataLabel}>Telephone</dt>
+                    <dd className={styles.dataValue}>{contract.customerPhone}</dd>
+                  </>
+                )}
 
-                <dt className={styles.dataLabel}>Return</dt>
+                <dt className={styles.dataLabel}>Credentials</dt>
                 <dd className={styles.dataValue}>
-                  {formatDateTime(contract.returnAt)}
-                  <div style={{ fontSize: 11, color: 'var(--muted-text)', marginTop: 2 }}>
-                    {contract.dropoffLocation || 'Budapest Luxury Showroom'}
-                  </div>
-                </dd>
-
-                <dt className={styles.dataLabel}>Duration</dt>
-                <dd className={styles.dataValue}>
-                  {contract.rentalDays} {contract.rentalDays === 1 ? 'Day' : 'Days'} agreed hire
+                  <span className={styles.statusVerified}>
+                    <CheckCircle size={12} aria-hidden="true" />
+                    Licence Verified on File (EU/Int&apos;l)
+                  </span>
                 </dd>
               </dl>
             </div>
 
-            {/* Box 2: Financial Terms & Security Deposit */}
             <div className={styles.dossierBox}>
               <div className={styles.boxHeader}>
-                <ShieldCheck size={14} style={{ color: 'var(--champagne)' }} />
-                <h4 className={styles.boxTitle}>Settlement &amp; Guarantee</h4>
+                <ShieldCheck size={14} style={{ color: '#9A7432' }} />
+                <h4 className={styles.boxTitle}>02 · Financial &amp; Custody Summary</h4>
               </div>
 
               <dl className={styles.dataList}>
+                <dt className={styles.dataLabel}>Hire Duration</dt>
+                <dd className={styles.dataValue}>
+                  {contract.rentalDays} {contract.rentalDays === 1 ? 'Day' : 'Days'}
+                </dd>
+
                 <dt className={styles.dataLabel}>Daily Rate</dt>
                 <dd className={styles.dataValue}>
                   <Price value={contract.dailyPrice} /> / day
                 </dd>
 
-                <dt className={styles.dataLabel}>Rental Total</dt>
+                <dt className={styles.dataLabel}>Total Hire</dt>
                 <dd className={`${styles.dataValue} ${styles.dataHighlight}`}>
                   <Price value={contract.totalAmount} />
                 </dd>
 
-                <dt className={styles.dataLabel}>Deposit Hold</dt>
+                <dt className={styles.dataLabel}>Security Deposit</dt>
                 <dd className={styles.dataValue}>
-                  <Price value={contract.depositAmount} />
-                </dd>
-
-                <dt className={styles.dataLabel}>Status</dt>
-                <dd className={styles.dataValue}>
-                  <span style={{ color: '#22c55e', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <CheckCircle size={12} />
-                    {contract.paymentStatus || 'Verified & Pre-authorized'}
-                  </span>
+                  <Price value={contract.depositAmount} /> (Refundable Hold)
                 </dd>
 
                 {contract.invoiceNumber && (
@@ -292,66 +291,63 @@ export default function RentalContractModal({
                   </>
                 )}
               </dl>
-
-              <p className={styles.depositNote}>
-                * Security deposit is pre-authorized against the client’s verified card and fully reconciled following return inspection.
-              </p>
             </div>
           </div>
 
-          {/* Terms & Conditions */}
+          {/* Concise Terms & Covenants */}
           <div className={styles.termsSection}>
-            <h4 className={styles.termsTitle}>Summary Rental Conditions &amp; Policies</h4>
+            <h4 className={styles.termsTitle}>03 · Key Rental Covenants</h4>
             <ol className={styles.termsList}>
               <li>
-                <strong>VEHICLE CUSTODY &amp; HANDOVER:</strong> The vehicle is delivered in immaculate aesthetic and mechanical condition. A photographic digital inspection of mileage, fuel level and bodywork is recorded upon departure.
+                <strong>VEHICLE CUSTODY:</strong> Delivered in pristine condition; handover telemetry sets the return benchmark.
               </li>
               <li>
-                <strong>FUEL &amp; REFUELING POLICY:</strong> The vehicle must be returned with the identical fuel level recorded at handover. Any fuel deficit is reconciled against the security deposit according to showroom fuel tariffs.
+                <strong>AUTHORIZED OPERATION:</strong> Public road operation by verified drivers on file only; track use is prohibited.
               </li>
               <li>
-                <strong>SECURITY DEPOSIT PRE-AUTHORIZATION:</strong> The agreed security deposit remains held throughout the rental period. Upon formal return inspection, the deposit is released in full or adjusted for any non-preexisting damage.
+                <strong>FUEL &amp; RETURN POLICY:</strong> Return with equivalent fuel/charge recorded at collection by the agreed time.
               </li>
               <li>
-                <strong>AUTHORIZED DRIVERS:</strong> Only drivers registered with valid driving licences covering the full hire duration may operate the vehicle. Track use, racing, and unauthorized third-party driving are strictly prohibited.
+                <strong>SECURITY DEPOSIT ESCROW:</strong> Held separately from rental revenue and released after clean return inspection.
               </li>
               <li>
-                <strong>FINES &amp; TRAFFIC INFRACTIONS:</strong> The registered hirer assumes sole legal responsibility for any fines, tolls, and speed infractions incurred during custody.
+                <strong>TRAFFIC &amp; FINES:</strong> Registered hirer assumes full responsibility for fines, tolls, and infractions during hire.
               </li>
             </ol>
           </div>
 
-          {/* Signature Blocks */}
+          {/* Signatures & Showroom Seal */}
           <div className={styles.signatureSection}>
             <div className={styles.signatureBox}>
-              <h5 className={styles.signTitle}>HIRER ACKNOWLEDGEMENT</h5>
-              <p className={styles.signNotice}>
-                I confirm having inspected the vehicle, agree to the rental terms and accept financial responsibility for custody.
-              </p>
+              <h5 className={styles.signTitle}>Authorized Hirer / Client</h5>
+              <strong className={styles.signEntity}>{contract.customerName}</strong>
+              <span className={styles.signBadge}>Electronically Signed</span>
               <div className={styles.signLine}>
-                <span>Client Signature: {contract.customerName}</span>
-                <span>Date: {formatDate(contract.pickupAt)}</span>
+                <span>Client Signature &amp; Date: {formatDate(contract.pickupAt)}</span>
               </div>
             </div>
 
             <div className={styles.signatureBox}>
-              <h5 className={styles.signTitle}>CONCIERGE HANDOVER SIGN-OFF</h5>
-              <p className={styles.signNotice}>
-                Authorized LUXURYCARS concierge handover officer sign-off &amp; verified keys transmission.
-              </p>
+              <h5 className={styles.signTitle}>Showroom Handover Desk</h5>
+              <strong className={styles.signEntity}>Showroom Concierge Agent</strong>
+              <span className={styles.signBadge}>Handover Approved</span>
               <div className={styles.signLine}>
-                <span>Showroom Agent: LUXURYCARS Desk</span>
-                <span>Stamp: VERIFIED</span>
+                <span>Agent Signature &amp; Showroom Validation</span>
               </div>
+            </div>
+
+            <div className={styles.validationSeal}>
+              <span className={styles.sealTop}>SHOWROOM</span>
+              <strong className={styles.sealMid}>VALIDATION</strong>
+              <span className={styles.sealSub}>HANDOVER DESK</span>
             </div>
           </div>
 
-          {/* Footer Note */}
+          {/* Editorial Footer */}
           <div className={styles.docFooter}>
-            LUXURYCARS · DEMONSTRATION DOCUMENT · OFFICIAL LUXURY RENTAL SYSTEM · BUDAPEST LUXURY SHOWROOM
+            LUXUAR · PREMIUM CAR RENTAL · Andrassy ut 12, 1061 Budapest · luxurycarsrentcars@gmail.com
           </div>
         </div>
-      </div>
-    </div>
+    </AppModal>
   );
 }

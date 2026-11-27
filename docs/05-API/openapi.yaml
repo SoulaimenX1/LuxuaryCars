@@ -1,0 +1,5885 @@
+openapi: 3.1.0
+info:
+  title: LUXUAR Backend REST & SSE API
+  version: 1.0.0
+  description: >-
+    AST-generated OpenAPI 3.1 specification from all undefined NestJS controllers (undefined endpoints) and 65 DTO
+    schemas.
+servers:
+  - url: http://localhost:3001
+    description: Local NestJS API server
+components:
+  securitySchemes:
+    BearerJWT:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Short-lived access JWT issued by /auth/login or /auth/mfa/verify-*
+  schemas:
+    RequestEmailVerificationDto:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+      required:
+        - email
+    ConfirmEmailVerificationDto:
+      type: object
+      properties:
+        token:
+          type: string
+        email:
+          type: string
+          format: email
+      required:
+        - token
+    LoginDto:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+        requireMfaChallenge:
+          type: boolean
+      required:
+        - email
+        - password
+    RequestPasswordResetDto:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+      required:
+        - email
+    ConfirmPasswordResetDto:
+      type: object
+      properties:
+        token:
+          type: string
+        newPassword:
+          type: string
+      required:
+        - token
+        - newPassword
+    RefreshTokenDto:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+      required:
+        - refreshToken
+    LogoutDto:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+    RegisterDto:
+      type: object
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+        phone:
+          type: string
+      required:
+        - firstName
+        - lastName
+        - email
+        - password
+    AuthenticateOptionsDto:
+      type: object
+      properties:
+        email:
+          type: string
+    VerifyRegistrationDto:
+      type: object
+      properties:
+        response:
+          type: object
+          additionalProperties: true
+        challenge:
+          type: string
+        deviceName:
+          type: string
+      required:
+        - response
+    VerifyAuthenticationDto:
+      type: object
+      properties:
+        response:
+          type: object
+          additionalProperties: true
+        challenge:
+          type: string
+        email:
+          type: string
+      required:
+        - response
+    CalendarQueryDto:
+      type: object
+      properties:
+        month:
+          type: string
+      required:
+        - month
+    CheckIntervalDto:
+      type: object
+      properties:
+        vehicleId:
+          type: string
+          format: uuid
+        pickupAt:
+          type: string
+        returnAt:
+          type: string
+      required:
+        - vehicleId
+        - pickupAt
+        - returnAt
+    AlternativesQueryDto:
+      type: object
+      properties:
+        vehicleId:
+          type: string
+          format: uuid
+        pickupAt:
+          type: string
+        returnAt:
+          type: string
+        durationDays:
+          type: integer
+      required:
+        - vehicleId
+        - pickupAt
+        - returnAt
+    CreateCustomerProfileDto:
+      type: object
+      properties:
+        dateOfBirth:
+          type: string
+        addressLine:
+          type: string
+        city:
+          type: string
+        postalCode:
+          type: string
+        country:
+          type: string
+        licenseNumber:
+          type: string
+        licenseCountry:
+          type: string
+        licenseIssuedOn:
+          type: string
+        licenseExpiresOn:
+          type: string
+      required:
+        - dateOfBirth
+        - licenseNumber
+        - licenseCountry
+        - licenseIssuedOn
+        - licenseExpiresOn
+    DashboardIntelligenceQueryDto:
+      type: object
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+        granularity:
+          type: string
+          description: 'TypeScript type: TimeGranularity'
+    CreateMaintenanceRecordRequestDto:
+      type: object
+      properties:
+        vehicleId:
+          type: string
+          format: uuid
+        category:
+          type: string
+          description: 'TypeScript type: MaintenanceCategory'
+        title:
+          type: string
+        status:
+          type: string
+          description: 'TypeScript type: MaintenanceRecordStatus'
+        serviceDate:
+          type: string
+        mileageAtServiceKm:
+          type: integer
+        costEur:
+          type: number
+        nextServiceDueAt:
+          type: string
+        nextServiceDueKm:
+          type: integer
+        notes:
+          type: string
+      required:
+        - vehicleId
+        - category
+        - title
+        - status
+        - serviceDate
+    OperationsRiskQueryDto:
+      type: object
+      properties:
+        severity:
+          type: string
+        category:
+          type: string
+        includeResolved:
+          type: boolean
+    SendReminderActionDto:
+      type: object
+      properties:
+        alertId:
+          type: string
+        reservationNumber:
+          type: string
+        contractNumber:
+          type: string
+        reminderType:
+          type: string
+        customNote:
+          type: string
+        confirmed:
+          type: boolean
+      required:
+        - alertId
+        - reminderType
+        - confirmed
+    FlagReviewActionDto:
+      type: object
+      properties:
+        alertId:
+          type: string
+        reference:
+          type: string
+        reason:
+          type: string
+        confirmed:
+          type: boolean
+      required:
+        - alertId
+        - reference
+        - reason
+        - confirmed
+    ResolveRiskActionDto:
+      type: object
+      properties:
+        alertId:
+          type: string
+        reference:
+          type: string
+        resolutionNote:
+          type: string
+        confirmed:
+          type: boolean
+      required:
+        - alertId
+        - reference
+        - resolutionNote
+        - confirmed
+    CancelExpiredActionDto:
+      type: object
+      properties:
+        reservationNumber:
+          type: string
+        reason:
+          type: string
+        confirmed:
+          type: boolean
+      required:
+        - reservationNumber
+        - confirmed
+    PricingDemandOverviewQueryDto:
+      type: object
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+    ApplyPricingRecommendationDto:
+      type: object
+      properties:
+        approvedPrice:
+          type: number
+        adminReason:
+          type: string
+        licensePlate:
+          type: string
+        startDate:
+          type: string
+        endDate:
+          type: string
+      required:
+        - approvedPrice
+    SimulatePricingRecommendationDto:
+      type: object
+      properties:
+        simulatedDailyPrice:
+          type: number
+        rentalDays:
+          type: number
+        startDate:
+          type: string
+        licensePlate:
+          type: string
+    DismissPricingRecommendationDto:
+      type: object
+      properties:
+        reason:
+          type: string
+    RollbackPricingRuleDto:
+      type: object
+      properties:
+        reason:
+          type: string
+    ServiceAddressDto:
+      type: object
+      properties:
+        line1:
+          type: string
+        line2:
+          type: string
+        city:
+          type: string
+        postalCode:
+          type: string
+        countryCode:
+          type: string
+        latitude:
+          type: number
+        longitude:
+          type: number
+      required:
+        - line1
+        - city
+        - countryCode
+    ServicePointInputDto:
+      type: object
+      properties:
+        address:
+          type: string
+          description: 'TypeScript type: ServiceAddressDto'
+        meetingInstructions:
+          type: string
+        entryNotes:
+          type: string
+      required:
+        - address
+    AddChargeDto:
+      type: object
+      properties:
+        type:
+          type: string
+        description:
+          type: string
+        amount:
+          type: number
+        inspectionDamageId:
+          type: string
+          format: uuid
+      required:
+        - type
+        - description
+        - amount
+    DepositHoldDto:
+      type: object
+      properties:
+        method:
+          type: string
+        reference:
+          type: string
+      required:
+        - method
+        - reference
+    DepositReceiptDto:
+      type: object
+      properties:
+        method:
+          type: string
+        amount:
+          type: number
+        reference:
+          type: string
+      required:
+        - method
+        - amount
+        - reference
+    DepositSettleDto:
+      type: object
+      properties:
+        retainedAmount:
+          type: number
+        reason:
+          type: string
+        method:
+          type: string
+        reference:
+          type: string
+      required:
+        - retainedAmount
+        - method
+        - reference
+    ManualPaymentDto:
+      type: object
+      properties:
+        type:
+          type: string
+        method:
+          type: string
+        amount:
+          type: number
+        reference:
+          type: string
+        notes:
+          type: string
+      required:
+        - type
+        - method
+        - amount
+        - reference
+    ReservationPaymentDto:
+      type: object
+      properties:
+        type:
+          type: string
+        method:
+          type: string
+        amount:
+          type: number
+        reference:
+          type: string
+        notes:
+          type: string
+      required:
+        - type
+        - method
+        - amount
+        - reference
+    AssignVehiclesDto:
+      type: object
+      properties:
+        vehicleIds:
+          type: array
+          items:
+            type: string
+          format: uuid
+      required:
+        - vehicleIds
+    AdminExtraDto:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        category:
+          type: string
+        pricing:
+          type: string
+        amount:
+          type: number
+        enabled:
+          type: boolean
+      required:
+        - code
+        - name
+        - category
+        - pricing
+        - amount
+    AdminPromotionDto:
+      type: object
+      properties:
+        code:
+          type: string
+        percentage:
+          type: integer
+        startDate:
+          type: string
+        expiryDate:
+          type: string
+        maxUses:
+          type: integer
+        enabled:
+          type: boolean
+      required:
+        - code
+        - percentage
+        - startDate
+        - expiryDate
+    CheckinDto:
+      type: object
+      properties:
+        notes:
+          type: string
+    LocationDto:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        category:
+          type: string
+        city:
+          type: string
+        country:
+          type: string
+        address:
+          type: string
+        pickupFee:
+          type: number
+        dropoffFee:
+          type: number
+        oneWayFee:
+          type: number
+        canPickup:
+          type: boolean
+        canDropoff:
+          type: boolean
+        enabled:
+          type: boolean
+        timezone:
+          type: string
+        opensAt:
+          type: string
+        closesAt:
+          type: string
+        turnaroundMinutes:
+          type: integer
+      required:
+        - code
+        - name
+        - category
+        - city
+        - country
+        - address
+        - pickupFee
+        - dropoffFee
+        - oneWayFee
+        - canPickup
+        - canDropoff
+        - enabled
+    QuoteDto:
+      type: object
+      properties:
+        vehicleId:
+          type: string
+          format: uuid
+        pickupDate:
+          type: string
+        returnDate:
+          type: string
+        pickupAt:
+          type: string
+        returnAt:
+          type: string
+        extraIds:
+          type: array
+          items:
+            type: string
+          format: uuid
+        promotionCode:
+          type: string
+        pickupMethod:
+          type: string
+        deliveryAddress:
+          type: string
+        pickupLocationId:
+          type: string
+          format: uuid
+        dropoffLocationId:
+          type: string
+          format: uuid
+        pickupAddress:
+          type: string
+        dropoffAddress:
+          type: string
+        pickupServiceMode:
+          type: string
+        dropoffServiceMode:
+          type: string
+        pickupDoor:
+          type: string
+          description: 'TypeScript type: ServicePointInputDto'
+        dropoffDoor:
+          type: string
+          description: 'TypeScript type: ServicePointInputDto'
+      required:
+        - vehicleId
+    CreateReviewDto:
+      type: object
+      properties:
+        reservationNumber:
+          type: string
+        rating:
+          type: integer
+        title:
+          type: string
+        comment:
+          type: string
+        serviceRating:
+          type: integer
+        serviceComment:
+          type: string
+      required:
+        - reservationNumber
+        - rating
+    UpdateProfileDto:
+      type: object
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        phone:
+          type: string
+      required:
+        - phone
+    ExtendRentalDto:
+      type: object
+      properties:
+        newReturnDate:
+          type: string
+        newReturnTime:
+          type: string
+        reason:
+          type: string
+      required:
+        - newReturnDate
+    StartRentalDto:
+      type: object
+      properties:
+        reservationNumber:
+          type: string
+        code:
+          type: string
+        identityVerified:
+          type: boolean
+        mileageKm:
+          type: integer
+        fuelLevelPct:
+          type: integer
+        overallCondition:
+          type: string
+          description: 'TypeScript type: VehicleCondition'
+        notes:
+          type: string
+      required:
+        - reservationNumber
+        - code
+        - identityVerified
+    CreateReservationDto:
+      type: object
+      properties:
+        vehicleId:
+          type: string
+          format: uuid
+        pickupDate:
+          type: string
+        returnDate:
+          type: string
+        pickupAt:
+          type: string
+        returnAt:
+          type: string
+        extraIds:
+          type: array
+          items:
+            type: string
+          format: uuid
+        promotionCode:
+          type: string
+        pickupMethod:
+          type: string
+        deliveryAddress:
+          type: string
+        pickupLocationId:
+          type: string
+          format: uuid
+        dropoffLocationId:
+          type: string
+          format: uuid
+        pickupAddress:
+          type: string
+        dropoffAddress:
+          type: string
+        pickupServiceMode:
+          type: string
+        dropoffServiceMode:
+          type: string
+        pickupDoor:
+          type: string
+          description: 'TypeScript type: ServicePointInputDto'
+        dropoffDoor:
+          type: string
+          description: 'TypeScript type: ServicePointInputDto'
+        quoteId:
+          type: string
+          format: uuid
+        customerNotes:
+          type: string
+      required:
+        - vehicleId
+    RejectReservationDto:
+      type: object
+      properties:
+        reason:
+          type: string
+      required:
+        - reason
+    UpdateReservationDto:
+      type: object
+      properties:
+        vehicleId:
+          type: string
+          format: uuid
+        pickupAt:
+          type: string
+        returnAt:
+          type: string
+    CreateVehicleBlockDto:
+      type: object
+      properties:
+        vehicleId:
+          type: string
+          format: uuid
+        startsAt:
+          type: string
+        endsAt:
+          type: string
+        reason:
+          type: string
+          description: 'TypeScript type: UnavailabilityReason'
+        notes:
+          type: string
+      required:
+        - vehicleId
+        - startsAt
+        - endsAt
+        - reason
+    UpdateVehicleBlockDto:
+      type: object
+      properties:
+        startsAt:
+          type: string
+        endsAt:
+          type: string
+        reason:
+          type: string
+          description: 'TypeScript type: UnavailabilityReason'
+        notes:
+          type: string
+    ReleaseBlockDto:
+      type: object
+      properties:
+        reason:
+          type: string
+    FeePolicyDto:
+      type: object
+      properties:
+        lateFeePerDay:
+          type: number
+        fuelFeePerPercent:
+          type: number
+        mileageAllowancePerDay:
+          type: integer
+        excessMileageFee:
+          type: number
+      required:
+        - lateFeePerDay
+        - fuelFeePerPercent
+        - mileageAllowancePerDay
+        - excessMileageFee
+    ReleaseVehicleDto:
+      type: object
+      properties:
+        cleaningCompleted:
+          type: boolean
+        maintenanceCompleted:
+          type: boolean
+        qualityApproved:
+          type: boolean
+        qualityNotes:
+          type: string
+      required:
+        - cleaningCompleted
+        - maintenanceCompleted
+        - qualityApproved
+    DamageDto:
+      type: object
+      properties:
+        zone:
+          type: string
+        description:
+          type: string
+        severity:
+          type: string
+        estimatedCost:
+          type: number
+      required:
+        - zone
+        - description
+        - severity
+        - estimatedCost
+    ReturnRentalDto:
+      type: object
+      properties:
+        mileageKm:
+          type: integer
+        fuelLevelPct:
+          type: integer
+        keysReturned:
+          type: boolean
+        condition:
+          type: string
+          description: 'TypeScript type: VehicleCondition'
+        notes:
+          type: string
+        damages:
+          type: array
+          items:
+            type: string
+            description: 'TypeScript type: DamageDto'
+      required:
+        - condition
+    CreateManualEventDto:
+      type: object
+      properties:
+        vehicleId:
+          type: string
+          format: uuid
+        eventKind:
+          type: string
+        fromLocationId:
+          type: string
+          format: uuid
+        fromAddress:
+          type: string
+          description: 'TypeScript type: ServiceAddressDto'
+        toLocationId:
+          type: string
+          format: uuid
+        toAddress:
+          type: string
+          description: 'TypeScript type: ServiceAddressDto'
+        occurredAt:
+          type: string
+        note:
+          type: string
+      required:
+        - vehicleId
+        - eventKind
+    SetHomeLocationDto:
+      type: object
+      properties:
+        homeLocationId:
+          type: string
+          description: 'TypeScript type: string | null'
+          format: uuid
+    CheckAvailabilityDto:
+      type: object
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+      required:
+        - from
+        - to
+    CreateBrandDto:
+      type: object
+      properties:
+        name:
+          type: string
+      required:
+        - name
+    CreateCategoryDto:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+      required:
+        - name
+    CreateVehicleModelDto:
+      type: object
+      properties:
+        brandName:
+          type: string
+        categoryName:
+          type: string
+        name:
+          type: string
+      required:
+        - brandName
+        - categoryName
+        - name
+    CreateVehicleDto:
+      type: object
+      properties:
+        brandName:
+          type: string
+        modelName:
+          type: string
+        manufactureYear:
+          type: integer
+        licensePlate:
+          type: string
+        vin:
+          type: string
+        color:
+          type: string
+        transmission:
+          type: string
+          description: 'TypeScript type: TransmissionType'
+        fuelType:
+          type: string
+          description: 'TypeScript type: FuelType'
+        seats:
+          type: integer
+        powerHp:
+          type: integer
+        dailyPrice:
+          type: number
+        securityDeposit:
+          type: number
+        vehicleValue:
+          type: number
+        mileageKm:
+          type: integer
+        description:
+          type: string
+        engine:
+          type: string
+        torqueNm:
+          type: integer
+        acceleration0To100:
+          type: number
+        topSpeedKmh:
+          type: integer
+        consumptionL100km:
+          type: number
+        isSpecial:
+          type: boolean
+        isLimited:
+          type: boolean
+        editionSize:
+          type: integer
+      required:
+        - brandName
+        - modelName
+        - manufactureYear
+        - licensePlate
+        - vin
+        - transmission
+        - fuelType
+        - dailyPrice
+        - securityDeposit
+        - vehicleValue
+    StartMaintenanceDto:
+      type: object
+      properties:
+        reason:
+          type: string
+        notes:
+          type: string
+      required:
+        - reason
+    FinishMaintenanceDto:
+      type: object
+      properties:
+        repairsConfirmed:
+          type: boolean
+        safetyChecksConfirmed:
+          type: boolean
+        completionNotes:
+          type: string
+      required:
+        - repairsConfirmed
+        - safetyChecksConfirmed
+    UpdateVehicleDto:
+      type: object
+      properties:
+        dailyPrice:
+          type: number
+        securityDeposit:
+          type: number
+        vehicleValue:
+          type: number
+        mileageKm:
+          type: integer
+        status:
+          type: string
+          description: 'TypeScript type: VehicleStatus'
+        color:
+          type: string
+          description: 'TypeScript type: string | null'
+        description:
+          type: string
+          description: 'TypeScript type: string | null'
+        engine:
+          type: string
+          description: 'TypeScript type: string | null'
+        torqueNm:
+          type: integer
+          description: 'TypeScript type: number | null'
+        acceleration0To100:
+          type: number
+          description: 'TypeScript type: number | null'
+        topSpeedKmh:
+          type: integer
+          description: 'TypeScript type: number | null'
+        consumptionL100km:
+          type: number
+          description: 'TypeScript type: number | null'
+        isSpecial:
+          type: boolean
+        isLimited:
+          type: boolean
+        editionSize:
+          type: integer
+          description: 'TypeScript type: number | null'
+paths:
+  /admin/customers:
+    get:
+      tags:
+        - admin-customers
+      operationId: AdminCustomersController_findAll
+      summary: GET /admin/customers (AdminCustomersController.findAll)
+      description: 'Roles: ADMIN. Source: backend/src/admin-customers/admin-customers.controller.ts#L21'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /admin/customers/{id}:
+    get:
+      tags:
+        - admin-customers
+      operationId: AdminCustomersController_findById
+      summary: GET /admin/customers/:id (AdminCustomersController.findById)
+      description: 'Roles: ADMIN. Source: backend/src/admin-customers/admin-customers.controller.ts#L24'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /admin/customers/{id}/suspend:
+    patch:
+      tags:
+        - admin-customers
+      operationId: AdminCustomersController_suspend
+      summary: PATCH /admin/customers/:id/suspend (AdminCustomersController.suspend)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/admin-customers/admin-customers.controller.ts#L30'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /admin/customers/{id}/reactivate:
+    patch:
+      tags:
+        - admin-customers
+      operationId: AdminCustomersController_reactivate
+      summary: PATCH /admin/customers/:id/reactivate (AdminCustomersController.reactivate)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/admin-customers/admin-customers.controller.ts#L40'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /admin/security/overview:
+    get:
+      tags:
+        - admin-security
+      operationId: AdminSecurityController_getOverview
+      summary: GET /admin/security/overview (AdminSecurityController.getOverview)
+      description: 'Roles: ADMIN. Source: backend/src/admin-security/admin-security.controller.ts#L19'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /admin/security/activity:
+    get:
+      tags:
+        - admin-security
+      operationId: AdminSecurityController_getSecurityActivity
+      summary: GET /admin/security/activity (AdminSecurityController.getSecurityActivity)
+      description: 'Roles: ADMIN. Source: backend/src/admin-security/admin-security.controller.ts#L24'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /admin/security/audit-logs:
+    get:
+      tags:
+        - admin-security
+      operationId: AdminSecurityController_getAuditLogs
+      summary: GET /admin/security/audit-logs (AdminSecurityController.getAuditLogs)
+      description: 'Roles: ADMIN. Source: backend/src/admin-security/admin-security.controller.ts#L41'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: action
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: entityType
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /:
+    get:
+      tags:
+        - app.controller.ts
+      operationId: AppController_getHello
+      summary: GET / (AppController.getHello)
+      description: 'Public. Source: backend/src/app.controller.ts#L8'
+      responses:
+        '200':
+          description: Successful operation
+  /health:
+    get:
+      tags:
+        - app.controller.ts
+      operationId: AppController_getHealth
+      summary: GET /health (AppController.getHealth)
+      description: 'Public. Source: backend/src/app.controller.ts#L22'
+      responses:
+        '200':
+          description: Successful operation
+  /auth/register:
+    post:
+      tags:
+        - auth
+      operationId: AuthController_register
+      summary: POST /auth/register (AuthController.register)
+      description: 'Public. Source: backend/src/auth/auth.controller.ts#L101'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '429':
+          description: Rate limit exceeded
+  /auth/login:
+    post:
+      tags:
+        - auth
+      operationId: AuthController_login
+      summary: POST /auth/login (AuthController.login)
+      description: 'Public. Source: backend/src/auth/auth.controller.ts#L112'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '429':
+          description: Rate limit exceeded
+  /auth/refresh:
+    post:
+      tags:
+        - auth
+      operationId: AuthController_refresh
+      summary: POST /auth/refresh (AuthController.refresh)
+      description: 'Public. Source: backend/src/auth/auth.controller.ts#L130'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+  /auth/logout:
+    post:
+      tags:
+        - auth
+      operationId: AuthController_logout
+      summary: POST /auth/logout (AuthController.logout)
+      description: 'Public. Source: backend/src/auth/auth.controller.ts#L146'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+  /auth/verify-email/request:
+    post:
+      tags:
+        - auth
+      operationId: AuthController_requestEmailVerification
+      summary: POST /auth/verify-email/request (AuthController.requestEmailVerification)
+      description: 'Public. Source: backend/src/auth/auth.controller.ts#L159'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestEmailVerificationDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '429':
+          description: Rate limit exceeded
+  /auth/verify-email/confirm:
+    post:
+      tags:
+        - auth
+      operationId: AuthController_confirmEmailVerification
+      summary: POST /auth/verify-email/confirm (AuthController.confirmEmailVerification)
+      description: 'Public. Source: backend/src/auth/auth.controller.ts#L173'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmEmailVerificationDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '429':
+          description: Rate limit exceeded
+  /auth/password-reset/request:
+    post:
+      tags:
+        - auth
+      operationId: AuthController_requestPasswordReset
+      summary: POST /auth/password-reset/request (AuthController.requestPasswordReset)
+      description: 'Public. Source: backend/src/auth/auth.controller.ts#L191'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestPasswordResetDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '429':
+          description: Rate limit exceeded
+  /auth/password-reset/confirm:
+    post:
+      tags:
+        - auth
+      operationId: AuthController_confirmPasswordReset
+      summary: POST /auth/password-reset/confirm (AuthController.confirmPasswordReset)
+      description: 'Public. Source: backend/src/auth/auth.controller.ts#L201'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmPasswordResetDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '429':
+          description: Rate limit exceeded
+  /auth/me:
+    get:
+      tags:
+        - auth
+      operationId: AuthController_me
+      summary: GET /auth/me (AuthController.me)
+      description: 'Authenticated user. Source: backend/src/auth/auth.controller.ts#L215'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /auth/admin-check:
+    get:
+      tags:
+        - auth
+      operationId: AuthController_adminCheck
+      summary: GET /auth/admin-check (AuthController.adminCheck)
+      description: 'Roles: ADMIN. Source: backend/src/auth/auth.controller.ts#L228'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /auth/mfa/challenge:
+    post:
+      tags:
+        - auth
+      operationId: MfaController_getChallengeMetadata
+      summary: POST /auth/mfa/challenge (MfaController.getChallengeMetadata)
+      description: 'Public. Source: backend/src/auth/mfa/mfa.controller.ts#L84'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: PreAuthTokenDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+  /auth/mfa/skip:
+    post:
+      tags:
+        - auth
+      operationId: MfaController_skipToReadOnly
+      summary: POST /auth/mfa/skip (MfaController.skipToReadOnly)
+      description: 'Public. Source: backend/src/auth/mfa/mfa.controller.ts#L104'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: PreAuthTokenDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+  /auth/mfa/verify-recovery:
+    post:
+      tags:
+        - auth
+      operationId: MfaController_verifyRecovery
+      summary: POST /auth/mfa/verify-recovery (MfaController.verifyRecovery)
+      description: 'Public. Source: backend/src/auth/mfa/mfa.controller.ts#L128'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: VerifyRecoveryDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+  /auth/mfa/verify-passkey:
+    post:
+      tags:
+        - auth
+      operationId: MfaController_verifyPasskey
+      summary: POST /auth/mfa/verify-passkey (MfaController.verifyPasskey)
+      description: 'Public. Source: backend/src/auth/mfa/mfa.controller.ts#L153'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: VerifyPasskeyMfaDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+  /auth/mfa/step-up/passkey:
+    post:
+      tags:
+        - auth
+      operationId: MfaController_stepUpPasskey
+      summary: POST /auth/mfa/step-up/passkey (MfaController.stepUpPasskey)
+      description: 'Roles: ADMIN, STAFF. Source: backend/src/auth/mfa/mfa.controller.ts#L186'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: StepUpPasskeyDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /auth/mfa/step-up/recovery:
+    post:
+      tags:
+        - auth
+      operationId: MfaController_stepUpRecovery
+      summary: POST /auth/mfa/step-up/recovery (MfaController.stepUpRecovery)
+      description: 'Roles: ADMIN, STAFF. Source: backend/src/auth/mfa/mfa.controller.ts#L214'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: StepUpRecoveryDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /auth/mfa/elevation/revoke:
+    post:
+      tags:
+        - auth
+      operationId: MfaController_revokeElevation
+      summary: POST /auth/mfa/elevation/revoke (MfaController.revokeElevation)
+      description: 'Roles: ADMIN, STAFF. Source: backend/src/auth/mfa/mfa.controller.ts#L241'
+      security:
+        - BearerJWT: []
+      responses:
+        '201':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /auth/mfa/recovery-codes/generate:
+    post:
+      tags:
+        - auth
+      operationId: MfaController_generateRecoveryCodes
+      summary: POST /auth/mfa/recovery-codes/generate (MfaController.generateRecoveryCodes)
+      description: >-
+        Roles: ADMIN, STAFF | Fresh Step-Up ({ passkeyOnly: true, maxAgeSeconds: FRESH_PASSKEY_MAX_AGE_SECONDS }).
+        Source: backend/src/auth/mfa/mfa.controller.ts#L323
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: RegenerateRecoveryCodesDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /auth/mfa/recovery-codes/regenerate:
+    post:
+      tags:
+        - auth
+      operationId: MfaController_regenerateRecoveryCodes
+      summary: POST /auth/mfa/recovery-codes/regenerate (MfaController.regenerateRecoveryCodes)
+      description: >-
+        Roles: ADMIN, STAFF | Fresh Step-Up ({ passkeyOnly: true, maxAgeSeconds: FRESH_PASSKEY_MAX_AGE_SECONDS }).
+        Source: backend/src/auth/mfa/mfa.controller.ts#L338
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: RegenerateRecoveryCodesDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /auth/mfa/enroll/issue:
+    post:
+      tags:
+        - auth
+      operationId: MfaController_issueEnrollment
+      summary: POST /auth/mfa/enroll/issue (MfaController.issueEnrollment)
+      description: >-
+        Roles: ADMIN | Fresh Step-Up ({ passkeyOnly: true, maxAgeSeconds: FRESH_PASSKEY_MAX_AGE_SECONDS }). Source:
+        backend/src/auth/mfa/mfa.controller.ts#L357
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: IssueEnrollmentDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /auth/mfa/enroll/verify:
+    post:
+      tags:
+        - auth
+      operationId: MfaController_verifyEnrollment
+      summary: POST /auth/mfa/enroll/verify (MfaController.verifyEnrollment)
+      description: 'Roles: ADMIN, STAFF. Source: backend/src/auth/mfa/mfa.controller.ts#L388'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: VerifyEnrollmentDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /auth/mfa/enroll/verify-preauth:
+    post:
+      tags:
+        - auth
+      operationId: MfaController_verifyEnrollmentPreAuth
+      summary: POST /auth/mfa/enroll/verify-preauth (MfaController.verifyEnrollmentPreAuth)
+      description: 'Public. Source: backend/src/auth/mfa/mfa.controller.ts#L416'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: VerifyEnrollmentDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+  /auth/mfa/status:
+    get:
+      tags:
+        - auth
+      operationId: MfaController_getMfaStatus
+      summary: GET /auth/mfa/status (MfaController.getMfaStatus)
+      description: 'Authenticated user. Source: backend/src/auth/mfa/mfa.controller.ts#L441'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /auth/passkeys/register/options:
+    post:
+      tags:
+        - auth
+      operationId: PasskeysController_generateRegistrationOptions
+      summary: POST /auth/passkeys/register/options (PasskeysController.generateRegistrationOptions)
+      description: >-
+        Authenticated user | Fresh Step-Up ({ maxAgeSeconds: 120 }). Source:
+        backend/src/auth/passkeys/passkeys.controller.ts#L47
+      security:
+        - BearerJWT: []
+      responses:
+        '201':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /auth/passkeys/register/verify:
+    post:
+      tags:
+        - auth
+      operationId: PasskeysController_verifyRegistration
+      summary: POST /auth/passkeys/register/verify (PasskeysController.verifyRegistration)
+      description: >-
+        Authenticated user | Fresh Step-Up ({ maxAgeSeconds: 120 }). Source:
+        backend/src/auth/passkeys/passkeys.controller.ts#L57
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyRegistrationDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /auth/passkeys/authenticate/options:
+    post:
+      tags:
+        - auth
+      operationId: PasskeysController_generateAuthenticationOptions
+      summary: POST /auth/passkeys/authenticate/options (PasskeysController.generateAuthenticationOptions)
+      description: 'Public. Source: backend/src/auth/passkeys/passkeys.controller.ts#L72'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthenticateOptionsDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+  /auth/passkeys/authenticate/verify:
+    post:
+      tags:
+        - auth
+      operationId: PasskeysController_verifyAuthentication
+      summary: POST /auth/passkeys/authenticate/verify (PasskeysController.verifyAuthentication)
+      description: 'Public. Source: backend/src/auth/passkeys/passkeys.controller.ts#L80'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyAuthenticationDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+  /auth/passkeys:
+    get:
+      tags:
+        - auth
+      operationId: PasskeysController_listCredentials
+      summary: GET /auth/passkeys (PasskeysController.listCredentials)
+      description: 'Authenticated user. Source: backend/src/auth/passkeys/passkeys.controller.ts#L98'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /auth/passkeys/{id}:
+    delete:
+      tags:
+        - auth
+      operationId: PasskeysController_deleteCredential
+      summary: DELETE /auth/passkeys/:id (PasskeysController.deleteCredential)
+      description: >-
+        Authenticated user | Fresh Step-Up ({ maxAgeSeconds: 120 }). Source:
+        backend/src/auth/passkeys/passkeys.controller.ts#L106
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /vehicles/{vehicleId}/availability-calendar:
+    get:
+      tags:
+        - availability
+      operationId: AvailabilityController_calendar
+      summary: GET /vehicles/:vehicleId/availability-calendar (AvailabilityController.calendar)
+      description: 'Public. Source: backend/src/availability/availability.controller.ts#L27'
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: month
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+  /availability/check:
+    post:
+      tags:
+        - availability
+      operationId: AvailabilityCheckController_check
+      summary: POST /availability/check (AvailabilityCheckController.check)
+      description: 'Public. Source: backend/src/availability/availability.controller.ts#L44'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckIntervalDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+  /availability/alternatives:
+    post:
+      tags:
+        - availability
+      operationId: AvailabilityCheckController_alternatives
+      summary: POST /availability/alternatives (AvailabilityCheckController.alternatives)
+      description: 'Public. Source: backend/src/availability/availability.controller.ts#L56'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlternativesQueryDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+  /customer-profiles/me:
+    post:
+      tags:
+        - customer-profiles
+      operationId: CustomerProfilesController_createMyProfile
+      summary: POST /customer-profiles/me (CustomerProfilesController.createMyProfile)
+      description: 'Roles: CUSTOMER. Source: backend/src/customer-profiles/customer-profiles.controller.ts#L64'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCustomerProfileDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+    patch:
+      tags:
+        - customer-profiles
+      operationId: CustomerProfilesController_updateMyProfile
+      summary: PATCH /customer-profiles/me (CustomerProfilesController.updateMyProfile)
+      description: 'Roles: CUSTOMER. Source: backend/src/customer-profiles/customer-profiles.controller.ts#L89'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCustomerProfileDto'
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+    get:
+      tags:
+        - customer-profiles
+      operationId: CustomerProfilesController_getMyProfile
+      summary: GET /customer-profiles/me (CustomerProfilesController.getMyProfile)
+      description: 'Roles: CUSTOMER. Source: backend/src/customer-profiles/customer-profiles.controller.ts#L114'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /dashboard/admin:
+    get:
+      tags:
+        - dashboard
+      operationId: DashboardController_getAdminDashboard
+      summary: GET /dashboard/admin (DashboardController.getAdminDashboard)
+      description: 'Roles: ADMIN. Source: backend/src/dashboard/dashboard.controller.ts#L118'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /dashboard/admin/intelligence:
+    get:
+      tags:
+        - dashboard
+      operationId: DashboardController_getAdminIntelligence
+      summary: GET /dashboard/admin/intelligence (DashboardController.getAdminIntelligence)
+      description: 'Roles: ADMIN. Source: backend/src/dashboard/dashboard.controller.ts#L129'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: granularity
+          in: query
+          required: false
+          schema:
+            type: string
+            description: 'TypeScript type: TimeGranularity'
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /dashboard/admin/maintenance/overview:
+    get:
+      tags:
+        - dashboard
+      operationId: DashboardController_getFleetMaintenanceOverview
+      summary: GET /dashboard/admin/maintenance/overview (DashboardController.getFleetMaintenanceOverview)
+      description: 'Roles: ADMIN. Source: backend/src/dashboard/dashboard.controller.ts#L142'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /dashboard/admin/maintenance/records:
+    post:
+      tags:
+        - dashboard
+      operationId: DashboardController_recordMaintenanceActivity
+      summary: POST /dashboard/admin/maintenance/records (DashboardController.recordMaintenanceActivity)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/dashboard/dashboard.controller.ts#L149'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMaintenanceRecordRequestDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /dashboard/admin/pricing-demand/overview:
+    get:
+      tags:
+        - dashboard
+      operationId: DashboardController_getPricingDemandOverview
+      summary: GET /dashboard/admin/pricing-demand/overview (DashboardController.getPricingDemandOverview)
+      description: 'Roles: ADMIN. Source: backend/src/dashboard/dashboard.controller.ts#L169'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /dashboard/admin/pricing-demand/recommendations/{id}/apply:
+    post:
+      tags:
+        - dashboard
+      operationId: DashboardController_applyPricingRecommendation
+      summary: POST /dashboard/admin/pricing-demand/recommendations/:id/apply (DashboardController.applyPricingRecommendation)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/dashboard/dashboard.controller.ts#L178'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: licensePlate
+          in: query
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplyPricingRecommendationDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /dashboard/admin/pricing-demand/recommendations/{id}/simulate:
+    post:
+      tags:
+        - dashboard
+      operationId: DashboardController_simulatePricingRecommendation
+      summary: >-
+        POST /dashboard/admin/pricing-demand/recommendations/:id/simulate
+        (DashboardController.simulatePricingRecommendation)
+      description: 'Roles: ADMIN. Source: backend/src/dashboard/dashboard.controller.ts#L198'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimulatePricingRecommendationDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /dashboard/admin/pricing-demand/recommendations/{id}/dismiss:
+    post:
+      tags:
+        - dashboard
+      operationId: DashboardController_dismissPricingRecommendation
+      summary: >-
+        POST /dashboard/admin/pricing-demand/recommendations/:id/dismiss
+        (DashboardController.dismissPricingRecommendation)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/dashboard/dashboard.controller.ts#L212'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DismissPricingRecommendationDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /dashboard/admin/pricing-demand/rules:
+    get:
+      tags:
+        - dashboard
+      operationId: DashboardController_getApprovedPricingRules
+      summary: GET /dashboard/admin/pricing-demand/rules (DashboardController.getApprovedPricingRules)
+      description: 'Roles: ADMIN. Source: backend/src/dashboard/dashboard.controller.ts#L230'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /dashboard/admin/pricing-demand/rules/{id}/rollback:
+    post:
+      tags:
+        - dashboard
+      operationId: DashboardController_rollbackPricingRule
+      summary: POST /dashboard/admin/pricing-demand/rules/:id/rollback (DashboardController.rollbackPricingRule)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/dashboard/dashboard.controller.ts#L237'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RollbackPricingRuleDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /dashboard/admin/operations-risk/overview:
+    get:
+      tags:
+        - dashboard
+      operationId: DashboardController_getOperationsRiskOverview
+      summary: GET /dashboard/admin/operations-risk/overview (DashboardController.getOperationsRiskOverview)
+      description: 'Roles: ADMIN. Source: backend/src/dashboard/dashboard.controller.ts#L259'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: severity
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: includeResolved
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /dashboard/admin/operations-risk/actions/send-reminder:
+    post:
+      tags:
+        - dashboard
+      operationId: DashboardController_sendOperationsReminder
+      summary: POST /dashboard/admin/operations-risk/actions/send-reminder (DashboardController.sendOperationsReminder)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/dashboard/dashboard.controller.ts#L268'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendReminderActionDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /dashboard/admin/operations-risk/actions/flag-review:
+    post:
+      tags:
+        - dashboard
+      operationId: DashboardController_flagOperationsRiskForReview
+      summary: POST /dashboard/admin/operations-risk/actions/flag-review (DashboardController.flagOperationsRiskForReview)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/dashboard/dashboard.controller.ts#L281'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FlagReviewActionDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /dashboard/admin/operations-risk/actions/resolve:
+    post:
+      tags:
+        - dashboard
+      operationId: DashboardController_resolveOperationsRisk
+      summary: POST /dashboard/admin/operations-risk/actions/resolve (DashboardController.resolveOperationsRisk)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/dashboard/dashboard.controller.ts#L294'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolveRiskActionDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /dashboard/admin/operations-risk/actions/cancel-expired:
+    post:
+      tags:
+        - dashboard
+      operationId: DashboardController_cancelExpiredReservation
+      summary: POST /dashboard/admin/operations-risk/actions/cancel-expired (DashboardController.cancelExpiredReservation)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/dashboard/dashboard.controller.ts#L307'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelExpiredActionDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /booking/quotes:
+    post:
+      tags:
+        - delivery
+      operationId: DeliveryController_quote
+      summary: POST /booking/quotes (DeliveryController.quote)
+      description: 'Roles: CUSTOMER. Source: backend/src/delivery/delivery.controller.ts#L18'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuoteDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/agency-payment/request/{reservationNumber}:
+    post:
+      tags:
+        - finance
+      operationId: AgencyPaymentController_requestAgencyPayment
+      summary: POST /finance/agency-payment/request/:reservationNumber (AgencyPaymentController.requestAgencyPayment)
+      description: 'Authenticated user. Source: backend/src/finance/agency-payment.controller.ts#L52'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: RequestAgencyPaymentDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /finance/admin/agency-payments/requests:
+    get:
+      tags:
+        - finance
+      operationId: AgencyPaymentController_listAgencyPaymentRequests
+      summary: GET /finance/admin/agency-payments/requests (AgencyPaymentController.listAgencyPaymentRequests)
+      description: 'Roles: ADMIN. Source: backend/src/finance/agency-payment.controller.ts#L160'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/admin/agency-payments/{reservationNumber}/approve:
+    post:
+      tags:
+        - finance
+      operationId: AgencyPaymentController_approveAgencyPayment
+      summary: POST /finance/admin/agency-payments/:reservationNumber/approve (AgencyPaymentController.approveAgencyPayment)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/finance/agency-payment.controller.ts#L217'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: ApproveAgencyPaymentDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/admin/agency-payments/{reservationNumber}/reject:
+    post:
+      tags:
+        - finance
+      operationId: AgencyPaymentController_rejectAgencyPayment
+      summary: POST /finance/admin/agency-payments/:reservationNumber/reject (AgencyPaymentController.rejectAgencyPayment)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/finance/agency-payment.controller.ts#L363'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: RejectAgencyPaymentDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/admin/overview:
+    get:
+      tags:
+        - finance
+      operationId: FinanceAdminController_overview
+      summary: GET /finance/admin/overview (FinanceAdminController.overview)
+      description: 'Roles: ADMIN. Source: backend/src/finance/finance.controller.ts#L42'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/admin/reservations/{reservationId}:
+    get:
+      tags:
+        - finance
+      operationId: FinanceAdminController_reservationSummary
+      summary: GET /finance/admin/reservations/:reservationId (FinanceAdminController.reservationSummary)
+      description: 'Roles: ADMIN. Source: backend/src/finance/finance.controller.ts#L47'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/admin/reservations/{reservationId}/payments:
+    post:
+      tags:
+        - finance
+      operationId: FinanceAdminController_reservationPayment
+      summary: POST /finance/admin/reservations/:reservationId/payments (FinanceAdminController.reservationPayment)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/finance/finance.controller.ts#L54'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReservationPaymentDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/admin/reservations/{reservationId}/deposit/receipt:
+    post:
+      tags:
+        - finance
+      operationId: FinanceAdminController_reservationDepositReceipt
+      summary: >-
+        POST /finance/admin/reservations/:reservationId/deposit/receipt
+        (FinanceAdminController.reservationDepositReceipt)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/finance/finance.controller.ts#L64'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DepositReceiptDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/admin/payments/{paymentId}/receipt:
+    get:
+      tags:
+        - finance
+      operationId: FinanceAdminController_paymentReceipt
+      summary: GET /finance/admin/payments/:paymentId/receipt (FinanceAdminController.paymentReceipt)
+      description: 'Roles: ADMIN. Source: backend/src/finance/finance.controller.ts#L74'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/admin/{rentalId}:
+    get:
+      tags:
+        - finance
+      operationId: FinanceAdminController_summary
+      summary: GET /finance/admin/:rentalId (FinanceAdminController.summary)
+      description: 'Roles: ADMIN. Source: backend/src/finance/finance.controller.ts#L82'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/admin/{rentalId}/payments:
+    post:
+      tags:
+        - finance
+      operationId: FinanceAdminController_payment
+      summary: POST /finance/admin/:rentalId/payments (FinanceAdminController.payment)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/finance/finance.controller.ts#L89'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManualPaymentDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/admin/{rentalId}/deposit/hold:
+    post:
+      tags:
+        - finance
+      operationId: FinanceAdminController_hold
+      summary: POST /finance/admin/:rentalId/deposit/hold (FinanceAdminController.hold)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/finance/finance.controller.ts#L99'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DepositHoldDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/admin/{rentalId}/deposit/settle:
+    post:
+      tags:
+        - finance
+      operationId: FinanceAdminController_settle
+      summary: POST /finance/admin/:rentalId/deposit/settle (FinanceAdminController.settle)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/finance/finance.controller.ts#L109'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DepositSettleDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/admin/{rentalId}/charges:
+    post:
+      tags:
+        - finance
+      operationId: FinanceAdminController_addCharge
+      summary: POST /finance/admin/:rentalId/charges (FinanceAdminController.addCharge)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/finance/finance.controller.ts#L119'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddChargeDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/admin/{rentalId}/invoice:
+    post:
+      tags:
+        - finance
+      operationId: FinanceAdminController_issue
+      summary: POST /finance/admin/:rentalId/invoice (FinanceAdminController.issue)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/finance/finance.controller.ts#L129'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/admin/{rentalId}/documents/contract:
+    get:
+      tags:
+        - finance
+      operationId: FinanceAdminController_adminContract
+      summary: GET /finance/admin/:rentalId/documents/contract (FinanceAdminController.adminContract)
+      description: 'Roles: ADMIN. Source: backend/src/finance/finance.controller.ts#L138'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/admin/{rentalId}/documents/invoice:
+    get:
+      tags:
+        - finance
+      operationId: FinanceAdminController_adminInvoice
+      summary: GET /finance/admin/:rentalId/documents/invoice (FinanceAdminController.adminInvoice)
+      description: 'Roles: ADMIN. Source: backend/src/finance/finance.controller.ts#L146'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/me/reservations:
+    get:
+      tags:
+        - finance
+      operationId: FinanceCustomerController_reservations
+      summary: GET /finance/me/reservations (FinanceCustomerController.reservations)
+      description: 'Roles: CUSTOMER. Source: backend/src/finance/finance.controller.ts#L187'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/me/reservations/by-number/{reservationNumber}:
+    get:
+      tags:
+        - finance
+      operationId: FinanceCustomerController_reservationByNumber
+      summary: GET /finance/me/reservations/by-number/:reservationNumber (FinanceCustomerController.reservationByNumber)
+      description: 'Roles: CUSTOMER. Source: backend/src/finance/finance.controller.ts#L192'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/me/payments/{paymentId}/receipt:
+    get:
+      tags:
+        - finance
+      operationId: FinanceCustomerController_paymentReceipt
+      summary: GET /finance/me/payments/:paymentId/receipt (FinanceCustomerController.paymentReceipt)
+      description: 'Roles: CUSTOMER. Source: backend/src/finance/finance.controller.ts#L203'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/me/{rentalId}:
+    get:
+      tags:
+        - finance
+      operationId: FinanceCustomerController_summary
+      summary: GET /finance/me/:rentalId (FinanceCustomerController.summary)
+      description: 'Roles: CUSTOMER. Source: backend/src/finance/finance.controller.ts#L212'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/me/{rentalId}/documents/contract:
+    get:
+      tags:
+        - finance
+      operationId: FinanceCustomerController_contract
+      summary: GET /finance/me/:rentalId/documents/contract (FinanceCustomerController.contract)
+      description: 'Roles: CUSTOMER. Source: backend/src/finance/finance.controller.ts#L220'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/me/{rentalId}/documents/invoice:
+    get:
+      tags:
+        - finance
+      operationId: FinanceCustomerController_invoice
+      summary: GET /finance/me/:rentalId/documents/invoice (FinanceCustomerController.invoice)
+      description: 'Roles: CUSTOMER. Source: backend/src/finance/finance.controller.ts#L229'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/stripe/checkout-session/{reservationNumber}:
+    post:
+      tags:
+        - finance
+      operationId: StripeController_createSession
+      summary: POST /finance/stripe/checkout-session/:reservationNumber (StripeController.createSession)
+      description: 'Authenticated user. Source: backend/src/finance/stripe.controller.ts#L41'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /finance/stripe/webhook:
+    post:
+      tags:
+        - finance
+      operationId: StripeController_handleWebhook
+      summary: POST /finance/stripe/webhook (StripeController.handleWebhook)
+      description: 'Public. Source: backend/src/finance/stripe.controller.ts#L120'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: any'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+  /finance/stripe/confirm-card-payment/{reservationNumber}:
+    post:
+      tags:
+        - finance
+      operationId: StripeController_confirmCardPayment
+      summary: POST /finance/stripe/confirm-card-payment/:reservationNumber (StripeController.confirmCardPayment)
+      description: 'Authenticated user. Source: backend/src/finance/stripe.controller.ts#L132'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: { cardholderName?: string; last4?: string; brand?: string; paymentMethodId?: string }'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /finance/stripe/simulate-payment/{reservationNumber}:
+    post:
+      tags:
+        - finance
+      operationId: StripeController_simulatePayment
+      summary: POST /finance/stripe/simulate-payment/:reservationNumber (StripeController.simulatePayment)
+      description: 'Authenticated user. Source: backend/src/finance/stripe.controller.ts#L213'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /finance/stripe/admin/handover/{reservationNumber}:
+    post:
+      tags:
+        - finance
+      operationId: StripeController_performHandover
+      summary: POST /finance/stripe/admin/handover/:reservationNumber (StripeController.performHandover)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/finance/stripe.controller.ts#L261'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: { notes?: string; conditionNotes?: string; mileageKm?: number; fuelLevelPct?: number }'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/stripe/admin/return-refund/{reservationNumber}:
+    post:
+      tags:
+        - finance
+      operationId: StripeController_returnAndRefund
+      summary: POST /finance/stripe/admin/return-refund/:reservationNumber (StripeController.returnAndRefund)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/finance/stripe.controller.ts#L289'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: |-
+                Payload type: {
+                            refundAmount: number;
+                            retainedAmount: number;
+                            reason?: string;
+                            evidenceNotes?: string;
+                            excessDamageAmount?: number;
+                            inspectionDetails?: Record<string, any>;
+                        }
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/stripe/admin/auto-activate:
+    post:
+      tags:
+        - finance
+      operationId: StripeController_autoActivate
+      summary: POST /finance/stripe/admin/auto-activate (StripeController.autoActivate)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/finance/stripe.controller.ts#L327'
+      security:
+        - BearerJWT: []
+      responses:
+        '201':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /finance/stripe/admin/check-expired:
+    post:
+      tags:
+        - finance
+      operationId: StripeController_checkExpired
+      summary: POST /finance/stripe/admin/check-expired (StripeController.checkExpired)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/finance/stripe.controller.ts#L338'
+      security:
+        - BearerJWT: []
+      responses:
+        '201':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicles/{vehicleId}/agency:
+    get:
+      tags:
+        - locations
+      operationId: LocationsController_agencyForVehicle
+      summary: GET /vehicles/:vehicleId/agency (LocationsController.agencyForVehicle)
+      description: 'Public. Source: backend/src/locations/locations.controller.ts#L24'
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+  /locations/admin/vehicles:
+    get:
+      tags:
+        - locations
+      operationId: LocationsAdminController_vehicles
+      summary: GET /locations/admin/vehicles (LocationsAdminController.vehicles)
+      description: 'Roles: ADMIN. Source: backend/src/locations/locations.controller.ts#L39'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /locations/admin/{locationId}/vehicles:
+    get:
+      tags:
+        - locations
+      operationId: LocationsAdminController_assigned
+      summary: GET /locations/admin/:locationId/vehicles (LocationsAdminController.assigned)
+      description: 'Roles: ADMIN. Source: backend/src/locations/locations.controller.ts#L44'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: locationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+    post:
+      tags:
+        - locations
+      operationId: LocationsAdminController_assign
+      summary: POST /locations/admin/:locationId/vehicles (LocationsAdminController.assign)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/locations/locations.controller.ts#L49'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: locationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignVehiclesDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /admin/communications/overview:
+    get:
+      tags:
+        - notifications
+      operationId: AdminCommunicationsController_getOverview
+      summary: GET /admin/communications/overview (AdminCommunicationsController.getOverview)
+      description: 'Roles: ADMIN. Source: backend/src/notifications/admin-communications.controller.ts#L26'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /admin/communications/outbox:
+    get:
+      tags:
+        - notifications
+      operationId: AdminCommunicationsController_getOutbox
+      summary: GET /admin/communications/outbox (AdminCommunicationsController.getOutbox)
+      description: 'Roles: ADMIN. Source: backend/src/notifications/admin-communications.controller.ts#L31'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /admin/communications/outbox/{id}/retry:
+    post:
+      tags:
+        - notifications
+      operationId: AdminCommunicationsController_retryOutbox
+      summary: POST /admin/communications/outbox/:id/retry (AdminCommunicationsController.retryOutbox)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/notifications/admin-communications.controller.ts#L50'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /admin/communications/outbox/process:
+    post:
+      tags:
+        - notifications
+      operationId: AdminCommunicationsController_triggerWorkerProcess
+      summary: POST /admin/communications/outbox/process (AdminCommunicationsController.triggerWorkerProcess)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/notifications/admin-communications.controller.ts#L59'
+      security:
+        - BearerJWT: []
+      responses:
+        '201':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /notifications/inbox/stream:
+    get:
+      tags:
+        - notifications
+      operationId: InboxController_stream
+      summary: SSE /notifications/inbox/stream (InboxController.stream)
+      description: 'Authenticated user. Source: backend/src/notifications/inbox.controller.ts#L25'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Server-Sent Events stream (text/event-stream)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /notifications/inbox:
+    get:
+      tags:
+        - notifications
+      operationId: InboxController_list
+      summary: GET /notifications/inbox (InboxController.list)
+      description: 'Authenticated user. Source: backend/src/notifications/inbox.controller.ts#L47'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+            description: 'TypeScript type: unknown'
+        - name: unread
+          in: query
+          required: false
+          schema:
+            type: string
+            description: 'TypeScript type: unknown'
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: string
+            description: 'TypeScript type: unknown'
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /notifications/inbox/unread-count:
+    get:
+      tags:
+        - notifications
+      operationId: InboxController_unreadCount
+      summary: GET /notifications/inbox/unread-count (InboxController.unreadCount)
+      description: 'Authenticated user. Source: backend/src/notifications/inbox.controller.ts#L57'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /notifications/inbox/preferences:
+    get:
+      tags:
+        - notifications
+      operationId: InboxController_preferences
+      summary: GET /notifications/inbox/preferences (InboxController.preferences)
+      description: 'Authenticated user. Source: backend/src/notifications/inbox.controller.ts#L60'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+    patch:
+      tags:
+        - notifications
+      operationId: InboxController_updatePreferences
+      summary: PATCH /notifications/inbox/preferences (InboxController.updatePreferences)
+      description: 'Authenticated user. Source: backend/src/notifications/inbox.controller.ts#L63'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: unknown'
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /notifications/inbox/read-all:
+    patch:
+      tags:
+        - notifications
+      operationId: InboxController_readAll
+      summary: PATCH /notifications/inbox/read-all (InboxController.readAll)
+      description: 'Authenticated user. Source: backend/src/notifications/inbox.controller.ts#L77'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /notifications/inbox/{id}/read:
+    patch:
+      tags:
+        - notifications
+      operationId: InboxController_markRead
+      summary: PATCH /notifications/inbox/:id/read (InboxController.markRead)
+      description: 'Authenticated user. Source: backend/src/notifications/inbox.controller.ts#L80'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /notifications/inbox/{id}/archive:
+    patch:
+      tags:
+        - notifications
+      operationId: InboxController_archive
+      summary: PATCH /notifications/inbox/:id/archive (InboxController.archive)
+      description: 'Authenticated user. Source: backend/src/notifications/inbox.controller.ts#L87'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /notifications:
+    get:
+      tags:
+        - notifications
+      operationId: NotificationsController_findPublished
+      summary: GET /notifications (NotificationsController.findPublished)
+      description: 'Authenticated user. Source: backend/src/notifications/notifications.controller.ts#L37'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /premium/admin/locations:
+    get:
+      tags:
+        - premium
+      operationId: PremiumAdminController_locations
+      summary: GET /premium/admin/locations (PremiumAdminController.locations)
+      description: 'Roles: ADMIN. Source: backend/src/premium/premium-admin.controller.ts#L17'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+    post:
+      tags:
+        - premium
+      operationId: PremiumAdminController_upsertLocation
+      summary: POST /premium/admin/locations (PremiumAdminController.upsertLocation)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/premium/premium-admin.controller.ts#L18'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /premium/admin/locations/{id}:
+    delete:
+      tags:
+        - premium
+      operationId: PremiumAdminController_deleteLocation
+      summary: DELETE /premium/admin/locations/:id (PremiumAdminController.deleteLocation)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/premium/premium-admin.controller.ts#L19'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /premium/admin/extras:
+    get:
+      tags:
+        - premium
+      operationId: PremiumAdminController_extras
+      summary: GET /premium/admin/extras (PremiumAdminController.extras)
+      description: 'Roles: ADMIN. Source: backend/src/premium/premium-admin.controller.ts#L20'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+    post:
+      tags:
+        - premium
+      operationId: PremiumAdminController_upsertExtra
+      summary: POST /premium/admin/extras (PremiumAdminController.upsertExtra)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/premium/premium-admin.controller.ts#L21'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminExtraDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /premium/admin/extras/{id}:
+    delete:
+      tags:
+        - premium
+      operationId: PremiumAdminController_deleteExtra
+      summary: DELETE /premium/admin/extras/:id (PremiumAdminController.deleteExtra)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/premium/premium-admin.controller.ts#L22'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /premium/admin/promotions:
+    get:
+      tags:
+        - premium
+      operationId: PremiumAdminController_promotions
+      summary: GET /premium/admin/promotions (PremiumAdminController.promotions)
+      description: 'Roles: ADMIN. Source: backend/src/premium/premium-admin.controller.ts#L23'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+    post:
+      tags:
+        - premium
+      operationId: PremiumAdminController_upsertPromo
+      summary: POST /premium/admin/promotions (PremiumAdminController.upsertPromo)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/premium/premium-admin.controller.ts#L24'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminPromotionDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /premium/admin/promotions/{code}:
+    delete:
+      tags:
+        - premium
+      operationId: PremiumAdminController_deletePromo
+      summary: DELETE /premium/admin/promotions/:code (PremiumAdminController.deletePromo)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/premium/premium-admin.controller.ts#L25'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /premium/locations:
+    get:
+      tags:
+        - premium
+      operationId: PremiumController_locations
+      summary: GET /premium/locations (PremiumController.locations)
+      description: 'Public. Source: backend/src/premium/premium.controller.ts#L15'
+      responses:
+        '200':
+          description: Successful operation
+  /premium/options:
+    get:
+      tags:
+        - premium
+      operationId: PremiumController_options
+      summary: GET /premium/options (PremiumController.options)
+      description: 'Public. Source: backend/src/premium/premium.controller.ts#L16'
+      responses:
+        '200':
+          description: Successful operation
+  /premium/quote:
+    post:
+      tags:
+        - premium
+      operationId: PremiumController_quote
+      summary: POST /premium/quote (PremiumController.quote)
+      description: 'Public. Source: backend/src/premium/premium.controller.ts#L17'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuoteDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+  /premium/reviews/{vehicleId}:
+    get:
+      tags:
+        - premium
+      operationId: PremiumController_reviews
+      summary: GET /premium/reviews/:vehicleId (PremiumController.reviews)
+      description: 'Public. Source: backend/src/premium/premium.controller.ts#L18'
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+  /premium/editorial-reviews/{vehicleId}:
+    get:
+      tags:
+        - premium
+      operationId: PremiumController_editorialReviews
+      summary: GET /premium/editorial-reviews/:vehicleId (PremiumController.editorialReviews)
+      description: 'Public. Source: backend/src/premium/premium.controller.ts#L19'
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+  /premium/me/favorites:
+    get:
+      tags:
+        - premium
+      operationId: PremiumController_favorites
+      summary: GET /premium/me/favorites (PremiumController.favorites)
+      description: 'Roles: CUSTOMER. Source: backend/src/premium/premium.controller.ts#L20'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /premium/me/favorites/{vehicleId}:
+    post:
+      tags:
+        - premium
+      operationId: PremiumController_favorite
+      summary: POST /premium/me/favorites/:vehicleId (PremiumController.favorite)
+      description: 'Roles: CUSTOMER. Source: backend/src/premium/premium.controller.ts#L22'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /premium/me/loyalty:
+    get:
+      tags:
+        - premium
+      operationId: PremiumController_loyalty
+      summary: GET /premium/me/loyalty (PremiumController.loyalty)
+      description: 'Roles: CUSTOMER. Source: backend/src/premium/premium.controller.ts#L24'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /premium/me/reviewable:
+    get:
+      tags:
+        - premium
+      operationId: PremiumController_reviewable
+      summary: GET /premium/me/reviewable (PremiumController.reviewable)
+      description: 'Roles: CUSTOMER. Source: backend/src/premium/premium.controller.ts#L26'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /premium/me/reviews:
+    post:
+      tags:
+        - premium
+      operationId: PremiumController_review
+      summary: POST /premium/me/reviews (PremiumController.review)
+      description: 'Roles: CUSTOMER. Source: backend/src/premium/premium.controller.ts#L28'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReviewDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /premium/me/checkin/{number}:
+    post:
+      tags:
+        - premium
+      operationId: PremiumController_checkin
+      summary: POST /premium/me/checkin/:number (PremiumController.checkin)
+      description: 'Roles: CUSTOMER. Source: backend/src/premium/premium.controller.ts#L30'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: number
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckinDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /admin/pricing/status:
+    get:
+      tags:
+        - pricing
+      operationId: AdminPricingController_getStatus
+      summary: GET /admin/pricing/status (AdminPricingController.getStatus)
+      description: 'Roles: ADMIN. Source: backend/src/pricing/admin-pricing.controller.ts#L42'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /admin/pricing/toggle:
+    patch:
+      tags:
+        - pricing
+      operationId: AdminPricingController_toggle
+      summary: PATCH /admin/pricing/toggle (AdminPricingController.toggle)
+      description: >-
+        Roles: ADMIN | Fresh Step-Up ({ maxAgeSeconds: 120 }). Source:
+        backend/src/pricing/admin-pricing.controller.ts#L47
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: { enabled: boolean }'
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /admin/pricing/rules:
+    get:
+      tags:
+        - pricing
+      operationId: AdminPricingController_getApprovedRules
+      summary: GET /admin/pricing/rules (AdminPricingController.getApprovedRules)
+      description: 'Roles: ADMIN. Source: backend/src/pricing/admin-pricing.controller.ts#L61'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /admin/pricing/rules/apply:
+    post:
+      tags:
+        - pricing
+      operationId: AdminPricingController_applyRule
+      summary: POST /admin/pricing/rules/apply (AdminPricingController.applyRule)
+      description: >-
+        Roles: ADMIN | Fresh Step-Up ({ maxAgeSeconds: 120 }). Source:
+        backend/src/pricing/admin-pricing.controller.ts#L66
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: ApplyPricingRecommendationDto & { recommendationId?: string }'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /admin/pricing/rules/{id}/rollback:
+    post:
+      tags:
+        - pricing
+      operationId: AdminPricingController_rollbackRule
+      summary: POST /admin/pricing/rules/:id/rollback (AdminPricingController.rollbackRule)
+      description: >-
+        Roles: ADMIN | Fresh Step-Up ({ maxAgeSeconds: 120 }). Source:
+        backend/src/pricing/admin-pricing.controller.ts#L77
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RollbackPricingRuleDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /profile/me:
+    get:
+      tags:
+        - profile
+      operationId: ProfileController_getMyProfile
+      summary: GET /profile/me (ProfileController.getMyProfile)
+      description: 'Authenticated user. Source: backend/src/profile/profile.controller.ts#L34'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+    patch:
+      tags:
+        - profile
+      operationId: ProfileController_updateMyProfile
+      summary: PATCH /profile/me (ProfileController.updateMyProfile)
+      description: 'Authenticated user. Source: backend/src/profile/profile.controller.ts#L57'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileDto'
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /rentals/me:
+    get:
+      tags:
+        - rentals
+      operationId: RentalsCustomerController_findMine
+      summary: GET /rentals/me (RentalsCustomerController.findMine)
+      description: 'Roles: CUSTOMER. Source: backend/src/rentals/rentals-customer.controller.ts#L19'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /rentals/admin:
+    get:
+      tags:
+        - rentals
+      operationId: RentalsController_findAll
+      summary: GET /rentals/admin (RentalsController.findAll)
+      description: 'Roles: ADMIN, STAFF. Source: backend/src/rentals/rentals.controller.ts#L27'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /rentals/admin/{rentalId}/extend:
+    post:
+      tags:
+        - rentals
+      operationId: RentalsController_extendRental
+      summary: POST /rentals/admin/:rentalId/extend (RentalsController.extendRental)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/rentals/rentals.controller.ts#L34'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExtendRentalDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /rentals/admin/start:
+    post:
+      tags:
+        - rentals
+      operationId: RentalsController_startRental
+      summary: POST /rentals/admin/start (RentalsController.startRental)
+      description: 'Roles: ADMIN, STAFF | @RequireMfa(). Source: backend/src/rentals/rentals.controller.ts#L45'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartRentalDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /rentals/admin/{rentalId}/check-in-photos:
+    post:
+      tags:
+        - rentals
+      operationId: RentalsController_uploadCheckInPhoto
+      summary: POST /rentals/admin/:rentalId/check-in-photos (RentalsController.uploadCheckInPhoto)
+      description: 'Roles: ADMIN, STAFF | @RequireMfa(). Source: backend/src/rentals/rentals.controller.ts#L52'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+    get:
+      tags:
+        - rentals
+      operationId: RentalsController_findCheckInPhotos
+      summary: GET /rentals/admin/:rentalId/check-in-photos (RentalsController.findCheckInPhotos)
+      description: 'Roles: ADMIN, STAFF. Source: backend/src/rentals/rentals.controller.ts#L64'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /rentals/admin/check-in-photos/{photoId}:
+    get:
+      tags:
+        - rentals
+      operationId: RentalsController_checkInPhoto
+      summary: GET /rentals/admin/check-in-photos/:photoId (RentalsController.checkInPhoto)
+      description: 'Roles: ADMIN, STAFF. Source: backend/src/rentals/rentals.controller.ts#L73'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: photoId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations/admin/pending:
+    get:
+      tags:
+        - reservations
+      operationId: ReservationsAdminController_getPendingReservations
+      summary: GET /reservations/admin/pending (ReservationsAdminController.getPendingReservations)
+      description: 'Roles: ADMIN. Source: backend/src/reservations/reservations-admin.controller.ts#L94'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations/admin/all:
+    get:
+      tags:
+        - reservations
+      operationId: ReservationsAdminController_getAllReservations
+      summary: GET /reservations/admin/all (ReservationsAdminController.getAllReservations)
+      description: 'Roles: ADMIN, STAFF. Source: backend/src/reservations/reservations-admin.controller.ts#L104'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations/admin/unavailability:
+    get:
+      tags:
+        - reservations
+      operationId: ReservationsAdminController_getUnavailability
+      summary: GET /reservations/admin/unavailability (ReservationsAdminController.getUnavailability)
+      description: 'Roles: ADMIN. Source: backend/src/reservations/reservations-admin.controller.ts#L113'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: month
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+    post:
+      tags:
+        - reservations
+      operationId: ReservationsAdminController_createUnavailability
+      summary: POST /reservations/admin/unavailability (ReservationsAdminController.createUnavailability)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/reservations/reservations-admin.controller.ts#L130'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVehicleBlockDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations/admin/unavailability/history:
+    get:
+      tags:
+        - reservations
+      operationId: ReservationsAdminController_getUnavailabilityHistory
+      summary: GET /reservations/admin/unavailability/history (ReservationsAdminController.getUnavailabilityHistory)
+      description: 'Roles: ADMIN. Source: backend/src/reservations/reservations-admin.controller.ts#L122'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: month
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations/admin/unavailability/{id}:
+    patch:
+      tags:
+        - reservations
+      operationId: ReservationsAdminController_updateUnavailability
+      summary: PATCH /reservations/admin/unavailability/:id (ReservationsAdminController.updateUnavailability)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/reservations/reservations-admin.controller.ts#L149'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateVehicleBlockDto'
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+    delete:
+      tags:
+        - reservations
+      operationId: ReservationsAdminController_releaseUnavailability
+      summary: DELETE /reservations/admin/unavailability/:id (ReservationsAdminController.releaseUnavailability)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/reservations/reservations-admin.controller.ts#L165'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations/admin/by-number/{reservationNumber}/reject:
+    patch:
+      tags:
+        - reservations
+      operationId: ReservationsAdminController_rejectReservation
+      summary: PATCH /reservations/admin/by-number/:reservationNumber/reject (ReservationsAdminController.rejectReservation)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/reservations/reservations-admin.controller.ts#L186'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectReservationDto'
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations/admin/by-number/{reservationNumber}/approve:
+    patch:
+      tags:
+        - reservations
+      operationId: ReservationsAdminController_approveReservation
+      summary: PATCH /reservations/admin/by-number/:reservationNumber/approve (ReservationsAdminController.approveReservation)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/reservations/reservations-admin.controller.ts#L213'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations/admin/by-number/{reservationNumber}/confirm:
+    patch:
+      tags:
+        - reservations
+      operationId: ReservationsAdminController_confirmReservation
+      summary: PATCH /reservations/admin/by-number/:reservationNumber/confirm (ReservationsAdminController.confirmReservation)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/reservations/reservations-admin.controller.ts#L235'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations/admin/by-number/{reservationNumber}/cancel-unpaid:
+    patch:
+      tags:
+        - reservations
+      operationId: ReservationsAdminController_cancelUnpaid
+      summary: PATCH /reservations/admin/by-number/:reservationNumber/cancel-unpaid (ReservationsAdminController.cancelUnpaid)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/reservations/reservations-admin.controller.ts#L255'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations/admin/by-number/{reservationNumber}/edit:
+    patch:
+      tags:
+        - reservations
+      operationId: ReservationsAdminController_updateReservation
+      summary: PATCH /reservations/admin/by-number/:reservationNumber/edit (ReservationsAdminController.updateReservation)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/reservations/reservations-admin.controller.ts#L279'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateReservationDto'
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations/admin/by-number/{reservationNumber}/edit/preview:
+    post:
+      tags:
+        - reservations
+      operationId: ReservationsAdminController_previewReservationEdit
+      summary: >-
+        POST /reservations/admin/by-number/:reservationNumber/edit/preview
+        (ReservationsAdminController.previewReservationEdit)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/reservations/reservations-admin.controller.ts#L298'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateReservationDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations/admin/by-number/{reservationNumber}/archive:
+    patch:
+      tags:
+        - reservations
+      operationId: ReservationsAdminController_archiveReservation
+      summary: PATCH /reservations/admin/by-number/:reservationNumber/archive (ReservationsAdminController.archiveReservation)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/reservations/reservations-admin.controller.ts#L322'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations/admin/by-number/{reservationNumber}/restore:
+    patch:
+      tags:
+        - reservations
+      operationId: ReservationsAdminController_restoreReservation
+      summary: PATCH /reservations/admin/by-number/:reservationNumber/restore (ReservationsAdminController.restoreReservation)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/reservations/reservations-admin.controller.ts#L343'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations/admin/archive-preview:
+    get:
+      tags:
+        - reservations
+      operationId: ReservationsAdminController_previewAutoArchive
+      summary: GET /reservations/admin/archive-preview (ReservationsAdminController.previewAutoArchive)
+      description: 'Roles: ADMIN. Source: backend/src/reservations/reservations-admin.controller.ts#L359'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations/admin/archive-reconcile:
+    post:
+      tags:
+        - reservations
+      operationId: ReservationsAdminController_reconcileAutoArchive
+      summary: POST /reservations/admin/archive-reconcile (ReservationsAdminController.reconcileAutoArchive)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/reservations/reservations-admin.controller.ts#L375'
+      security:
+        - BearerJWT: []
+      responses:
+        '201':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations/admin/by-number/{reservationNumber}:
+    delete:
+      tags:
+        - reservations
+      operationId: ReservationsAdminController_deleteReservation
+      summary: DELETE /reservations/admin/by-number/:reservationNumber (ReservationsAdminController.deleteReservation)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/reservations/reservations-admin.controller.ts#L397'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations:
+    post:
+      tags:
+        - reservations
+      operationId: ReservationsController_createReservation
+      summary: POST /reservations (ReservationsController.createReservation)
+      description: 'Roles: CUSTOMER. Source: backend/src/reservations/reservations.controller.ts#L67'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReservationDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations/me:
+    get:
+      tags:
+        - reservations
+      operationId: ReservationsController_getMyReservations
+      summary: GET /reservations/me (ReservationsController.getMyReservations)
+      description: 'Roles: CUSTOMER. Source: backend/src/reservations/reservations.controller.ts#L92'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations/me/{reservationNumber}/check-in-code:
+    post:
+      tags:
+        - reservations
+      operationId: ReservationsController_issueMyCheckInCode
+      summary: POST /reservations/me/:reservationNumber/check-in-code (ReservationsController.issueMyCheckInCode)
+      description: 'Roles: CUSTOMER. Source: backend/src/reservations/reservations.controller.ts#L109'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /reservations/by-number/{reservationNumber}:
+    get:
+      tags:
+        - reservations
+      operationId: ReservationsController_getByNumber
+      summary: GET /reservations/by-number/:reservationNumber (ReservationsController.getByNumber)
+      description: 'Authenticated user. Source: backend/src/reservations/reservations.controller.ts#L135'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+  /reservations/by-number/{reservationNumber}/cancel:
+    patch:
+      tags:
+        - reservations
+      operationId: ReservationsController_cancelMyReservation
+      summary: PATCH /reservations/by-number/:reservationNumber/cancel (ReservationsController.cancelMyReservation)
+      description: 'Roles: CUSTOMER. Source: backend/src/reservations/reservations.controller.ts#L153'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: reservationNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /returns/admin/policy:
+    get:
+      tags:
+        - returns
+      operationId: ReturnsController_policy
+      summary: GET /returns/admin/policy (ReturnsController.policy)
+      description: 'Roles: ADMIN, STAFF. Source: backend/src/returns/returns.controller.ts#L20'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+    put:
+      tags:
+        - returns
+      operationId: ReturnsController_setPolicy
+      summary: PUT /returns/admin/policy (ReturnsController.setPolicy)
+      description: 'Roles: ADMIN | Fresh Step-Up ({maxAgeSeconds:120}). Source: backend/src/returns/returns.controller.ts#L32'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeePolicyDto'
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /returns/admin/{rentalId}/damages:
+    get:
+      tags:
+        - returns
+      operationId: ReturnsController_damages
+      summary: GET /returns/admin/:rentalId/damages (ReturnsController.damages)
+      description: 'Roles: ADMIN, STAFF. Source: backend/src/returns/returns.controller.ts#L21'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /returns/admin/damages/{damageId}/photo:
+    post:
+      tags:
+        - returns
+      operationId: ReturnsController_upload
+      summary: POST /returns/admin/damages/:damageId/photo (ReturnsController.upload)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/returns/returns.controller.ts#L22'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: damageId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+    get:
+      tags:
+        - returns
+      operationId: ReturnsController_photo
+      summary: GET /returns/admin/damages/:damageId/photo (ReturnsController.photo)
+      description: 'Roles: ADMIN. Source: backend/src/returns/returns.controller.ts#L24'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: damageId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /returns/admin/{rentalId}/return:
+    post:
+      tags:
+        - returns
+      operationId: ReturnsController_returnRentalForAgency
+      summary: POST /returns/admin/:rentalId/return (ReturnsController.returnRentalForAgency)
+      description: 'Roles: ADMIN, STAFF | @RequireMfa(). Source: backend/src/returns/returns.controller.ts#L33'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReturnRentalDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /returns/admin/{rentalId}/return-photos:
+    get:
+      tags:
+        - returns
+      operationId: ReturnsController_returnPhotos
+      summary: GET /returns/admin/:rentalId/return-photos (ReturnsController.returnPhotos)
+      description: 'Roles: ADMIN, STAFF. Source: backend/src/returns/returns.controller.ts#L40'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+    post:
+      tags:
+        - returns
+      operationId: ReturnsController_uploadReturnPhoto
+      summary: POST /returns/admin/:rentalId/return-photos (ReturnsController.uploadReturnPhoto)
+      description: 'Roles: ADMIN, STAFF | @RequireMfa(). Source: backend/src/returns/returns.controller.ts#L46'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /returns/admin/return-photos/{photoId}:
+    get:
+      tags:
+        - returns
+      operationId: ReturnsController_returnPhoto
+      summary: GET /returns/admin/return-photos/:photoId (ReturnsController.returnPhoto)
+      description: 'Roles: ADMIN, STAFF. Source: backend/src/returns/returns.controller.ts#L54'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: photoId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /returns/admin/{rentalId}/preparation/release:
+    post:
+      tags:
+        - returns
+      operationId: ReturnsController_releaseVehicle
+      summary: POST /returns/admin/:rentalId/preparation/release (ReturnsController.releaseVehicle)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/returns/returns.controller.ts#L63'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReleaseVehicleDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /returns/admin/{rentalId}/close:
+    post:
+      tags:
+        - returns
+      operationId: ReturnsController_closeRental
+      summary: POST /returns/admin/:rentalId/close (ReturnsController.closeRental)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/returns/returns.controller.ts#L69'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: rentalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /admin/settings:
+    get:
+      tags:
+        - settings
+      operationId: SettingsController_getSettings
+      summary: GET /admin/settings (SettingsController.getSettings)
+      description: 'Roles: ADMIN. Source: backend/src/settings/settings.controller.ts#L27'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+    patch:
+      tags:
+        - settings
+      operationId: SettingsController_updateSettings
+      summary: PATCH /admin/settings (SettingsController.updateSettings)
+      description: 'Roles: ADMIN | Fresh Step-Up ({ maxAgeSeconds: 120 }). Source: backend/src/settings/settings.controller.ts#L32'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 'Payload type: Partial<PlatformSettingsValues>'
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicle-movements/admin/current:
+    get:
+      tags:
+        - vehicle-movements
+      operationId: VehicleMovementsAdminController_current
+      summary: GET /vehicle-movements/admin/current (VehicleMovementsAdminController.current)
+      description: 'Roles: ADMIN. Source: backend/src/vehicle-movements/vehicle-movements.controller.ts#L36'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: vehicleId
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicle-movements/admin:
+    get:
+      tags:
+        - vehicle-movements
+      operationId: VehicleMovementsAdminController_list
+      summary: GET /vehicle-movements/admin (VehicleMovementsAdminController.list)
+      description: 'Roles: ADMIN. Source: backend/src/vehicle-movements/vehicle-movements.controller.ts#L41'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: vehicleId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+    post:
+      tags:
+        - vehicle-movements
+      operationId: VehicleMovementsAdminController_create
+      summary: POST /vehicle-movements/admin (VehicleMovementsAdminController.create)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicle-movements/vehicle-movements.controller.ts#L50'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateManualEventDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicle-movements/admin/vehicles/{id}/home:
+    patch:
+      tags:
+        - vehicle-movements
+      operationId: VehicleMovementsAdminController_setHome
+      summary: PATCH /vehicle-movements/admin/vehicles/:id/home (VehicleMovementsAdminController.setHome)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicle-movements/vehicle-movements.controller.ts#L57'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetHomeLocationDto'
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicles/brands:
+    get:
+      tags:
+        - vehicles
+      operationId: VehiclesController_getBrands
+      summary: GET /vehicles/brands (VehiclesController.getBrands)
+      description: 'Public. Source: backend/src/vehicles/vehicles.controller.ts#L104'
+      parameters:
+        - name: inFleet
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+    post:
+      tags:
+        - vehicles
+      operationId: VehiclesController_createBrand
+      summary: POST /vehicles/brands (VehiclesController.createBrand)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicles/vehicles.controller.ts#L135'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBrandDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicles/categories:
+    get:
+      tags:
+        - vehicles
+      operationId: VehiclesController_getCategories
+      summary: GET /vehicles/categories (VehiclesController.getCategories)
+      description: 'Public. Source: backend/src/vehicles/vehicles.controller.ts#L115'
+      responses:
+        '200':
+          description: Successful operation
+    post:
+      tags:
+        - vehicles
+      operationId: VehiclesController_createCategory
+      summary: POST /vehicles/categories (VehiclesController.createCategory)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicles/vehicles.controller.ts#L152'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCategoryDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicles/models:
+    get:
+      tags:
+        - vehicles
+      operationId: VehiclesController_getModels
+      summary: GET /vehicles/models (VehiclesController.getModels)
+      description: 'Public. Source: backend/src/vehicles/vehicles.controller.ts#L125'
+      responses:
+        '200':
+          description: Successful operation
+    post:
+      tags:
+        - vehicles
+      operationId: VehiclesController_createModel
+      summary: POST /vehicles/models (VehiclesController.createModel)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicles/vehicles.controller.ts#L169'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVehicleModelDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicles/brands/{id}:
+    delete:
+      tags:
+        - vehicles
+      operationId: VehiclesController_deleteBrand
+      summary: DELETE /vehicles/brands/:id (VehiclesController.deleteBrand)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicles/vehicles.controller.ts#L190'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: force
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicles/brands/{id}/logo:
+    post:
+      tags:
+        - vehicles
+      operationId: VehiclesController_uploadBrandLogo
+      summary: POST /vehicles/brands/:id/logo (VehiclesController.uploadBrandLogo)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicles/vehicles.controller.ts#L208'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+    delete:
+      tags:
+        - vehicles
+      operationId: VehiclesController_deleteBrandLogo
+      summary: DELETE /vehicles/brands/:id/logo (VehiclesController.deleteBrandLogo)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicles/vehicles.controller.ts#L231'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicles/categories/{id}:
+    delete:
+      tags:
+        - vehicles
+      operationId: VehiclesController_deleteCategory
+      summary: DELETE /vehicles/categories/:id (VehiclesController.deleteCategory)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicles/vehicles.controller.ts#L247'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: force
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicles/models/{id}:
+    delete:
+      tags:
+        - vehicles
+      operationId: VehiclesController_deleteModel
+      summary: DELETE /vehicles/models/:id (VehiclesController.deleteModel)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicles/vehicles.controller.ts#L269'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: force
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicles/catalog:
+    get:
+      tags:
+        - vehicles
+      operationId: VehiclesController_getPublicCatalog
+      summary: GET /vehicles/catalog (VehiclesController.getPublicCatalog)
+      description: 'Public. Source: backend/src/vehicles/vehicles.controller.ts#L288'
+      responses:
+        '200':
+          description: Successful operation
+  /vehicles/media/{vehicleId}:
+    get:
+      tags:
+        - vehicles
+      operationId: VehiclesController_publicMedia
+      summary: GET /vehicles/media/:vehicleId (VehiclesController.publicMedia)
+      description: 'Public. Source: backend/src/vehicles/vehicles.controller.ts#L294'
+      parameters:
+        - name: vehicleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+  /vehicles/by-plate/{licensePlate}/gallery:
+    post:
+      tags:
+        - vehicles
+      operationId: VehiclesController_galleryPhotoUpload
+      summary: POST /vehicles/by-plate/:licensePlate/gallery (VehiclesController.galleryPhotoUpload)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicles/vehicles.controller.ts#L302'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: licensePlate
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicles/available:
+    get:
+      tags:
+        - vehicles
+      operationId: VehiclesController_getAvailableVehicles
+      summary: GET /vehicles/available (VehiclesController.getAvailableVehicles)
+      description: 'Public. Source: backend/src/vehicles/vehicles.controller.ts#L320'
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+  /vehicles:
+    get:
+      tags:
+        - vehicles
+      operationId: VehiclesController_getVehicles
+      summary: GET /vehicles (VehiclesController.getVehicles)
+      description: 'Roles: ADMIN. Source: backend/src/vehicles/vehicles.controller.ts#L333'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+    post:
+      tags:
+        - vehicles
+      operationId: VehiclesController_createVehicle
+      summary: POST /vehicles (VehiclesController.createVehicle)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicles/vehicles.controller.ts#L345'
+      security:
+        - BearerJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVehicleDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicles/by-plate/{licensePlate}:
+    patch:
+      tags:
+        - vehicles
+      operationId: VehiclesController_updateVehicle
+      summary: PATCH /vehicles/by-plate/:licensePlate (VehiclesController.updateVehicle)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicles/vehicles.controller.ts#L362'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: licensePlate
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateVehicleDto'
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+    delete:
+      tags:
+        - vehicles
+      operationId: VehiclesController_deleteVehicle
+      summary: DELETE /vehicles/by-plate/:licensePlate (VehiclesController.deleteVehicle)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicles/vehicles.controller.ts#L467'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: licensePlate
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicles/by-plate/{licensePlate}/image:
+    post:
+      tags:
+        - vehicles
+      operationId: VehiclesController_uploadVehicleImage
+      summary: POST /vehicles/by-plate/:licensePlate/image (VehiclesController.uploadVehicleImage)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicles/vehicles.controller.ts#L389'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: licensePlate
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+    delete:
+      tags:
+        - vehicles
+      operationId: VehiclesController_deleteVehicleImages
+      summary: DELETE /vehicles/by-plate/:licensePlate/image (VehiclesController.deleteVehicleImages)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicles/vehicles.controller.ts#L414'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: licensePlate
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicles/media/{mediaId}:
+    delete:
+      tags:
+        - vehicles
+      operationId: VehiclesController_deleteGalleryMedia
+      summary: DELETE /vehicles/media/:mediaId (VehiclesController.deleteGalleryMedia)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicles/vehicles.controller.ts#L433'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: mediaId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicles/media/{mediaId}/primary:
+    patch:
+      tags:
+        - vehicles
+      operationId: VehiclesController_setPrimaryPhoto
+      summary: PATCH /vehicles/media/:mediaId/primary (VehiclesController.setPrimaryPhoto)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicles/vehicles.controller.ts#L446'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: mediaId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicles/maintenance/overview:
+    get:
+      tags:
+        - vehicles
+      operationId: VehiclesController_getMaintenanceOverview
+      summary: GET /vehicles/maintenance/overview (VehiclesController.getMaintenanceOverview)
+      description: 'Roles: ADMIN. Source: backend/src/vehicles/vehicles.controller.ts#L484'
+      security:
+        - BearerJWT: []
+      responses:
+        '200':
+          description: Successful operation
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicles/{id}/maintenance:
+    get:
+      tags:
+        - vehicles
+      operationId: VehiclesController_getVehicleMaintenance
+      summary: GET /vehicles/:id/maintenance (VehiclesController.getVehicleMaintenance)
+      description: 'Roles: ADMIN. Source: backend/src/vehicles/vehicles.controller.ts#L491'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicles/{id}/maintenance/start:
+    post:
+      tags:
+        - vehicles
+      operationId: VehiclesController_startVehicleMaintenance
+      summary: POST /vehicles/:id/maintenance/start (VehiclesController.startVehicleMaintenance)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicles/vehicles.controller.ts#L500'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartMaintenanceDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED
+  /vehicles/{id}/maintenance/finish:
+    post:
+      tags:
+        - vehicles
+      operationId: VehiclesController_finishVehicleMaintenance
+      summary: POST /vehicles/:id/maintenance/finish (VehiclesController.finishVehicleMaintenance)
+      description: 'Roles: ADMIN | @RequireMfa(). Source: backend/src/vehicles/vehicles.controller.ts#L516'
+      security:
+        - BearerJWT: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FinishMaintenanceDto'
+      responses:
+        '201':
+          description: Successful operation
+        '400':
+          description: Validation failed (ValidationPipe whitelist / DTO constraints)
+        '401':
+          description: Unauthorized / Invalid or pre-auth JWT
+        '403':
+          description: Forbidden / Insufficient Role or ADMIN_MFA_STEP_UP_REQUIRED

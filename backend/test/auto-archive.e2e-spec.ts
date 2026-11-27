@@ -10,12 +10,12 @@ import {
     closeDisposableDatabase,
     openDisposableDatabase,
     type DisposableDatabase,
-} from '../../test/support/itest-database.js';
-import { ReservationAutoArchiveService } from './reservation-auto-archive.service.js';
-import { ReservationsService } from './reservations.service.js';
-import { ReservationsAdminService } from './reservations-admin.service.js';
-import { StripePaymentService } from '../finance/stripe-payment.service.js';
-import { OperationsRiskMonitorService } from '../dashboard/operations-risk-monitor.service.js';
+} from './support/itest-database.js';
+import { ReservationAutoArchiveService } from '../src/reservations/reservation-auto-archive.service.js';
+import { ReservationsService } from '../src/reservations/reservations.service.js';
+import { ReservationsAdminService } from '../src/reservations/reservations-admin.service.js';
+import { StripePaymentService } from '../src/finance/stripe-payment.service.js';
+import { OperationsRiskMonitorService } from '../src/dashboard/operations-risk-monitor.service.js';
 
 dotenv.config();
 
@@ -181,7 +181,7 @@ describe('Automatic Reservation Archiving (Disposable DB Integration)', () => {
             [IDS.vehicle, IDS.model, IDS.location],
         );
 
-        const { AppModule } = await import('../app.module.js');
+        const { AppModule } = await import('../src/app.module.js');
         const moduleRef = await Test.createTestingModule({
             imports: [AppModule],
         }).compile();

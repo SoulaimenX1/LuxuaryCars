@@ -6,8 +6,8 @@ LUXUAR combines **Vitest backend unit tests**, **Vitest real-PostgreSQL E2E inte
 
 | Verification Suite | Scope | Latest Executed Status | Source / Runner |
 | :--- | :--- | :--- | :--- |
-| **Backend Unit Suite** | `45` spec files across all domain services, guards, PDF generator & outbox | **PASS** — `45/45` files, `457/457` tests (`38.01s`) | `cd backend && npm run test` |
-| **Backend E2E Suite** | `11` integration suites against real PostgreSQL 15 & Mailpit | **PASS** — `11/11` files, `106/106` tests (`66.59s`) | `cd backend && npm run test:e2e` |
+| **Backend Unit Suite** | `44` spec files across all domain services, guards, PDF generator & outbox | **PASS** — `44/44` files, `458/458` tests (`20.92s`) | `cd backend && npm run test` |
+| **Backend E2E Suite** | `12` integration suites against real PostgreSQL 15 & Mailpit | **PASS** — `12/12` files, `117/117` tests (`46.04s`) | `cd backend && npm run test:e2e` |
 | **Backend Static & Build** | `oxlint --type-aware`, `tsc --noEmit`, `nest build` (SWC) | **PASS** — `0 warnings, 0 errors` (`266` files), `208` compiled | `npm run lint && npx tsc --noEmit && npm run build` |
 | **Frontend Static & Build** | ESLint (`--max-warnings=0`), `tsc --noEmit`, `next build` (Turbopack) | **PASS** — `0 warnings, 0 errors`, `103` build route entries | `npx eslint . --max-warnings=0 && npx tsc --noEmit && npm run build` |
 | **Database Audit & Backup** | Foreign-key index check, `ANALYZE`, `pg_dump` + `pg_restore --list` + SHA-256 | **PASS** — `0` unindexed FKs, `945` TOC entries verified | `npm run db:audit && npm run db:backup:verify` |
@@ -17,13 +17,14 @@ LUXUAR combines **Vitest backend unit tests**, **Vitest real-PostgreSQL E2E inte
 | **Responsive Visual Layout Audit** | Multi-viewport Light/Dark full CSS audit across public, customer & admin routes | **INCOMPLETE (Timed Out)** — Passed Phase A (`12` Public/Auth routes) & Customer login; exceeded `120s` subprocess timeout during Phase B | `node scripts/css-layout-audit.mjs --phase=final --quick` |
 | **Frontend Unit / Component Tests** | Standalone Jest/Vitest component tests under `frontend/` | **NOT PRESENT** — Frontend relies on `tsc`, `eslint`, `next build` & Playwright E2E scripts | `frontend/package.json` |
 
-## 2. Backend E2E Test Suites (`11` Files under `backend/test/`)
+## 2. Backend E2E Test Suites (`12` Files under `backend/test/`)
 
 | File | Cases Parsed | Core Scenarios Verified |
 | :--- | :---: | :--- |
 | [`test/admin-zero-trust-mfa.e2e-spec.ts`](../../backend/test/admin-zero-trust-mfa.e2e-spec.ts) | 6 | LUXURYCARS — Zero-Trust Admin MFA & Step-Up Security E2E Suite |
 | [`test/app.e2e-spec.ts`](../../backend/test/app.e2e-spec.ts) | 1 | AppController (e2e) |
 | [`test/audit-security.e2e-spec.ts`](../../backend/test/audit-security.e2e-spec.ts) | 7 | Audit: Permissions, Agency Data Isolation, Concurrency & Security; 1. Customer/Admin/Staff permissions; 2. Agency Data Isolation; 3. Auth Security & Rate Limiting |
+| [`test/auto-archive.e2e-spec.ts`](../../backend/test/auto-archive.e2e-spec.ts) | 11 | Automatic Reservation Archiving (Disposable DB Integration) |
 | [`test/availability.e2e-spec.ts`](../../backend/test/availability.e2e-spec.ts) | 34 | AvailabilityService (PostgreSQL réel) |
 | [`test/f18-finance.e2e-spec.ts`](../../backend/test/f18-finance.e2e-spec.ts) | 14 | F18 End-to-End Validation (Disposable Database & Real HTTP APIs); 1. RBAC Security & Access Control; 2. Payment Processing & Ledger Validation; 3. Security Deposit Escrow Hold; 4. Vehicle Return & Inspection Penalties; 5. Deposit Settlement & Automated Refund Ledger; 6. Sequential Invoicing & Legal Documents |
 | [`test/finance.e2e-spec.ts`](../../backend/test/finance.e2e-spec.ts) | 3 | FinanceService isolated PostgreSQL workflows |
@@ -33,7 +34,7 @@ LUXUAR combines **Vitest backend unit tests**, **Vitest real-PostgreSQL E2E inte
 | [`test/security.e2e-spec.ts`](../../backend/test/security.e2e-spec.ts) | 15 | Sécurité HTTP (PostgreSQL réel + NestJS) |
 | [`test/stripe-booking-lifecycle.e2e-spec.ts`](../../backend/test/stripe-booking-lifecycle.e2e-spec.ts) | 13 | Stripe Booking Lifecycle & Webhook Verification (HTTP APIs) |
 
-## 3. Backend Unit Test Suites (`45` Files under `backend/src/`)
+## 3. Backend Unit Test Suites (`44` Files under `backend/src/`)
 
 | Unit Spec File | `describe` Blocks | Explicit `it` Cases |
 | :--- | :--- | :---: |
@@ -69,7 +70,6 @@ LUXUAR combines **Vitest backend unit tests**, **Vitest real-PostgreSQL E2E inte
 | [`pricing/dynamic-pricing.service.spec.ts`](../../backend/src/pricing/dynamic-pricing.service.spec.ts) | DynamicPricingService; Feature Flag | 20 |
 | [`pricing/pricing-access-security.spec.ts`](../../backend/src/pricing/pricing-access-security.spec.ts) | Pricing & Intelligence Access Control (RBAC + MFA); 1. Unauthenticated & Non-Admin Access Denial (401 / 403) | 4 |
 | [`rentals/rentals.service.spec.ts`](../../backend/src/rentals/rentals.service.spec.ts) | RentalsService.startRental; RentalsService — consultation des locations | 38 |
-| [`reservations/auto-archive.spec.ts`](../../backend/src/reservations/auto-archive.spec.ts) | Automatic Reservation Archiving (Disposable DB Integration) | 11 |
 | [`reservations/no-show.service.spec.ts`](../../backend/src/reservations/no-show.service.spec.ts) | NoShowService | 5 |
 | [`reservations/reservations-admin.service.spec.ts`](../../backend/src/reservations/reservations-admin.service.spec.ts) | ReservationsAdminService | 37 |
 | [`reservations/reservations.service.spec.ts`](../../backend/src/reservations/reservations.service.spec.ts) | ReservationsService; ReservationsService.issueMyCheckInCode | 18 |

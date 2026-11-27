@@ -109,8 +109,8 @@ Manages end-to-end customer booking creation, admin approval/rejection/editing w
 
 ## 16. Related Automated Tests
 
-- **Unit:** [`reservations/auto-archive.spec.ts`](../../../backend/src/reservations/auto-archive.spec.ts) (11 explicit cases)
 - **Unit:** [`reservations/no-show.service.spec.ts`](../../../backend/src/reservations/no-show.service.spec.ts) (5 explicit cases)
 - **Unit:** [`reservations/reservations-admin.service.spec.ts`](../../../backend/src/reservations/reservations-admin.service.spec.ts) (37 explicit cases)
 - **Unit:** [`reservations/reservations.service.spec.ts`](../../../backend/src/reservations/reservations.service.spec.ts) (18 explicit cases)
+- **E2E:** [`test/auto-archive.e2e-spec.ts`](../../../backend/test/auto-archive.e2e-spec.ts) (11 explicit cases)
 - **E2E:** [`test/stripe-booking-lifecycle.e2e-spec.ts`](../../../backend/test/stripe-booking-lifecycle.e2e-spec.ts) (13 explicit cases)

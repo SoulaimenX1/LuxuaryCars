@@ -395,17 +395,17 @@ Le code source (`backend/src/reservations/entities/reservation.entity.ts` et l'e
 **Scenario ID:** DEMO-062
 **Functionality:** Archivage automatique conditionnel (18 codes bloqueurs métier)
 **Objective:** Montrer comment le système nettoie automatiquement les vues actives tout en interdisant strictement l'archivage dès qu'un risque financier ou opérationnel persiste.
-**Prerequisites:** Backend ou Terminal pour exécuter `auto-archive.spec.ts`.
+**Prerequisites:** Backend ou Terminal pour exécuter `auto-archive.e2e-spec.ts` (PostgreSQL requis).
 **Interface:** Terminal (`vitest`) + UI `/admin/reservations` (`Current` vs `Archived`).
 **Step-by-step actions:**
 1. Expliquer que toutes les **30 secondes**, `ReservationAutoArchiveService` inspecte les réservations terminales (`completed`, `cancelled`, `cancelled_unpaid`, `rejected`, `expired`, `no_show`).
 2. Citer les verrous de sécurité : le service évalue **18 codes bloqueurs (`ArchiveBlockerCode`)** — il **refuse** d'archiver si une caution est encore `held`, s'il y a une location active, un retour non clôturé, une préparation véhicule en cours, une mission transport ou une demande de paiement agence en attente !
-3. Lancer en terminal : `cd backend; npx vitest run src/reservations/auto-archive.spec.ts` (`11 tests passed`) pour prouver ces 18 gardes en direct.
+3. Lancer en terminal : `cd backend; npx vitest run --config ./vitest.config.e2e.ts test/auto-archive.e2e-spec.ts` (`11 tests passed`) pour prouver ces 18 gardes en direct.
 **Expected result:** 11/11 tests réussis prouvant la règle zéro-perte comptable et l'idempotence des sweeps d'archivage.
 **Professor explanation:** "Every 30 seconds, our auto-archive worker evaluates terminal bookings against 18 safety blocker checks—guaranteeing a booking is never archived while a deposit is held, a return is unresolved, or an audit check is pending."
-**Technical explanation:** `backend/src/reservations/reservation-auto-archive.service.ts` + `auto-archive.spec.ts` (vérifié dans nos logs : test 8 vérifie tous les bloqueurs, test 10 prouve l'idempotence concurrente).
+**Technical explanation:** `backend/src/reservations/reservation-auto-archive.service.ts` + `test/auto-archive.e2e-spec.ts` (vérifié dans nos logs : test 8 vérifie tous les bloqueurs, test 10 prouve l'idempotence concurrente).
 **Verification:** Affichage de `11 passed` dans la sortie Vitest.
 **Alternative scenario:** Une réservation archivée automatiquement ou manuellement peut être restaurée à tout moment dans `/admin/reservations` (`DEMO-035`) et reste protégée contre une ré-archivage automatique.
 **Estimated duration:** 1 min 30
 **Recovery procedure:** Aucune.
-**Statut de vérification:** `[TESTÉ — AUTOMATISÉ]` (`auto-archive.spec.ts`)
+**Statut de vérification:** `[TESTÉ — AUTOMATISÉ]` (`auto-archive.e2e-spec.ts`)

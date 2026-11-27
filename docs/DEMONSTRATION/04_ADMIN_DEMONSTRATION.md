@@ -325,12 +325,12 @@ Ce document couvre l'inspection et la démonstration systématique des **14 sect
 4. Sur une réservation `confirmed` ou `active_rental`, faire défiler dans le tiroir jusqu'à **`FINANCIAL DOSSIER & LEDGER`** (`ReservationFinancePanel`) : montrer les boutons PDF (`Contract`, `Invoice`, `Receipt`) et les formulaires comptables de vérification externe.
 **Expected result:** Archivage/restauration réversibles, protection des restaurations manuelles, suppression limitée strictement aux cas autorisés sans écriture financière immuable.
 **Professor explanation:** "Completed or cancelled bookings can be manually archived or restored—with restored bookings respected by our 30-second auto-archive worker—while settled dossiers embed full financial ledgers and PDF document downloads."
-**Technical explanation:** Test `11. respects manual restoreReservation from scheduled sweeps` dans `auto-archive.spec.ts` prouve la persistance du flag `manual_unarchive` ; `ReservationFinancePanel.tsx` communique avec `/api/admin/operations/finance/*`.
+**Technical explanation:** Test `11. respects manual restoreReservation from scheduled sweeps` dans `auto-archive.e2e-spec.ts` prouve la persistance du flag `manual_unarchive` ; `ReservationFinancePanel.tsx` communique avec `/api/admin/operations/finance/*`.
 **Verification:** Vérifier que la réservation restaurée ne re-disparaît pas au bout de 30 secondes (sweep `ReservationAutoArchiveService`).
 **Alternative scenario:** Tenter de supprimer une réservation ayant déjà des paiements Stripe/ledger : bloqué par sécurité comptable (`trg_payments_append_only` / contraintes FK).
 **Estimated duration:** 2 min
 **Recovery procedure:** Restaurer toute réservation archivée si vous souhaitez la garder visible.
-**Statut de vérification:** `[TESTÉ — AUTOMATISÉ]` (`auto-archive.spec.ts`) + `[VÉRIFIÉ — CODE & BASE LIVE]`
+**Statut de vérification:** `[TESTÉ — AUTOMATISÉ]` (`auto-archive.e2e-spec.ts`) + `[VÉRIFIÉ — CODE & BASE LIVE]`
 
 ---
 

@@ -500,11 +500,8 @@ export default function AdminRentalsPage() {
 
       <div className={styles.header}>
         <div>
-          <span className={styles.eyebrow}>
-            <Link href="/admin">Dashboard</Link> · Custody
-          </span>
           <h1 className={styles.title}>
-            Active <em>Rentals</em>
+            Cars on the road
           </h1>
         </div>
 
@@ -537,7 +534,7 @@ export default function AdminRentalsPage() {
               className={styles.refreshButton}
               title="Synchronize confirmed reservations whose pickup time has arrived"
             >
-              {activating ? 'Synchronizing...' : 'Auto-Sync Active Rentals'}
+              {activating ? 'Updating…' : 'Start due rentals'}
             </button>
           )}
         </div>
@@ -552,7 +549,7 @@ export default function AdminRentalsPage() {
             setPage(1);
           }}
         >
-          <span className={styles.summaryLabel}>Active On Road</span>
+          <span className={styles.summaryLabel}>On the road</span>
           <span className={styles.summaryValue}>{activeRentals.length}</span>
         </button>
         <button
@@ -563,7 +560,7 @@ export default function AdminRentalsPage() {
             setPage(1);
           }}
         >
-          <span className={styles.summaryLabel}>Overdue For Return</span>
+          <span className={styles.summaryLabel}>Late</span>
           <span
             className={styles.summaryValue}
             style={{ color: overdueCount > 0 ? 'var(--admin-danger-ink)' : 'inherit' }}
@@ -579,11 +576,22 @@ export default function AdminRentalsPage() {
             setPage(1);
           }}
         >
-          <span className={styles.summaryLabel}>Returned / Awaiting Prep</span>
+          <span className={styles.summaryLabel}>Back, being prepared</span>
           <span className={styles.summaryValue}>{returnedRentals.length}</span>
         </button>
+        <button
+          type="button"
+          className={`${styles.summaryCard} ${styles.summaryCardBtn} ${statusFilter === 'closed' ? styles.summaryCardSelected : ''}`}
+          onClick={() => {
+            setStatusFilter('closed');
+            setPage(1);
+          }}
+        >
+          <span className={styles.summaryLabel}>Finished</span>
+          <span className={styles.summaryValue}>{closedRentals.length}</span>
+        </button>
         <Link href="/admin/reservations?status=confirmed" className={styles.summaryCard}>
-          <span className={styles.summaryLabel}>Confirmed Due Within 24h</span>
+          <span className={styles.summaryLabel}>Pickups in the next 24 hours</span>
           <span className={styles.summaryValue}>
             {dueSoonConfirmed.length}
             <small className={styles.summarySub}> / {upcomingConfirmed.length} total</small>
@@ -691,7 +699,7 @@ export default function AdminRentalsPage() {
           <input
             type="text"
             className={styles.searchInput}
-            placeholder="Search rentals…"
+            placeholder="Search by name, car or number"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -713,48 +721,6 @@ export default function AdminRentalsPage() {
           )}
         </div>
 
-        <div className={styles.filterPills}>
-          <button
-            type="button"
-            className={`${styles.pill} ${statusFilter === 'all' ? styles.pillActive : ''}`}
-            onClick={() => {
-              setStatusFilter('all');
-              setPage(1);
-            }}
-          >
-            All Active ({activeRentals.length})
-          </button>
-          <button
-            type="button"
-            className={`${styles.pill} ${statusFilter === 'overdue' ? styles.pillActive : ''}`}
-            onClick={() => {
-              setStatusFilter('overdue');
-              setPage(1);
-            }}
-          >
-            Overdue ({overdueCount})
-          </button>
-          <button
-            type="button"
-            className={`${styles.pill} ${statusFilter === 'returned' ? styles.pillActive : ''}`}
-            onClick={() => {
-              setStatusFilter('returned');
-              setPage(1);
-            }}
-          >
-            Returned ({returnedRentals.length})
-          </button>
-          <button
-            type="button"
-            className={`${styles.pill} ${statusFilter === 'closed' ? styles.pillActive : ''}`}
-            onClick={() => {
-              setStatusFilter('closed');
-              setPage(1);
-            }}
-          >
-            Closed ({closedRentals.length})
-          </button>
-        </div>
 
         <div style={{ minWidth: 190 }}>
           <AdminSelect

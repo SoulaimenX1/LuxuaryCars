@@ -8,6 +8,8 @@ import { ConfirmProvider } from '@/components/confirm-dialog';
 import { ToastProvider } from '@/components/toast';
 import ScrollExperience from '@/components/scroll/scroll-experience';
 import { getServerSessionUser } from '@/lib/server-auth';
+import { getSiteSettings } from '@/lib/site-settings';
+import { SiteSettingsProvider } from '@/components/site-settings-provider';
 
 import { Plus_Jakarta_Sans, Playfair_Display, Cinzel, Cormorant_Garamond, Manrope, Newsreader } from 'next/font/google';
 
@@ -57,10 +59,9 @@ const cinzelFont = Cinzel({
   fallback: ['Times New Roman', 'Georgia', 'serif'],
 });
 
-// 4. Cormorant Garamond: delicate classical serif for literary callouts and quotes
+// 4. Cormorant Garamond: delicate classical serif for literary callouts and quotes (variable font)
 const cormorantFont = Cormorant_Garamond({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
   style: ['normal', 'italic'],
   variable: '--font-cormorant',
   display: 'swap',
@@ -105,7 +106,10 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const initialUser = await getServerSessionUser();
+  const [initialUser, siteSettings] = await Promise.all([
+    getServerSessionUser(),
+    getSiteSettings(),
+  ]);
 
   return (
     <html
@@ -158,7 +162,8 @@ export default async function RootLayout({
           }}
         />
 
-        <CurrencyProvider>
+        <SiteSettingsProvider value={siteSettings}>
+        <CurrencyProvider defaultCurrency={siteSettings.displayCurrency}>
           <ConfirmProvider>
             <ToastProvider>
               <ScrollExperience />
@@ -168,6 +173,7 @@ export default async function RootLayout({
             </ToastProvider>
           </ConfirmProvider>
         </CurrencyProvider>
+        </SiteSettingsProvider>
       </body>
     </html>
   );

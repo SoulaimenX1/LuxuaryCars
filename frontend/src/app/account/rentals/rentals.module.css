@@ -55,27 +55,12 @@
 }
 
 .reservationsCta {
+  composes: secondary from '../../../styles/lux-buttons.module.css';
   display: inline-flex;
   align-items: center;
   min-height: 40px;
   gap: 8px;
   padding: 8px 16px;
-  background: var(--white);
-  color: var(--gold-text);
-  border: 1px solid var(--champagne-line);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  border-radius: var(--radius-button);
-  text-decoration: none;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-
-.reservationsCta:hover {
-  background: var(--champagne-soft);
-  border-color: var(--champagne);
-  color: var(--ink);
 }
 
 .refreshButton {
@@ -117,7 +102,7 @@
   gap: 8px;
   font-family: var(--serif);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
   letter-spacing: 0.16em;
   color: var(--gold-text);
   text-transform: uppercase;
@@ -245,7 +230,7 @@
 .statusCardCount {
   font-family: var(--serif);
   font-size: 28px;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--ink);
   line-height: 1;
 }
@@ -446,28 +431,12 @@
 }
 
 .emptyCta {
+  composes: primary from '../../../styles/lux-buttons.module.css';
   display: inline-flex;
   align-items: center;
   min-height: 44px;
   gap: 10px;
   padding: 12px 28px;
-  background: var(--champagne);
-  color: var(--on-accent);
-  border: 1px solid var(--champagne);
-  border-radius: var(--radius-button);
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-}
-
-.emptyCta:hover {
-  background: var(--ink);
-  color: var(--ivory);
-  border-color: var(--ink);
 }
 
 /* ==============================================================
@@ -645,7 +614,7 @@
 .vehicleBrand {
   font-family: var(--serif);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
   letter-spacing: 0.14em;
   color: var(--gold-text);
   text-transform: uppercase;
@@ -655,7 +624,7 @@
 .vehicleModel {
   font-family: var(--serif);
   font-size: 22px;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--ink);
   margin: 0;
   line-height: 1.2;
@@ -894,14 +863,14 @@
 .financialAmount {
   font-family: var(--serif);
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 400;
   color: var(--ink);
 }
 
 .financialDeposit {
   font-family: var(--serif);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--gold-text);
 }
 
@@ -947,77 +916,30 @@
 }
 
 .primaryPdfButton {
+  composes: primary from '../../../styles/lux-buttons.module.css';
   display: inline-flex;
   align-items: center;
   min-height: 42px;
   gap: 7px;
   padding: 10px 18px;
-  background-color: var(--champagne);
-  background-image: var(--gold-metal);
-  color: var(--on-accent);
-  border: 1px solid var(--champagne);
-  box-shadow:
-    0 8px 20px rgba(20, 17, 13, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  border-radius: var(--radius-button);
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-}
-
-.primaryPdfButton:hover {
-  background-color: var(--ink);
-  background-image: none;
-  color: var(--ivory);
-  border-color: var(--ink);
 }
 
 .secondaryButton {
+  composes: secondary from '../../../styles/lux-buttons.module.css';
   display: inline-flex;
   align-items: center;
   min-height: 42px;
   gap: 7px;
   padding: 10px 16px;
-  background: transparent;
-  color: var(--ink);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-button);
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
-}
-
-.secondaryButton:hover {
-  background: var(--champagne-soft);
-  border-color: var(--champagne);
-  color: var(--gold-text);
 }
 
 .invoiceButton {
+  composes: secondary from '../../../styles/lux-buttons.module.css';
   display: inline-flex;
   align-items: center;
   min-height: 42px;
   gap: 7px;
   padding: 10px 16px;
-  background: var(--champagne-soft);
-  color: var(--gold-text);
-  border: 1px solid var(--champagne-line);
-  border-radius: var(--radius-button);
-  font-size: 12.5px;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-
-.invoiceButton:hover {
-  background: var(--champagne);
-  color: var(--on-accent);
-  border-color: var(--champagne);
 }
 
 .metricsToggle {

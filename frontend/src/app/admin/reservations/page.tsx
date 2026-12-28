@@ -1,5 +1,7 @@
 'use client';
 
+import { useSiteSettings } from '@/components/site-settings-provider';
+import { paymentWindow } from '@/lib/site-settings-types';
 import dynamic from 'next/dynamic';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -168,14 +170,14 @@ interface StatusMeta {
 
 const RESERVATION_STATUS_META: Record<string, StatusMeta> = {
   pending: {
-    label: 'Pending Approval',
+    label: 'Needs approval',
     badgeClass: 'badgePending',
     description: 'Submitted by customer; awaiting administrator review.',
   },
   awaiting_payment: {
     label: 'Awaiting Payment',
     badgeClass: 'badgeAwaiting',
-    description: 'Approved by concierge; awaiting customer payment and deposit guarantee within the 24-hour window.',
+    description: 'Approved by concierge; awaiting customer payment and deposit before the payment deadline.',
   },
   confirmed: {
     label: 'Confirmed',
@@ -183,7 +185,7 @@ const RESERVATION_STATUS_META: Record<string, StatusMeta> = {
     description: 'Payment guaranteed and vehicle secured for the scheduled journey dates.',
   },
   active_rental: {
-    label: 'Active Rental',
+    label: 'On the road',
     badgeClass: 'badgeActive',
     description: 'Vehicle keys dispatched and currently in customer custody.',
   },
@@ -226,6 +228,7 @@ const RESERVATION_STATUS_META: Record<string, StatusMeta> = {
 
 export default function AdminReservationsPage() {
   const confirm = useConfirm();
+  const siteSettings = useSiteSettings();
   const toast = useToast();
   const { ensureVerified } = useAdminStepUp();
 
@@ -238,6 +241,7 @@ export default function AdminReservationsPage() {
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastSync, setLastSync] = useState<string>('');
+  const [showFilters, setShowFilters] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -262,7 +266,7 @@ export default function AdminReservationsPage() {
   const fallbackQuery = useSyncedSearchQuery();
   const [urlQuery, setUrlQuery] = useState<string>(fallbackQuery);
   const [deepLinkNotice, setDeepLinkNotice] = useState<string | null>(null);
-  const effectiveQuery = urlQuery || fallbackQuery;
+  const effectiveQuery = urlQuery;
 
   // Rejection Dialog State
   const [rejectModalReservation, setRejectModalReservation] = useState<Reservation | null>(null);
@@ -451,6 +455,10 @@ export default function AdminReservationsPage() {
     if (r.status !== 'confirmed') return false;
     return currentTime !== null && new Date(r.returnAt).getTime() <= currentTime;
   };
+
+  // A request cannot be approved once its start date has passed.
+  const isPickupPast = (r: Reservation) =>
+    currentTime !== null && new Date(r.pickupAt).getTime() <= currentTime;
 
   // Edit permission
   const canEdit = (r: Reservation) =>
@@ -734,7 +742,7 @@ export default function AdminReservationsPage() {
     if (processing) return;
     const approved = await confirm({
       title: 'Approve reservation',
-      message: `Reservation ${reservation.reservationNumber} will be approved. The customer will receive an official email invitation to pay via Stripe Checkout with a 24-hour guarantee window.`,
+      message: `Reservation ${reservation.reservationNumber} will be approved. The customer will receive an email inviting them to pay within ${paymentWindow(siteSettings)}.`,
       confirmLabel: 'Approve & Request Payment',
       cancelLabel: 'Cancel',
       tone: 'success',
@@ -745,14 +753,33 @@ export default function AdminReservationsPage() {
     setError('');
     setSuccess('');
     try {
-      const response = await fetch('/api/admin/reservations', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          reservationNumber: reservation.reservationNumber,
-          action: 'approve',
-        }),
-      });
+      const sendApproval = (licenceChecked: boolean) =>
+        fetch('/api/admin/reservations', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            reservationNumber: reservation.reservationNumber,
+            action: 'approve',
+            licenceChecked,
+          }),
+        });
+      let response = await sendApproval(false);
+      if (response.status === 409) {
+        // Setting "licence check": the team confirms it has seen the licence.
+        const refusal = (await response.clone().json().catch(() => null)) as
+          | { code?: string; message?: string }
+          | null;
+        if (refusal?.code === 'LICENCE_CHECK_REQUIRED') {
+          const licenceChecked = await confirm({
+            title: 'Have you checked the licence?',
+            message: refusal.message ?? "Check the customer's licence before approving.",
+            confirmLabel: 'Yes, licence checked',
+            cancelLabel: 'Not yet',
+          });
+          if (!licenceChecked) return;
+          response = await sendApproval(true);
+        }
+      }
       if (!response.ok) throw new Error(await errorMessage(response));
       await refresh(true);
       const outcome = `Reservation ${reservation.reservationNumber} has been approved. Stripe payment window generated.`;
@@ -919,10 +946,12 @@ export default function AdminReservationsPage() {
         method: 'DELETE',
       });
       if (!response.ok) throw new Error(await errorMessage(response));
-      await refresh(true);
+      // Close first: this also clears the reservation from the URL, which
+      // would otherwise be reported as "not found" after the refresh.
       if (inspectingReservation?.id === reservation.id) {
-        setInspectingReservation(null);
+        closeReservationDossier();
       }
+      await refresh(true);
       const outcome = `Reservation ${reservation.reservationNumber} has been permanently deleted.`;
       setSuccess(outcome);
       toast.success(outcome, 'Reservation deleted');
@@ -1130,11 +1159,8 @@ export default function AdminReservationsPage() {
         {/* Editorial Executive Header */}
         <header className={styles.header}>
           <div className={styles.headerText}>
-            <span className={styles.eyebrow}>
-              <Link href="/admin">Dashboard</Link> · Bookings
-            </span>
             <h1 className={styles.title}>
-              Reservations &amp; <em>Approvals</em>
+              Reservations
             </h1>
           </div>
 
@@ -1218,7 +1244,7 @@ export default function AdminReservationsPage() {
               setPage(1);
             }}
           >
-            <span className={styles.kpiLabel}>Total Active</span>
+            <span className={styles.kpiLabel}>All current</span>
             <div className={styles.kpiValueRow}>
               <span className={styles.kpiValue}>{totalActiveCount}</span>
               <span className={styles.kpiIndicator} />
@@ -1234,7 +1260,7 @@ export default function AdminReservationsPage() {
               setPage(1);
             }}
           >
-            <span className={styles.kpiLabel}>Pending</span>
+            <span className={styles.kpiLabel}>Needs approval</span>
             <div className={styles.kpiValueRow}>
               <span className={styles.kpiValue}>{pendingCount}</span>
               <span className={styles.kpiIndicator} />
@@ -1250,7 +1276,7 @@ export default function AdminReservationsPage() {
               setPage(1);
             }}
           >
-            <span className={styles.kpiLabel}>Awaiting Pay</span>
+            <span className={styles.kpiLabel}>Unpaid</span>
             <div className={styles.kpiValueRow}>
               <span className={styles.kpiValue}>{awaitingPaymentCount}</span>
               <span className={styles.kpiIndicator} />
@@ -1282,7 +1308,7 @@ export default function AdminReservationsPage() {
               setPage(1);
             }}
           >
-            <span className={styles.kpiLabel}>On Rent</span>
+            <span className={styles.kpiLabel}>On the road</span>
             <div className={styles.kpiValueRow}>
               <span className={styles.kpiValue}>{activeRentalCount}</span>
               <span className={styles.kpiIndicator} />
@@ -1340,7 +1366,7 @@ export default function AdminReservationsPage() {
                   setSearch(e.target.value);
                   setPage(1);
                 }}
-                placeholder="Search bookings…"
+                placeholder="Search by name, car or number"
                 aria-label="Search reservations"
               />
               {search && (
@@ -1358,6 +1384,21 @@ export default function AdminReservationsPage() {
               )}
             </div>
 
+            <button
+              type="button"
+              className={styles.segmentButton}
+              aria-expanded={showFilters}
+              onClick={() => setShowFilters((open) => !open)}
+            >
+              {showFilters ? 'Hide filters' : 'More filters'}
+            </button>
+            {hasActiveFilters && !showFilters && (
+              <button type="button" className={styles.resetFiltersBtn} onClick={resetAllFilters}>
+                Clear filters
+              </button>
+            )}
+
+            {showFilters && (
             <div className={styles.segmentedArchive} role="group" aria-label="Filter by archive state">
               <button
                 type="button"
@@ -1367,7 +1408,7 @@ export default function AdminReservationsPage() {
                   setPage(1);
                 }}
               >
-                Current (Not Archived)
+                Current
               </button>
               <button
                 type="button"
@@ -1387,11 +1428,13 @@ export default function AdminReservationsPage() {
                   setPage(1);
                 }}
               >
-                All Records
+                All
               </button>
             </div>
+            )}
           </div>
 
+          {showFilters && (
           <div className={styles.filterGrid}>
             <div className={styles.filterSelectGroup}>
               <AdminSelect
@@ -1405,10 +1448,10 @@ export default function AdminReservationsPage() {
                 }}
                 options={[
                   { value: 'all', label: 'All statuses' },
-                  { value: 'pending', label: 'Pending Approval' },
+                  { value: 'pending', label: 'Needs approval' },
                   { value: 'awaiting_payment', label: 'Awaiting Payment' },
                   { value: 'confirmed', label: 'Confirmed' },
-                  { value: 'active_rental', label: 'Active Rental' },
+                  { value: 'active_rental', label: 'On the road' },
                   { value: 'converted', label: 'Converted to Rental' },
                   { value: 'completed', label: 'Completed' },
                   { value: 'cancelled_unpaid', label: 'Cancelled — Unpaid' },
@@ -1514,10 +1557,11 @@ export default function AdminReservationsPage() {
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                 </svg>
-                Reset filters
+                Clear filters
               </button>
             )}
           </div>
+          )}
         </div>
 
         {!loading && (
@@ -1575,10 +1619,10 @@ export default function AdminReservationsPage() {
                   <table className={styles.table}>
                     <thead>
                       <tr>
-                        <th>Vehicle &amp; Booking</th>
+                        <th>Car</th>
                         <th>Customer</th>
-                        <th>Rental Period</th>
-                        <th>Financials</th>
+                        <th>Dates</th>
+                        <th>Price</th>
                         <th>Status</th>
                         <th style={{ textAlign: 'right' }}>Actions</th>
                       </tr>
@@ -1939,13 +1983,22 @@ export default function AdminReservationsPage() {
                     </div>
                   )}
 
+                  {inspectingReservation.status === 'pending' && isPickupPast(inspectingReservation) && (
+                    <div className={styles.statusExplainer}>
+                      <p className={styles.statusExplainerNote}>
+                        <strong>The start date has passed.</strong> This request can no longer be
+                        approved. Reject it, and ask the customer to book new dates.
+                      </p>
+                    </div>
+                  )}
+
                   <div className={styles.drawerActionsRow}>
                     {inspectingReservation.status === 'pending' && (
                       <>
                         <button
                           type="button"
                           className={styles.btnPrimary}
-                          disabled={Boolean(processing)}
+                          disabled={Boolean(processing) || isPickupPast(inspectingReservation)}
                           onClick={() => void approveReservation(inspectingReservation)}
                         >
                           Approve &amp; Request Payment

@@ -115,7 +115,7 @@ export function getDetailedStatusLabel(reservation: CategorizableReservation): {
       };
     case 'Awaiting Payment':
       return {
-        label: 'Awaiting Payment · 24h Window',
+        label: 'Awaiting Payment',
         category,
         tone: 'amber',
       };
@@ -254,9 +254,9 @@ export function getStatusExplanation(
 
     case 'cancelled_unpaid':
       return {
-        title: 'Cancelled · 24h Payment Window Expired',
+        title: 'Cancelled · Payment Window Expired',
         description:
-          'The 24-hour card guarantee deadline elapsed without confirmation. The vehicle hold was automatically released to maintain fair fleet availability.',
+          'The payment deadline passed without a confirmed payment. The vehicle hold was automatically released to maintain fair fleet availability.',
         reasonCode: 'PAYMENT_DEADLINE_EXPIRED',
       };
 

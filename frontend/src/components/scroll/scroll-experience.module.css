@@ -135,3 +135,10 @@
     transition: none !important;
   }
 }
+
+/* Page voiture sur mobile : rester au-dessus de la barre de réservation. */
+@media (max-width: 760px) {
+  :global(body):has([data-booking-bar]) .ascendOrb {
+    bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  }
+}

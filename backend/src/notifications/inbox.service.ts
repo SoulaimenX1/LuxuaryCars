@@ -1,3 +1,4 @@
+import { paymentWindowLabel } from '../settings/platform-rules.js';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { Reservation } from '../reservations/entities/reservation.entity.js';
@@ -210,17 +211,33 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  // Informe le client du sort de sa caution ; n'échoue jamais.
+  async safelyNotifyDepositSettled(reservationId: string, settled: {
+    customerId: string; reservationNumber: string; refundAmount: string;
+    retainedAmount: string; reason: string | null;
+  }): Promise<void> {
+    const parts = [`Deposit for reservation ${settled.reservationNumber}: EUR ${settled.refundAmount} given back`];
+    if (Number(settled.retainedAmount) > 0) parts.push(`EUR ${settled.retainedAmount} kept. Reason: ${settled.reason}`);
+    try {
+      await this.insert(settled.customerId, 'reservations', 'info', 'Your deposit has been settled',
+        `${parts.join(', ')}${parts.length === 1 ? '.' : ''}`, '/account/payments',
+        `reservation:${reservationId}:deposit_settled:customer`, reservationId);
+    } catch (error) {
+      this.logger.warn(`Deposit notice unavailable: ${String(error)}`);
+    }
+  }
+
   // À appeler UNIQUEMENT après le commit de la réservation.
   async reservationEvent(event: ReservationEvent, reservation: Reservation): Promise<void> {
     const number = reservation.reservationNumber;
     const reason = event === 'rejected' ? ` Reason: ${reservation.decisionReason || 'Not specified'}.` : '';
     const map: Record<ReservationEvent, { title: string; message: string; priority: NoticePriority }> = {
       created: { title: 'Reservation received — Pending approval', message: `Your reservation request ${number} is awaiting review.`, priority: 'info' },
-      awaiting_payment: { title: 'Reservation approved — Payment required', message: `Reservation ${number} has been approved! You have 24 hours to complete your secure payment.`, priority: 'info' },
+      awaiting_payment: { title: 'Reservation approved — Payment required', message: `Reservation ${number} has been approved! You have ${paymentWindowLabel(reservation.paymentDeadlineAt)} to complete your secure payment.`, priority: 'info' },
       confirmed: { title: 'Reservation confirmed — Payment received', message: `Your payment for reservation ${number} is verified and confirmed.`, priority: 'success' },
       rejected: { title: 'Reservation request declined', message: `Your reservation request ${number} was declined.${reason}`, priority: 'warning' },
       cancelled: { title: 'Reservation cancelled', message: `Reservation ${number} has been cancelled.`, priority: 'warning' },
-      cancelled_unpaid: { title: 'Reservation cancelled — Payment expired', message: `Reservation ${number} was cancelled because the 24-hour payment window expired.`, priority: 'warning' },
+      cancelled_unpaid: { title: 'Reservation cancelled — Payment expired', message: `Reservation ${number} was cancelled because the payment window expired.`, priority: 'warning' },
       active_rental: { title: 'Vehicle active rental started', message: `Your rental journey for reservation ${number} is now active. Enjoy your journey.`, priority: 'success' },
       completed: { title: 'Rental completed & deposit processed', message: `Reservation ${number} is completed and your security deposit has been processed.`, priority: 'success' },
     };
@@ -250,7 +267,7 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
         },
         awaiting_payment: {
           title: 'Reservation approved — awaiting payment',
-          message: `Reservation ${number} for ${customerName} was approved. Awaiting 24h Stripe payment.`,
+          message: `Reservation ${number} for ${customerName} was approved. Awaiting payment within ${paymentWindowLabel(reservation.paymentDeadlineAt)}.`,
           priority: 'info',
         },
         confirmed: {

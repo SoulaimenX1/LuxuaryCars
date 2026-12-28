@@ -1,6 +1,7 @@
 import { resolveAccessToken } from '@/lib/server-auth';
 import { NextResponse } from 'next/server';
 import { buildApiUrl } from '@/lib/api';
+import { requestOrigin } from '@/lib/request-origin';
 
 type Context = { params: Promise<{ segments?: string[] }> };
 const uuid = /^[0-9a-f]{8}-[0-9a-f-]{27,}$/i;
@@ -14,7 +15,7 @@ function route(segments: string[], method: 'GET' | 'PATCH'): boolean {
 function sameOrigin(request: Request): boolean {
   const origin = request.headers.get('origin');
   if (!origin) return request.headers.get('sec-fetch-site') !== 'cross-site';
-  try { return new URL(origin).host === new URL(request.url).host; } catch { return false; }
+  try { return new URL(origin).host === new URL(requestOrigin(request)).host; } catch { return false; }
 }
 
 async function forward(request: Request, context: Context, method: 'GET' | 'PATCH') {

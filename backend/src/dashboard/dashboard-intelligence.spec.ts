@@ -338,6 +338,7 @@ describe('Phase 2: Business Intelligence & Reporting', () => {
         },
       },
       customers: { total: 14 },
+      deposits: { overdue: 0, holdDays: 7 },
     });
   });
 

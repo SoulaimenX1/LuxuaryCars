@@ -23,7 +23,6 @@ import { readApiError } from '@/lib/error-messages';
 import { SearchParamsSync, useSyncedSearchQuery } from '@/components/SearchParamsSync';
 import {
   adminCustomerUrl,
-  adminFinanceUrl,
   adminReservationUrl,
   adminVehicleUrl,
   cleanSafeId,
@@ -148,7 +147,7 @@ function defaultReleaseNote(status: string): string {
 export default function AdminHistoryPage() {
   const fallbackQuery = useSyncedSearchQuery();
   const [urlQuery, setUrlQuery] = useState<string>(fallbackQuery);
-  const effectiveQuery = urlQuery || fallbackQuery;
+  const effectiveQuery = urlQuery;
   const [deepLinkNotice, setDeepLinkNotice] = useState<string | null>(null);
   const [activeReservationAltId, setActiveReservationAltId] = useState<string | null>(null);
 
@@ -526,11 +525,8 @@ export default function AdminHistoryPage() {
 
       <div className={styles.headerBlock}>
         <div>
-          <span className={styles.eyebrow}>
-            <Link href="/admin">Dashboard</Link> · Ledger
-          </span>
           <h1 className={styles.title}>
-            History &amp; <em>Logs</em>
+            History
           </h1>
         </div>
 
@@ -567,7 +563,7 @@ export default function AdminHistoryPage() {
           className={`${styles.filterPill} ${section === 'reservations' ? styles.filterPillActive : ''}`}
           onClick={() => setSection('reservations')}
         >
-          Reservation Archive ({historyReservations.length})
+          Past reservations ({historyReservations.length})
         </button>
         <button
           type="button"
@@ -577,7 +573,7 @@ export default function AdminHistoryPage() {
           onClick={() => setSection('audit')}
         >
           <Shield size={13} aria-hidden="true" />
-          <span>Audit Logs</span>
+          <span>Activity log</span>
         </button>
       </div>
 
@@ -632,16 +628,6 @@ export default function AdminHistoryPage() {
           )}
 
           <div className={styles.statsRow}>
-            <div className={styles.statCard}>
-              <span className={styles.statLabel}>Completed Rentals</span>
-              <span className={styles.statValue}>{stats.completedCount}</span>
-            </div>
-            <div className={styles.statCard}>
-              <span className={styles.statLabel}>Cancelled / Expired / No-Show</span>
-              <span className={styles.statValue}>
-                {stats.cancelledCount + stats.cancelledUnpaidCount + stats.expiredCount + stats.noShowCount}
-              </span>
-            </div>
             <div className={styles.statCard}>
               <span className={styles.statLabel}>Total Deposits Refunded</span>
               <span className={styles.statValue}>{formatAdminCurrency(stats.totalRefunded)}</span>
@@ -931,16 +917,10 @@ export default function AdminHistoryPage() {
                         <span>Created: {formatAdminDate(r.createdAt)}</span>
                         <div className={styles.footerLinks}>
                           <Link
-                            href={adminFinanceUrl({ reservationId: r.id })}
-                            className={styles.linkButton}
-                          >
-                            Finance Ledger →
-                          </Link>
-                          <Link
                             href={adminReservationUrl({ reservationId: r.id })}
                             className={styles.linkButton}
                           >
-                            Admin Reservation Dossier →
+                            Open reservation →
                           </Link>
                         </div>
                       </div>

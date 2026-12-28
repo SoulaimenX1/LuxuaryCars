@@ -21,8 +21,10 @@
 import { useEffect, useRef } from 'react';
 
 interface LuxeVideoProps {
-  src: string;
+  /** Sans vidéo, l'image seule est affichée. */
+  src?: string;
   poster: string;
+  posterMobile?: string;
   className?: string;
   /** Marge (px) autour du viewport : précharge juste avant l'entrée. */
   rootMargin?: string;
@@ -31,6 +33,7 @@ interface LuxeVideoProps {
 export default function LuxeVideo({
   src,
   poster,
+  posterMobile,
   className,
   rootMargin = '240px',
 }: LuxeVideoProps) {
@@ -64,6 +67,27 @@ export default function LuxeVideo({
     observer.observe(video);
     return () => observer.disconnect();
   }, [rootMargin]);
+
+  if (!src) {
+    // Deux versions, claire et sombre : le CSS masque celle du thème
+    // inactif, et le chargement différé évite de la télécharger.
+    return (
+      <>
+        {(['stageLight', 'stageDark'] as const).map((theme) => {
+          const file = (path: string) =>
+            theme === 'stageLight' ? path.replace(/\.jpg$/, '-light.jpg') : path;
+          return (
+            <picture key={theme} className={theme}>
+              {posterMobile && (
+                <source media="(max-width: 700px)" srcSet={file(posterMobile)} />
+              )}
+              <img className={className} src={file(poster)} alt="" loading="lazy" />
+            </picture>
+          );
+        })}
+      </>
+    );
+  }
 
   return (
     <video

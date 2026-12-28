@@ -63,6 +63,7 @@ interface BookingDraft {
   returnTime: string;
   returnAt: string;
   extraIds: string[];
+  customerNotes?: string;
 }
 
 function messageOf(error: unknown): string {
@@ -127,6 +128,7 @@ export default function ReservePage() {
   const [options, setOptions] = useState<PremiumOption[]>([]);
   const [extraIds, setExtraIds] = useState<string[]>([]);
   const [promotionCode, setPromotionCode] = useState('');
+  const [customerNotes, setCustomerNotes] = useState('');
 
   const [licence, setLicence] = useState<Record<string, unknown> | null>(null);
   const [licenceMissing, setLicenceMissing] = useState(false);
@@ -191,6 +193,7 @@ export default function ReservePage() {
           extraIds: Array.isArray(draft.extraIds)
             ? draft.extraIds.filter((value) => typeof value === 'string')
             : [],
+          customerNotes: typeof draft.customerNotes === 'string' ? draft.customerNotes.slice(0, 1000) : '',
         };
         // Tant que ces valeurs ne sont pas appliquées à l'état, la
         // sauvegarde ci-dessous ne doit pas écraser le brouillon stocké.
@@ -203,6 +206,7 @@ export default function ReservePage() {
         setReturnTime(restored.returnTime);
         setReturnAt(restored.returnAt);
         setExtraIds(restored.extraIds);
+        setCustomerNotes(restored.customerNotes ?? '');
       } catch {
         // Un brouillon illisible est simplement ignoré.
       }
@@ -250,6 +254,7 @@ export default function ReservePage() {
       returnTime,
       returnAt,
       extraIds,
+      customerNotes,
     };
     try {
       sessionStorage.setItem(draftKey, JSON.stringify(draft));
@@ -267,6 +272,7 @@ export default function ReservePage() {
     returnTime,
     returnAt,
     extraIds,
+    customerNotes,
     locationsLoading,
   ]);
 
@@ -700,6 +706,7 @@ export default function ReservePage() {
         pickupAt,
         returnAt,
         quoteId: persistedQuote.id,
+        ...(customerNotes.trim() ? { customerNotes: customerNotes.trim() } : {}),
         ...(extraIds.length ? { extraIds } : {}),
         ...(promotionCode.trim() ? { promotionCode: promotionCode.trim() } : {}),
       });
@@ -1015,6 +1022,27 @@ export default function ReservePage() {
           <section className={bookingStyles.step}>
             <header className={bookingStyles.stepHeader}>
               <span className={bookingStyles.stepNumber}>6</span>
+              <h2 className={bookingStyles.stepTitle}>Comments</h2>
+            </header>
+            <div className={bookingStyles.promoField}>
+              <label htmlFor="reserve-comments" className={bookingStyles.promoLabel}>
+                Anything we should know? (optional)
+              </label>
+              <textarea
+                id="reserve-comments"
+                rows={4}
+                maxLength={1000}
+                value={customerNotes}
+                onChange={(e) => setCustomerNotes(e.target.value)}
+                placeholder="For example, your arrival details or a special request"
+                className={bookingStyles.commentInput}
+              />
+            </div>
+          </section>
+
+          <section className={bookingStyles.step}>
+            <header className={bookingStyles.stepHeader}>
+              <span className={bookingStyles.stepNumber}>7</span>
               <h2 className={bookingStyles.stepTitle}>Driver information</h2>
             </header>
             <DriverInformation
@@ -1032,7 +1060,7 @@ export default function ReservePage() {
         {locationId && <aside className={styles.aside}>
           <section className={bookingStyles.step}>
             <header className={bookingStyles.stepHeader}>
-              <span className={bookingStyles.stepNumber}>7</span>
+              <span className={bookingStyles.stepNumber}>8</span>
               <h2 className={bookingStyles.stepTitle}>Your price</h2>
             </header>
             <BookingPriceSummary quote={quote} loading={quoteLoading} error={quoteError} />
@@ -1040,7 +1068,7 @@ export default function ReservePage() {
 
           <section className={bookingStyles.step}>
             <header className={bookingStyles.stepHeader}>
-              <span className={bookingStyles.stepNumber}>8</span>
+              <span className={bookingStyles.stepNumber}>9</span>
               <h2 className={bookingStyles.stepTitle}>Review &amp; confirm</h2>
             </header>
             <BookingReview

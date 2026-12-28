@@ -218,35 +218,10 @@
 }
 
 .submitButton {
+  composes: primary from '../../../styles/lux-buttons.module.css';
   padding: 13px 20px;
   min-height: 44px;
   width: fit-content;
-  background-color: var(--champagne);
-  background-image: var(--gold-metal);
-  border: 1px solid var(--champagne);
-  color: var(--on-accent);
-  box-shadow:
-    0 8px 20px rgba(20, 17, 13, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  border-radius: var(--radius-button);
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 650;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
-}
-
-.submitButton:hover:not(:disabled) {
-  background-color: var(--ink);
-  background-image: none;
-  color: var(--ivory);
-  border-color: var(--ink);
-}
-
-.submitButton:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 .page :is(a, button, input, select, textarea):focus-visible {
@@ -295,8 +270,7 @@
 @media (prefers-reduced-motion: reduce) {
   .item,
   .itemActions a,
-  .removeBtn,
-  .submitButton {
+  .removeBtn {
     transition: none !important;
   }
 }

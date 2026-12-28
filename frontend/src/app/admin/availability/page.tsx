@@ -97,7 +97,7 @@ export default function AdminAvailabilityPage() {
   const router = useRouter();
   const fallbackQuery = useSyncedSearchQuery();
   const [urlQuery, setUrlQuery] = useState<string>(fallbackQuery);
-  const effectiveQuery = urlQuery || fallbackQuery;
+  const effectiveQuery = urlQuery;
   const formPanelRef = useRef<HTMLElement | null>(null);
 
   const [month, setMonth] = useState(() => {
@@ -460,7 +460,7 @@ export default function AdminAvailabilityPage() {
       }
       const successMessage = editingId
         ? 'Maintenance block updated.'
-        : 'Vehicle blocked for maintenance.';
+        : 'Dates blocked. The car cannot be booked for this period.';
       setMessage(successMessage);
       setMessageTone('info');
       toast.success(successMessage, 'Availability');
@@ -554,11 +554,8 @@ export default function AdminAvailabilityPage() {
 
       <header className={styles.hero}>
         <div>
-          <span className={styles.eyebrow}>
-            <Link href="/admin">Dashboard</Link> · Schedule
-          </span>
           <h1 className={styles.title}>
-            Availability <em>Calendar</em>
+            Calendar
           </h1>
         </div>
         <div className={styles.headerActions}>
@@ -662,13 +659,13 @@ export default function AdminAvailabilityPage() {
         {vehicle && (
           <div className={styles.controlsLinks}>
             <Link href={adminVehicleUrl(vehicle.id, { action: 'inspect' })} className="luxQuickLinkChip">
-              Dossier →
+              Car details →
             </Link>
             <Link href={adminMaintenanceUrl({ vehicleId: vehicle.id })} className="luxQuickLinkChip">
               Maintenance →
             </Link>
             <Link href={`/vehicles/${encodeURIComponent(vehicle.id)}`} className="luxQuickLinkChip">
-              Public ↗
+              On the website ↗
             </Link>
           </div>
         )}
@@ -685,16 +682,8 @@ export default function AdminAvailabilityPage() {
             <strong>{monthMetrics.reserved}</strong>
           </div>
           <div className={styles.statChip}>
-            <span>Blocked / Inactive Days</span>
+            <span>Blocked days</span>
             <strong>{monthMetrics.unavailable}</strong>
-          </div>
-          <div className={styles.statChip}>
-            <span>Active Blocks</span>
-            <strong>{monthMetrics.activeBlocks}</strong>
-          </div>
-          <div className={styles.statChip}>
-            <span>Released Logs</span>
-            <strong>{monthMetrics.releasedLogs}</strong>
           </div>
         </section>
       )}
@@ -779,7 +768,7 @@ export default function AdminAvailabilityPage() {
             <div className={styles.panelHeader}>
               <div>
                 <h2 className={styles.panelTitle}>
-                  {editingId ? 'Edit Block' : 'Maintenance Block'}
+                  {editingId ? 'Edit blocked dates' : 'Block dates'}
                 </h2>
               </div>
               <input

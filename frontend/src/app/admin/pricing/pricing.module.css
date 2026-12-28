@@ -34,29 +34,6 @@
   min-width: 0;
 }
 
-.eyebrowRow {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.eyebrow {
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  color: var(--gold-text);
-}
-
-.eyebrow a {
-  color: inherit;
-  text-decoration: none;
-}
-
-.eyebrow a:hover {
-  text-decoration: underline;
-}
-
 .title {
   font-family: var(--font-newsreader, var(--serif));
   font-size: clamp(28px, 3vw, 36px);
@@ -387,112 +364,8 @@
   border: 1px solid var(--line);
 }
 
-.kpiGrid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem;
-  margin-bottom: 1.25rem;
-}
-
-.kpiCard {
-  position: relative;
-  overflow: hidden;
-  background: var(--surface-mirror, var(--surface));
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card, 6px);
-  padding: 1.15rem 1.25rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-soft);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.kpiCard::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--gold-rule-strong, linear-gradient(90deg, var(--champagne), transparent 65%));
-  opacity: 0.55;
-}
-
-.kpiCard:hover {
-  border-color: var(--champagne);
-  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--mirror-glow);
-}
-
-.kpiTop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.kpiLabel {
-  font-size: 0.74rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted-text);
-}
-
 .kpiIcon {
   color: var(--gold-text);
-}
-
-.kpiValueRow {
-  display: flex;
-  align-items: baseline;
-  gap: 0.65rem;
-}
-
-.kpiValue {
-  font-size: 1.65rem;
-  font-weight: 700;
-  color: var(--ink);
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums lining-nums;
-  font-feature-settings: "lnum" 1, "tnum" 1;
-}
-
-.kpiTrendBadge {
-  font-size: 0.75rem;
-  font-weight: 700;
-  padding: 0.15rem 0.45rem;
-  border-radius: var(--radius-badge);
-  background: var(--admin-success-bg);
-  color: var(--admin-success-ink);
-  border: 1px solid var(--admin-success-border);
-}
-
-.kpiTrendBadgeMuted {
-  font-size: 0.75rem;
-  font-weight: 700;
-  padding: 0.15rem 0.45rem;
-  border-radius: var(--radius-badge);
-  background: rgba(150, 150, 150, 0.1);
-  color: var(--muted-text);
-  border: 1px solid var(--line);
-}
-
-.kpiTrendBadgeError {
-  font-size: 0.75rem;
-  font-weight: 700;
-  padding: 0.15rem 0.45rem;
-  border-radius: var(--radius-badge);
-  background: var(--admin-danger-bg);
-  color: var(--admin-danger-ink);
-  border: 1px solid var(--admin-danger-line);
-}
-
-.kpiSubtext {
-  font-size: 0.78rem;
-  color: var(--muted-text);
-  margin: 0;
-  line-height: 1.35;
 }
 
 /* Compact Demand Forecast Chart */
@@ -1336,10 +1209,6 @@
   .toggleBtn {
     width: 100%;
     justify-content: center;
-  }
-
-  .kpiGrid {
-    grid-template-columns: 1fr;
   }
 
   .recGrid {

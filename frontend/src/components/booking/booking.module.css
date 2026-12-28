@@ -657,36 +657,10 @@
 }
 
 .confirmButton {
+  composes: primary from '../../styles/lux-buttons.module.css';
   width: 100%;
   min-height: 50px;
-  border: 1px solid var(--champagne-line);
-  border-radius: var(--radius-button);
-  background-color: var(--champagne);
-  background-image: var(--gold-metal);
-  color: var(--on-accent);
-  font: 700 .88rem/1 var(--sans);
-  letter-spacing: .09em;
-  text-transform: uppercase;
   padding: 1rem;
-  cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), var(--shadow-subtle);
-  transition: background .2s ease, border-color .2s ease, color .2s ease, transform .18s ease, box-shadow .2s ease;
-}
-
-.confirmButton:hover:not(:disabled) {
-  background-color: var(--champagne-3);
-  background-image: var(--gold-metal-hover);
-  transform: translateY(-1px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), var(--shadow-soft);
-}
-
-.confirmButton:disabled {
-  background-color: var(--ivory-2);
-  background-image: none;
-  border-color: var(--line);
-  color: var(--muted-text);
-  box-shadow: none;
-  cursor: not-allowed;
 }
 
 .errorBox {
@@ -783,18 +757,6 @@
 .summaryLine,
 .depositBox {
   border-radius: var(--radius-card);
-}
-
-.confirmButton {
-  position: relative;
-  border-radius: var(--radius-button);
-  letter-spacing: .08em;
-}
-
-.confirmButton:hover:not(:disabled) {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--ivory);
 }
 
 .priceTotal td {
@@ -1002,22 +964,9 @@
 }
 
 .altIntervalButton {
-  border: 1px solid var(--champagne);
-  border-radius: var(--radius-button);
-  background: var(--champagne);
-  color: var(--on-accent);
+  composes: secondary from '../../styles/lux-buttons.module.css';
   min-height: 40px;
-  font: 600 .82rem/1 var(--sans);
-  letter-spacing: .06em;
   padding: .65rem 1.1rem;
-  cursor: pointer;
-  transition: background .2s ease, border-color .2s ease, color .2s ease;
-}
-
-.altIntervalButton:hover {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--ivory);
 }
 
 .altVehicleList {
@@ -1128,4 +1077,23 @@
   .day {
     font-size: .8rem;
   }
+}
+
+/* Commentaire libre du client sur sa réservation */
+.commentInput {
+  width: 100%;
+  min-height: 104px;
+  padding: .7rem .85rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--white);
+  color: var(--ink);
+  font: 400 .95rem/1.5 var(--sans);
+  resize: vertical;
+}
+
+.commentInput:focus {
+  outline: none;
+  border-color: var(--champagne);
+  box-shadow: 0 0 0 3px var(--champagne-soft);
 }

@@ -22,10 +22,12 @@ import {
     DepositHoldDto,
     DepositReceiptDto,
     DepositSettleDto,
+    HeldDepositSettleDto,
 } from './dto/deposit.dto.js';
 import { ManualPaymentDto } from './dto/manual-payment.dto.js';
 import { ReservationPaymentDto } from './dto/reservation-payment.dto.js';
 import { FinanceService } from './finance.service.js';
+import { StripePaymentService } from './stripe-payment.service.js';
 
 interface AuthorizedRequest {
     user: { id: string };
@@ -37,7 +39,10 @@ type RentalDocument = 'contract' | 'invoice';
 @UseGuards(JwtAuthGuard, RolesGuard, MfaGuard)
 @Roles(UserRole.ADMIN)
 export class FinanceAdminController {
-    constructor(private readonly service: FinanceService) {}
+    constructor(
+        private readonly service: FinanceService,
+        private readonly stripePayments: StripePaymentService,
+    ) {}
 
     @Get('overview')
     overview() {
@@ -69,6 +74,16 @@ export class FinanceAdminController {
         @Body() body: DepositReceiptDto,
     ) {
         return this.service.recordDepositReceipt(req.user.id, id, body);
+    }
+
+    @Post('reservations/:reservationId/deposit/settle')
+    @RequireMfa()
+    settleHeldDeposit(
+        @Param('reservationId', new ParseUUIDPipe({ version: '4' })) id: string,
+        @Req() req: AuthorizedRequest,
+        @Body() body: HeldDepositSettleDto,
+    ) {
+        return this.stripePayments.settleHeldDeposit(id, req.user.id, body);
     }
 
     @Get('payments/:paymentId/receipt')

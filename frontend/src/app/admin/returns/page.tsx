@@ -281,29 +281,6 @@ export default function AdminReturnsPage() {
     [filteredRentals, page],
   );
 
-  const completedStats = useMemo(() => {
-    const completed = reservations.filter((r) => r.status === 'completed');
-    const totalRefunded = completed.reduce(
-      (sum, r) => sum + (Number(r.depositRefundedAmount) || 0),
-      0,
-    );
-    const totalRetained = completed.reduce(
-      (sum, r) => sum + (Number(r.depositRetainedAmount) || 0),
-      0,
-    );
-    const activeEscrow = activeRentals.reduce(
-      (sum, r) => sum + (Number(r.depositAmount) || 0),
-      0,
-    );
-    return {
-      activeCount: activeRentals.length,
-      completedCount: completed.length,
-      totalRefunded,
-      totalRetained,
-      activeEscrow,
-    };
-  }, [reservations, activeRentals]);
-
   const applySettlementTarget = useCallback((r: Reservation) => {
     setTarget(r);
     setMode('full');
@@ -579,20 +556,11 @@ export default function AdminReturnsPage() {
 
       <div className={styles.headerBlock}>
         <div>
-          <span className={styles.eyebrow}>
-            <Link href="/admin">Dashboard</Link> · Returns
-          </span>
           <h1 className={styles.title}>
-            Returns &amp; <em>Deposits</em>
+            Returns
           </h1>
         </div>
         <div className={styles.headerActions}>
-          <Link href="/admin/rentals" className={styles.headerActionBtn}>
-            Active Rentals
-          </Link>
-          <Link href="/admin/history?status=completed" className={styles.headerActionBtn}>
-            Settled ({completedStats.completedCount})
-          </Link>
           <button
             type="button"
             onClick={handleExportCsv}
@@ -605,36 +573,6 @@ export default function AdminReturnsPage() {
         </div>
       </div>
 
-      <div className={styles.statsRow}>
-        <div className={styles.statCard}>
-          <div className={styles.statHead}>
-            <span className={styles.statLabel}>Active Rentals Due</span>
-            <span className={overdueCount > 0 ? styles.statMetaWarn : styles.statMetaMuted}>
-              {overdueCount > 0 ? `${overdueCount} overdue` : 'On schedule'}
-            </span>
-          </div>
-          <span className={styles.statValue}>{completedStats.activeCount}</span>
-        </div>
-        <div className={styles.statCard}>
-          <div className={styles.statHead}>
-            <span className={styles.statLabel}>Active Escrow Held</span>
-          </div>
-          <span className={styles.statValueGold}>{formatAdminCurrency(completedStats.activeEscrow)}</span>
-        </div>
-        <div className={styles.statCard}>
-          <div className={styles.statHead}>
-            <span className={styles.statLabel}>Deposits Refunded</span>
-            <span className={styles.statMetaMuted}>{completedStats.completedCount} settled</span>
-          </div>
-          <span className={styles.statValue}>{formatAdminCurrency(completedStats.totalRefunded)}</span>
-        </div>
-        <div className={styles.statCard}>
-          <div className={styles.statHead}>
-            <span className={styles.statLabel}>Damage Retained</span>
-          </div>
-          <span className={styles.statValue}>{formatAdminCurrency(completedStats.totalRetained)}</span>
-        </div>
-      </div>
 
       {error && reservations.length > 0 && (
         <div style={{ marginBottom: '16px' }}>
@@ -767,7 +705,7 @@ export default function AdminReturnsPage() {
           <input
             type="text"
             className={styles.searchInput}
-            placeholder="Search by reservation #, vehicle, or customer..."
+            placeholder="Search by name, car or number"
             aria-label="Search pending returns"
             value={search}
             onChange={(e) => {
@@ -810,7 +748,7 @@ export default function AdminReturnsPage() {
                 setPage(1);
               }}
             >
-              Overdue ({overdueCount})
+              Late ({overdueCount})
             </button>
             <button
               type="button"
@@ -1115,7 +1053,7 @@ export default function AdminReturnsPage() {
                 )}
 
                 <div className={styles.formGroup}>
-                  <span className={styles.formLabel}>Deposit Settlement Mode</span>
+                  <span className={styles.formLabel}>What happens to the deposit?</span>
                   <div className={styles.modeGrid} role="group" aria-label="Deposit Settlement Mode">
                     <button
                       type="button"

@@ -11,22 +11,20 @@
   position: sticky;
   top: 0;
   z-index: 100;
-  background: rgba(252, 250, 246, 0.99);
+  background: rgba(var(--ivory-rgb), 0.94);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   border-bottom: 1px solid var(--line);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.03), 0 8px 24px -18px rgba(15, 15, 17, 0.14);
   transition: background-color var(--dur-2) var(--ease-lux), border-color var(--dur-2) var(--ease-lux), box-shadow var(--dur-2) var(--ease-lux);
 }
 
 :global(html[data-theme="dark"]) .header {
-  background: rgba(12, 12, 15, 0.995);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04), 0 10px 28px -16px rgba(0, 0, 0, 0.6);
+  background: rgba(var(--ivory-rgb), 0.94);
 }
 
 .headerInner {
   width: min(calc(100% - 2 * var(--gutter)), var(--container));
-  min-height: 76px;
+  min-height: 88px;
   margin: 0 auto;
   display: flex;
   align-items: center;
@@ -60,10 +58,10 @@
 
 .brandText strong {
   color: var(--ink);
-  font-family: var(--sans);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: .22em;
+  font-family: var(--font-cinzel), var(--serif);
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: .2em;
   text-transform: uppercase;
   line-height: 1.1;
 }
@@ -75,9 +73,9 @@
 
 .brandText small {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: .14em;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: .24em;
   text-transform: uppercase;
   line-height: 1.1;
 }
@@ -110,9 +108,8 @@
   left: 0;
   right: 0;
   bottom: 2px;
-  height: 2px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, var(--gold-text) 0%, var(--champagne) 100%);
+  height: 1px;
+  background: currentColor;
   transform: scaleX(0);
   transform-origin: left;
   transition: transform var(--dur-2) var(--ease-lux);
@@ -256,7 +253,18 @@
   color: var(--ink);
 }
 
-.accountButton,
+.accountButton {
+  composes: secondary from '../styles/lux-buttons.module.css';
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .activeActionButton {
   display: inline-flex;
   align-items: center;
@@ -267,10 +275,9 @@
   border: 1px solid var(--line-strong);
   background: transparent;
   color: var(--ink);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: .09em;
-  text-transform: uppercase;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.035em;
   white-space: nowrap;
   flex-shrink: 0;
   border-radius: var(--radius-button);
@@ -287,14 +294,24 @@
   box-shadow: inset 0 1px 0 var(--surface-highlight);
 }
 
-.accountButton:hover,
 .activeActionButton:hover {
   border-color: var(--champagne);
   background: var(--champagne-soft);
   color: var(--gold-text);
 }
 
-.reservationsButton,
+.reservationsButton {
+  composes: primary from '../styles/lux-buttons.module.css';
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .adminDashboardButton {
   display: inline-flex;
   align-items: center;
@@ -306,10 +323,9 @@
   background-color: var(--ink);
   background-image: var(--obsidian-cta);
   color: var(--ivory);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: .09em;
-  text-transform: uppercase;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.035em;
   white-space: nowrap;
   flex-shrink: 0;
   border-radius: var(--radius-button);
@@ -325,37 +341,22 @@
   border-color: var(--champagne-line);
 }
 
-.reservationsButton:hover,
 .adminDashboardButton:hover {
   background: transparent;
   border-color: var(--ink);
   color: var(--ink);
 }
 
-:global(html[data-theme="dark"]) .reservationsButton,
 :global(html[data-theme="dark"]) .adminDashboardButton {
   background: var(--champagne);
   color: var(--on-accent);
   border: 1px solid var(--champagne);
 }
 
-:global(html[data-theme="dark"]) .reservationsButton:hover,
 :global(html[data-theme="dark"]) .adminDashboardButton:hover {
   background: var(--champagne-3);
   color: var(--on-accent);
   border-color: var(--champagne-3);
-}
-
-:global(html[data-theme="dark"]) .accountButton {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(253, 250, 243, 0.16);
-  color: #fdfaf3;
-}
-
-:global(html[data-theme="dark"]) .accountButton:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: var(--champagne);
-  color: var(--champagne-3);
 }
 
 :global(html[data-theme="dark"]) .activeActionButton {
@@ -397,15 +398,24 @@
 }
 
 /* ==============================================================
-   FOOTER (ULTRA-LUXE — OBSIDIENNE ARCHITECTURALE)
+   FOOTER (clair en mode clair, sombre en mode sombre)
    ============================================================== */
 
 .footer {
-  background: var(--noir);
-  color: #fdfaf3;
-  border-top: 1px solid rgba(245, 242, 235, .08);
+  --foot-bg: #f1ede6;
+  --foot-ink: #1b1916;
+  --foot-gold: #75592b;
+  background: var(--foot-bg);
+  color: var(--foot-ink);
+  border-top: 1px solid color-mix(in srgb, var(--foot-ink) 8%, transparent);
   position: relative;
   overflow: hidden;
+}
+
+:global(html[data-theme="dark"]) .footer {
+  --foot-bg: #070709;
+  --foot-ink: #f5f2eb;
+  --foot-gold: #dfc594;
 }
 
 .footer::before {
@@ -441,7 +451,7 @@
   align-items: center;
   gap: 16px;
   text-decoration: none;
-  color: #fdfaf3;
+  color: var(--foot-ink);
   transition: opacity var(--dur-1) var(--ease-lux);
 }
 
@@ -450,9 +460,9 @@
 }
 
 .footerBrandTitle {
-  font-family: var(--sans);
-  font-size: clamp(22px, 2.8vw, 30px);
-  font-weight: 700;
+  font-family: var(--font-cinzel), var(--serif);
+  font-size: clamp(24px, 3.4vw, 42px);
+  font-weight: 400;
   letter-spacing: .16em;
   text-transform: uppercase;
   line-height: 1;
@@ -460,11 +470,11 @@
 
 .footerBrandTitle em {
   font-style: normal;
-  color: var(--champagne-3);
+  color: var(--foot-gold);
 }
 
 .footerMotto {
-  color: rgba(245, 242, 235, .55);
+  color: color-mix(in srgb, var(--foot-ink) 72%, transparent);
   font-size: 13.5px;
   font-family: var(--sans);
   font-style: normal;
@@ -479,7 +489,7 @@
   width: 100%;
   height: 1px;
   margin: clamp(36px, 5vw, 54px) 0 clamp(44px, 6vw, 64px);
-  background: rgba(245, 242, 235, .08);
+  background: color-mix(in srgb, var(--foot-ink) 8%, transparent);
 }
 
 /* ---------- Grille à 4 colonnes ---------- */
@@ -499,7 +509,7 @@
 
 .footerColumn strong {
   margin-bottom: 10px;
-  color: var(--champagne-3);
+  color: var(--foot-gold);
   font-family: var(--sans);
   font-size: 12px;
   font-weight: 700;
@@ -513,7 +523,7 @@
   align-items: center;
   min-height: 44px;
   min-width: 44px;
-  color: rgba(245, 242, 235, .7);
+  color: color-mix(in srgb, var(--foot-ink) 70%, transparent);
   font-size: 13px;
   letter-spacing: .02em;
   transition: color var(--dur-1) var(--ease-lux);
@@ -526,14 +536,14 @@
   right: 0;
   bottom: 8px;
   height: 1px;
-  background: var(--champagne-3);
+  background: var(--foot-gold);
   transform: scaleX(0);
   transform-origin: left;
   transition: transform var(--dur-2) var(--ease-lux);
 }
 
 .footerColumn a:hover {
-  color: #fdfaf3;
+  color: var(--foot-ink);
 }
 
 .footerColumn a:hover::after {
@@ -546,7 +556,7 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  color: rgba(245, 242, 235, .7);
+  color: color-mix(in srgb, var(--foot-ink) 70%, transparent);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -562,22 +572,22 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: rgba(245, 242, 235, .8) !important;
+  color: color-mix(in srgb, var(--foot-ink) 80%, transparent) !important;
   font-size: 12.5px !important;
 }
 
 .contactItem:hover {
-  color: var(--champagne-3) !important;
+  color: var(--foot-gold) !important;
 }
 
 .contactIcon {
-  color: var(--champagne-3);
+  color: var(--foot-gold);
   font-size: 11px;
 }
 
 .agencyHours {
   margin-top: 4px;
-  color: rgba(245, 242, 235, .68);
+  color: color-mix(in srgb, var(--foot-ink) 72%, transparent);
   font-size: 12px;
   letter-spacing: .04em;
 }
@@ -597,14 +607,14 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: rgba(245, 242, 235, .78);
+  color: color-mix(in srgb, var(--foot-ink) 78%, transparent);
   font-size: 12.5px;
   line-height: 1.4;
 }
 
 .trustList li::before {
   content: '✦';
-  color: var(--champagne-3);
+  color: var(--foot-gold);
   font-size: 10px;
 }
 
@@ -617,7 +627,7 @@
   border: 1px solid rgba(200, 173, 126, .28);
   border-radius: var(--radius-badge);
   background: rgba(200, 173, 126, .08);
-  color: var(--champagne-3);
+  color: var(--foot-gold);
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: .1em;
@@ -635,8 +645,8 @@
 /* ---------- Clôture inférieure ---------- */
 
 .footerBottomWrap {
-  border-top: 1px solid rgba(245, 242, 235, .08);
-  background: rgba(0, 0, 0, .25);
+  border-top: 1px solid color-mix(in srgb, var(--foot-ink) 8%, transparent);
+  background: color-mix(in srgb, var(--foot-ink) 3%, transparent);
 }
 
 .footerBottom {
@@ -648,13 +658,13 @@
   flex-wrap: wrap;
   gap: 16px;
   padding: 24px 72px 30px 0;
-  color: rgba(245, 242, 235, .66);
+  color: color-mix(in srgb, var(--foot-ink) 72%, transparent);
   font-size: 11px;
   letter-spacing: .04em;
 }
 
 .footerBottomCenter {
-  color: rgba(245, 242, 235, .74);
+  color: color-mix(in srgb, var(--foot-ink) 74%, transparent);
 }
 
 /* ==============================================================
@@ -667,8 +677,11 @@
   }
 
   .accountButton,
+  .reservationsButton {
+    padding: 0 11px;
+  }
+
   .activeActionButton,
-  .reservationsButton,
   .adminDashboardButton,
   .signOut {
     padding: 0 11px;
@@ -735,8 +748,8 @@
   }
 
   .brandText strong {
-    font-size: 11px;
-    letter-spacing: .12em;
+    font-size: 14px;
+    letter-spacing: .14em;
   }
 
   .brandText small {

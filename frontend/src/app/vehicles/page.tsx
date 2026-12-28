@@ -1,13 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  CalendarCheck,
   ChartNoAxesColumn,
   RotateCcw,
-  Search,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { Price } from '@/components/currency-provider';
@@ -20,6 +17,7 @@ import { VehicleBrandLogo } from '@/components/vehicles/VehicleBrandLogo';
 import { VehicleThumbnail } from '@/components/vehicles/VehicleThumbnail';
 import { formatLabel } from '@/lib/format';
 import type { VehicleItem } from '@/lib/catalog-types';
+import FleetFilter, { BUDGET_STEPS, budgetLimit } from './FleetFilter';
 import VehicleCompareModal from './VehicleCompareModal';
 import VehicleQuickViewModal from './VehicleQuickViewModal';
 import styles from './vehicles.module.css';
@@ -52,8 +50,8 @@ const SORT_OPTIONS: { value: SortKey; label: string }[] = [
 ];
 
 const SEATS_OPTIONS: { value: SeatsFilter; label: string }[] = [
-  { value: '', label: 'Any seating' },
-  { value: '2', label: '2-seater sports & hyper' },
+  { value: '', label: 'Any' },
+  { value: '2', label: '2 seats' },
   { value: '4', label: '4+ seats' },
   { value: '5', label: '5+ seats' },
 ];
@@ -157,6 +155,7 @@ export default function VehiclesPage() {
   const [seatsFilter, setSeatsFilter] = useState<SeatsFilter>('');
   const [editionOnly, setEditionOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>('recommended');
+  const [budgetStep, setBudgetStep] = useState(BUDGET_STEPS);
 
   // Vérification de disponibilité en direct
   const [todayIso, setTodayIso] = useState('');
@@ -235,6 +234,7 @@ export default function VehiclesPage() {
     const fuel = params.get('fuel');
     const seats = params.get('seats');
     const edition = params.get('edition');
+    const budget = Number(params.get('budget'));
     const sort = params.get('sort') as SortKey | null;
     const from = params.get('from');
     const to = params.get('to');
@@ -245,6 +245,9 @@ export default function VehiclesPage() {
     if (fuel) setFuelFilter(fuel);
     if (seats === '2' || seats === '4' || seats === '5') setSeatsFilter(seats);
     if (edition === 'limited') setEditionOnly(true);
+    if (Number.isInteger(budget) && budget >= 1 && budget < BUDGET_STEPS) {
+      setBudgetStep(budget);
+    }
     if (sort && SORT_OPTIONS.some((opt) => opt.value === sort)) {
       setSortBy(sort);
     }
@@ -270,6 +273,7 @@ export default function VehiclesPage() {
     if (fuelFilter) params.set('fuel', fuelFilter);
     if (seatsFilter) params.set('seats', seatsFilter);
     if (editionOnly) params.set('edition', 'limited');
+    if (budgetStep < BUDGET_STEPS) params.set('budget', String(budgetStep));
     if (sortBy !== 'recommended') params.set('sort', sortBy);
     if (appliedDates) {
       params.set('from', appliedDates.from);
@@ -290,6 +294,7 @@ export default function VehiclesPage() {
     fuelFilter,
     seatsFilter,
     editionOnly,
+    budgetStep,
     sortBy,
     appliedDates,
   ]);
@@ -469,17 +474,17 @@ export default function VehiclesPage() {
   }, [vehicles]);
 
   const categories = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const vehicle of vehicles) {
-      counts.set(
-        vehicle.categoryName,
-        (counts.get(vehicle.categoryName) ?? 0) + 1,
-      );
-    }
-    return Array.from(counts.entries())
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => a.name.localeCompare(b.name));
+    return Array.from(new Set(vehicles.map((vehicle) => vehicle.categoryName))).sort(
+      (a, b) => a.localeCompare(b),
+    );
   }, [vehicles]);
+
+  const dailyRates = useMemo(
+    () => vehicles.map((vehicle) => Number(vehicle.dailyPrice)),
+    [vehicles],
+  );
+  // The dial moves at once; the cars follow as soon as the browser is free.
+  const rateLimit = budgetLimit(dailyRates, useDeferredValue(budgetStep));
 
   const fuelTypes = useMemo(() => {
     return Array.from(new Set(vehicles.map((v) => v.fuelType))).sort();
@@ -533,6 +538,10 @@ export default function VehiclesPage() {
         return false;
       }
 
+      if (rateLimit !== null && Number(vehicle.dailyPrice) > rateLimit) {
+        return false;
+      }
+
       if (q) {
         const haystack = [
           vehicle.brandName,
@@ -565,6 +574,7 @@ export default function VehiclesPage() {
     fuelFilter,
     seatsFilter,
     editionOnly,
+    rateLimit,
     searchQuery,
     sortBy,
   ]);
@@ -614,7 +624,14 @@ export default function VehiclesPage() {
     Boolean(fuelFilter) ||
     Boolean(seatsFilter) ||
     editionOnly ||
+    rateLimit !== null ||
     Boolean(appliedDates);
+
+  /** Change one filter and start again from the first cars. */
+  function applyFilter<T>(setter: (value: T) => void, value: T) {
+    setter(value);
+    setVisibleCount(BATCH_SIZE);
+  }
 
   function clearDateFilter() {
     setPickupDate('');
@@ -632,6 +649,7 @@ export default function VehiclesPage() {
     setFuelFilter('');
     setSeatsFilter('');
     setEditionOnly(false);
+    setBudgetStep(BUDGET_STEPS);
     setSortBy('recommended');
     clearDateFilter();
     setVisibleCount(BATCH_SIZE);
@@ -655,97 +673,79 @@ export default function VehiclesPage() {
       <section className={styles.hero}>
         <div className={styles.container}>
           <div className={styles.heroHeaderRow}>
-            <div className={styles.heroLead}>
-              <span className={styles.eyebrow}>
-                BUDAPEST FLAGSHIP SHOWROOM · LIVE COLLECTION
-              </span>
+            <h1>
+              Discover our <span>fleet</span>
+            </h1>
 
-              <h1>
-                Discover our
-                <span> recommended fleet</span>
-              </h1>
-
-              <p className={styles.heroSubtitle}>
-                Curated hypercars, grand tourers, and chauffeur-ready flagships
-                with live date verification and direct concierge handover.
-              </p>
-            </div>
+            <dl className={styles.heroStats}>
+              <div>
+                <dt>Cars</dt>
+                <dd>{loading ? '—' : vehicles.length}</dd>
+              </div>
+              <div>
+                <dt>Limited editions</dt>
+                <dd>{loading ? '—' : fleetSummary.limitedCount}</dd>
+              </div>
+              <div>
+                <dt>From, per day</dt>
+                <dd>
+                  {loading || fleetSummary.minDailyRate === null ? (
+                    '—'
+                  ) : (
+                    <Price value={fleetSummary.minDailyRate} />
+                  )}
+                </dd>
+              </div>
+            </dl>
           </div>
 
-          <div className={styles.heroDivider} />
-
-          <div className={styles.heroStats}>
-            <div>
-              <strong>{loading ? '—' : vehicles.length}</strong>
-              <span>Models in catalogue</span>
-            </div>
-
-            <div>
-              <strong>{loading ? '—' : brands.length}</strong>
-              <span>Prestige marques</span>
-            </div>
-
-            <div>
-              <strong>
-                {loading || fleetSummary.minDailyRate === null ? (
-                  '—'
-                ) : (
-                  <Price value={fleetSummary.minDailyRate} />
-                )}
-              </strong>
-              <span>Daily rates from</span>
-            </div>
-
-            <div>
-              <strong>{loading ? '—' : fleetSummary.limitedCount}</strong>
-              <span>Limited allocations</span>
-            </div>
-          </div>
-
-          {!loading && !error && brands.length > 0 && (
-            <div className={styles.marqueBar} aria-label="Filter by luxury marque">
-              <button
-                type="button"
-                className={
-                  brandFilter === ''
-                    ? styles.marqueChipActive
-                    : styles.marqueChip
-                }
-                onClick={() => {
-                  setBrandFilter('');
-                  setVisibleCount(BATCH_SIZE);
-                }}
-              >
-                <span>All marques</span>
-                <span className={styles.marqueCount}>{vehicles.length}</span>
-              </button>
-
-              {brands.map((brand) => {
-                const isSelected = brandFilter === brand.name;
-                return (
-                  <button
-                    key={brand.name}
-                    type="button"
-                    aria-pressed={isSelected}
-                    className={
-                      isSelected ? styles.marqueChipActive : styles.marqueChip
-                    }
-                    onClick={() => {
-                      setBrandFilter(isSelected ? '' : brand.name);
-                      setVisibleCount(BATCH_SIZE);
-                    }}
-                  >
-                    <VehicleBrandLogo
-                      brandName={brand.name}
-                      logoUrl={brand.logoUrl}
-                      size={18}
-                    />
-                    <span>{brand.name}</span>
-                    <span className={styles.marqueCount}>{brand.count}</span>
-                  </button>
-                );
-              })}
-            </div>
+          {!loading && !error && vehicles.length > 0 && (
+            <FleetFilter
+              resultCount={filteredVehicles.length}
+              brands={brands}
+              brand={brandFilter}
+              onBrand={(value) => applyFilter(setBrandFilter, value)}
+              driveStyles={categories}
+              driveStyle={categoryFilter}
+              onDriveStyle={(value) => applyFilter(setCategoryFilter, value)}
+              search={searchQuery}
+              onSearch={(value) => applyFilter(setSearchQuery, value)}
+              today={todayIso}
+              pickup={pickupDate}
+              onPickup={(value) => {
+                setPickupDate(value);
+                setAvailabilityError('');
+                if (returnDate && value >= returnDate) setReturnDate('');
+              }}
+              dropoff={returnDate}
+              onDropoff={(value) => {
+                setReturnDate(value);
+                setAvailabilityError('');
+              }}
+              datesLoading={availabilityLoading}
+              datesError={availabilityError}
+              datesApplied={
+                appliedDates && availableVehicleIds
+                  ? `${availableVehicleIds.size} ${availableVehicleIds.size === 1 ? 'car is' : 'cars are'} free from ${formatShortDate(appliedDates.from)} to ${formatShortDate(appliedDates.to)}`
+                  : null
+              }
+              onDatesSubmit={handleAvailabilitySubmit}
+              onDatesClear={clearDateFilter}
+              rates={dailyRates}
+              budgetStep={budgetStep}
+              onBudgetStep={(value) => applyFilter(setBudgetStep, value)}
+              seats={seatsFilter}
+              seatOptions={SEATS_OPTIONS}
+              onSeats={(value) => applyFilter(setSeatsFilter, value as SeatsFilter)}
+              fuel={fuelFilter}
+              fuelOptions={[
+                { value: '', label: 'Any' },
+                ...fuelTypes.map((fuel) => ({ value: fuel, label: formatFuelOption(fuel) })),
+              ]}
+              onFuel={(value) => applyFilter(setFuelFilter, value)}
+              limited={editionOnly}
+              onLimited={(value) => applyFilter(setEditionOnly, value)}
+            />
           )}
         </div>
       </section>
@@ -832,276 +832,28 @@ export default function VehiclesPage() {
             </section>
           )}
 
-          {/* CONSOLE DE RECHERCHE, DISPONIBILITÉ & FILTRES */}
-          {!loading && !error && vehicles.length > 0 && (
-            <div className={styles.commandConsole}>
-              {/* Ligne 1 : Recherche, Dates de disponibilité en direct, Tri */}
-              <div className={styles.commandTopRow}>
-                <div className={styles.searchWrap}>
-                  <Search
-                    size={16}
-                    className={styles.searchIcon}
-                    aria-hidden="true"
-                  />
-                  <input
-                    type="search"
-                    className={styles.searchInput}
-                    placeholder="Search model, marque, engine, or style…"
-                    aria-label="Search vehicles"
-                    value={searchQuery}
-                    onChange={(event) => {
-                      setSearchQuery(event.target.value);
-                      setVisibleCount(BATCH_SIZE);
-                    }}
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      className={styles.searchClearBtn}
-                      aria-label="Clear search"
-                      onClick={() => {
-                        setSearchQuery('');
-                        setVisibleCount(BATCH_SIZE);
-                      }}
-                    >
-                      <X size={14} aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
+          {/* BARRE DE RÉSULTATS & CHIPS ACTIFS */}
+          <div className={styles.resultsBar}>
+            <div className={styles.resultsHeading}>
+              <h2 className={styles.resultsCount} role="status">
+                {loading
+                  ? 'Loading the cars…'
+                  : `${filteredVehicles.length} ${filteredVehicles.length === 1 ? 'car' : 'cars'}`}
+              </h2>
+            </div>
 
-                <form
-                  className={styles.availabilityForm}
-                  onSubmit={handleAvailabilitySubmit}
-                  aria-label="Check live vehicle availability for dates"
-                >
-                  <div className={styles.dateFieldGroup}>
-                    <label htmlFor="fleet-pickup-date">Pick-up</label>
-                    <input
-                      id="fleet-pickup-date"
-                      type="date"
-                      min={todayIso || undefined}
-                      value={pickupDate}
-                      onChange={(event) => {
-                        const next = event.target.value;
-                        setPickupDate(next);
-                        setAvailabilityError('');
-                        if (returnDate && next >= returnDate) {
-                          setReturnDate('');
-                        }
-                      }}
-                    />
-                  </div>
-
-                  <div className={styles.dateFieldGroup}>
-                    <label htmlFor="fleet-return-date">Return</label>
-                    <input
-                      id="fleet-return-date"
-                      type="date"
-                      min={pickupDate || todayIso || undefined}
-                      value={returnDate}
-                      onChange={(event) => {
-                        setReturnDate(event.target.value);
-                        setAvailabilityError('');
-                      }}
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    className={styles.availabilityBtn}
-                    disabled={availabilityLoading || !pickupDate || !returnDate}
-                  >
-                    {availabilityLoading ? 'Checking…' : 'Check dates'}
-                  </button>
-
-                  {appliedDates && (
-                    <button
-                      type="button"
-                      className={styles.availabilityClearBtn}
-                      aria-label="Clear date availability filter"
-                      onClick={clearDateFilter}
-                    >
-                      <X size={14} aria-hidden="true" />
-                    </button>
-                  )}
-                </form>
-
+            <div className={styles.resultsActions}>
+              {!loading && vehicles.length > 0 && (
                 <div className={styles.sortSlot}>
                   <AdminSelect
                     ariaLabel="Sort vehicles"
                     triggerSize="toolbar"
                     value={sortBy}
-                    onChange={(next) => {
-                      setSortBy(next as SortKey);
-                      setVisibleCount(BATCH_SIZE);
-                    }}
+                    onChange={(next) => applyFilter(setSortBy, next as SortKey)}
                     options={SORT_OPTIONS}
                   />
                 </div>
-              </div>
-
-              {availabilityError && (
-                <p className={styles.availabilityError} role="alert">
-                  {availabilityError}
-                </p>
               )}
-
-              {appliedDates && availableVehicleIds && (
-                <div className={styles.availabilityStatus} role="status">
-                  <CalendarCheck size={16} aria-hidden="true" />
-                  <span>
-                    Live availability confirmed for{' '}
-                    <strong>
-                      {formatShortDate(appliedDates.from)} –{' '}
-                      {formatShortDate(appliedDates.to)}
-                    </strong>{' '}
-                    · {availableVehicleIds.size}{' '}
-                    {availableVehicleIds.size === 1 ? 'vehicle' : 'vehicles'}{' '}
-                    open in Budapest
-                  </span>
-                </div>
-              )}
-
-              <div className={styles.consoleDivider} />
-
-              {/* Ligne 2 : Catégories + Filtres techniques */}
-              <div className={styles.commandBottomRow}>
-                <div className={styles.categorySection}>
-                  <span className={styles.filterLabel}>Driving style</span>
-                  <div className={styles.pills}>
-                    <button
-                      type="button"
-                      className={
-                        categoryFilter === '' ? styles.pillActive : styles.pill
-                      }
-                      onClick={() => {
-                        setCategoryFilter('');
-                        setVisibleCount(BATCH_SIZE);
-                      }}
-                    >
-                      <span>All</span>
-                      <span className={styles.pillCount}>{vehicles.length}</span>
-                    </button>
-
-                    {categories.map((category) => {
-                      const active = categoryFilter === category.name;
-                      return (
-                        <button
-                          key={category.name}
-                          type="button"
-                          className={active ? styles.pillActive : styles.pill}
-                          onClick={() => {
-                            setCategoryFilter(active ? '' : category.name);
-                            setVisibleCount(BATCH_SIZE);
-                          }}
-                        >
-                          <span>{category.name}</span>
-                          <span className={styles.pillCount}>
-                            {category.count}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className={styles.secondaryFilterRow}>
-                  <div className={styles.selectField}>
-                    <span className={styles.filterLabel}>Marque</span>
-                    <AdminSelect
-                      ariaLabel="Filter by marque"
-                      triggerSize="toolbar"
-                      value={brandFilter}
-                      onChange={(next) => {
-                        setBrandFilter(next);
-                        setVisibleCount(BATCH_SIZE);
-                      }}
-                      options={[
-                        { value: '', label: 'All marques' },
-                        ...brands.map((brand) => ({
-                          value: brand.name,
-                          label: `${brand.name} (${brand.count})`,
-                          brandName: brand.name,
-                          brandLogoUrl: brand.logoUrl,
-                        })),
-                      ]}
-                    />
-                  </div>
-
-                  <div className={styles.selectField}>
-                    <span className={styles.filterLabel}>Powertrain</span>
-                    <AdminSelect
-                      ariaLabel="Filter by fuel type"
-                      triggerSize="toolbar"
-                      value={fuelFilter}
-                      onChange={(next) => {
-                        setFuelFilter(next);
-                        setVisibleCount(BATCH_SIZE);
-                      }}
-                      options={[
-                        { value: '', label: 'All fuels' },
-                        ...fuelTypes.map((fuel) => ({
-                          value: fuel,
-                          label: formatFuelOption(fuel),
-                        })),
-                      ]}
-                    />
-                  </div>
-
-                  <div className={styles.selectField}>
-                    <span className={styles.filterLabel}>Seating</span>
-                    <AdminSelect
-                      ariaLabel="Filter by seating capacity"
-                      triggerSize="toolbar"
-                      value={seatsFilter}
-                      onChange={(next) => {
-                        setSeatsFilter(next as SeatsFilter);
-                        setVisibleCount(BATCH_SIZE);
-                      }}
-                      options={SEATS_OPTIONS}
-                    />
-                  </div>
-
-                  <div className={styles.toggleField}>
-                    <span className={styles.filterLabel}>Allocation</span>
-                    <button
-                      type="button"
-                      aria-pressed={editionOnly}
-                      className={
-                        editionOnly
-                          ? styles.editionToggleActive
-                          : styles.editionToggle
-                      }
-                      onClick={() => {
-                        setEditionOnly((prev) => !prev);
-                        setVisibleCount(BATCH_SIZE);
-                      }}
-                    >
-                      <Sparkles size={14} aria-hidden="true" />
-                      <span>
-                        Limited ({fleetSummary.limitedCount})
-                      </span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* BARRE DE RÉSULTATS & CHIPS ACTIFS */}
-          <div className={styles.resultsBar}>
-            <div className={styles.resultsHeading}>
-              <h2>The fleet, curated</h2>
-              <p className={styles.resultsCount}>
-                {loading
-                  ? 'Loading collection…'
-                  : `Showing ${displayedVehicles.length} of ${filteredVehicles.length} ${
-                      filteredVehicles.length === 1 ? 'vehicle' : 'vehicles'
-                    }`}
-              </p>
-            </div>
-
-            <div className={styles.resultsActions}>
               {comparedVehicles.length > 0 && (
                 <button
                   type="button"
@@ -1154,7 +906,7 @@ export default function VehiclesPage() {
                   className={styles.activeChip}
                   onClick={() => setBrandFilter('')}
                 >
-                  <span>Marque: {brandFilter}</span>
+                  <span>Brand: {brandFilter}</span>
                   <X size={12} aria-hidden="true" />
                 </button>
               )}
@@ -1188,6 +940,18 @@ export default function VehiclesPage() {
                   onClick={() => setEditionOnly(false)}
                 >
                   <span>Limited editions only</span>
+                  <X size={12} aria-hidden="true" />
+                </button>
+              )}
+              {rateLimit !== null && (
+                <button
+                  type="button"
+                  className={styles.activeChip}
+                  onClick={() => setBudgetStep(BUDGET_STEPS)}
+                >
+                  <span>
+                    Up to <Price value={rateLimit} /> per day
+                  </span>
                   <X size={12} aria-hidden="true" />
                 </button>
               )}
@@ -1293,7 +1057,7 @@ export default function VehiclesPage() {
                       index={index}
                       detailHref={detailHref}
                       availableLabel={
-                        appliedDates ? 'Available for dates' : undefined
+                        appliedDates ? 'Available for your dates' : undefined
                       }
                       onQuickView={() => setQuickViewId(vehicle.id)}
                       premiumActions={{
@@ -1305,10 +1069,10 @@ export default function VehiclesPage() {
                       }}
                       cta={{
                         label: isAdminUser
-                          ? 'View vehicle details →'
+                          ? 'View this car'
                           : appliedDates
-                            ? 'Reserve selected dates →'
-                            : 'Discover & reserve →',
+                            ? 'Reserve these dates'
+                            : 'Discover this car',
                         href: reserveHref,
                       }}
                     />
@@ -1321,7 +1085,7 @@ export default function VehiclesPage() {
                 <div className={styles.paginationFooter}>
                   <p className={styles.paginationSummary}>
                     Viewing <strong>{displayedVehicles.length}</strong> of{' '}
-                    <strong>{filteredVehicles.length}</strong> curated vehicles
+                    <strong>{filteredVehicles.length}</strong> cars
                   </p>
 
                   <div
@@ -1389,7 +1153,7 @@ export default function VehiclesPage() {
       {/* DOCK FLOTTANT DE COMPARAISON */}
       {comparedVehicles.length > 0 && (
         <aside
-          className={styles.compareDock}
+          data-booking-bar className={styles.compareDock}
           aria-label="Selected vehicles for comparison"
         >
           <div className={styles.compareDockItems}>

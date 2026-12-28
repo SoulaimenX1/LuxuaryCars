@@ -1,6 +1,7 @@
 import { resolveAccessToken } from '@/lib/server-auth';
 import { NextResponse } from 'next/server';
 import { buildApiUrl } from '@/lib/api';
+import { requestOrigin } from '@/lib/request-origin';
 
 // ==========================================================
 // PATCH /api/reservations/by-number/:reservationNumber/cancel
@@ -16,7 +17,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   const origin = request.headers.get('origin');
   if (origin) {
     try {
-      if (new URL(origin).host !== new URL(request.url).host) {
+      if (new URL(origin).host !== new URL(requestOrigin(request)).host) {
         return NextResponse.json(
           { message: 'Invalid request origin.' },
           { status: 403 },

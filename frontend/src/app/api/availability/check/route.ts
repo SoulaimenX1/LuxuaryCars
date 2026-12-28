@@ -1,6 +1,7 @@
 import { buildApiUrl } from '@/lib/api';
 import { recordVehicleInterval } from '@/lib/recent-booking-dates';
 import { NextResponse } from 'next/server';
+import { requestOrigin } from '@/lib/request-origin';
 
 // ==========================================================
 // POST /api/availability/check
@@ -17,7 +18,7 @@ function hasInvalidOrigin(request: Request): boolean {
   const origin = request.headers.get('origin');
   if (!origin) return false;
   try {
-    return new URL(origin).host !== new URL(request.url).host;
+    return new URL(origin).host !== new URL(requestOrigin(request)).host;
   } catch {
     return true;
   }

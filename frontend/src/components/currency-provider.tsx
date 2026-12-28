@@ -55,7 +55,14 @@ async function fetchRatesOnce(): Promise<{ rates: Record<string, number>; asOf: 
   return inFlightRatesPromise;
 }
 
-export function CurrencyProvider({ children }: { children: ReactNode }) {
+export function CurrencyProvider({
+  children,
+  defaultCurrency = 'EUR',
+}: {
+  children: ReactNode;
+  /** Devise montrée tant que le visiteur n'en a pas choisi une (réglages admin). */
+  defaultCurrency?: string;
+}) {
   const [currency, setSelectedCurrency] = useState<DisplayCurrency>('EUR');
   const [rates, setRates] = useState<Record<string, number>>(memoryCachedRates?.rates ?? { EUR: 1 });
   const [asOf, setAsOf] = useState<string | null>(memoryCachedRates?.asOf ?? null);
@@ -70,7 +77,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       if (result) {
         setRates(result.rates);
         setAsOf(result.asOf);
-        const saved = localStorage.getItem(STORAGE_KEY);
+        const saved = localStorage.getItem(STORAGE_KEY) ?? defaultCurrency;
         if (saved && DISPLAY_CURRENCIES.includes(saved as DisplayCurrency) && result.rates[saved]) {
           setSelectedCurrency(saved as DisplayCurrency);
         }
@@ -84,7 +91,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [defaultCurrency]);
 
   const setCurrency = useCallback((next: DisplayCurrency) => {
     if (!rates[next]) return;

@@ -1,3 +1,4 @@
+import { includedVatCents, loadPlatformRules } from '../settings/platform-rules.js';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { readFile, readdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -72,6 +73,7 @@ export async function issueRentalInvoice(
     adminId: string,
     rentalId: string,
 ) {
+    const { vatRatePercentage } = await loadPlatformRules(dataSource);
     const result = await dataSource.transaction(async (manager) => {
         const rental = await queryRentalInfo(manager, rentalId, undefined, true);
         if (rental.status === 'active') {
@@ -105,6 +107,8 @@ export async function issueRentalInvoice(
             (sum, charge) => sum + financeCents(charge.amount),
             baseCents,
         );
+        // Prices include VAT: the invoice total never changes, only its split.
+        const taxCents = includedVatCents(totalCents, vatRatePercentage);
         const number: { value: string }[] = await manager.query(
             `SELECT ('INV-' || to_char(now(), 'YYYY') || '-' ||
                     lpad(nextval('invoice_number_seq')::text, 6, '0')) AS value`,
@@ -113,13 +117,16 @@ export async function issueRentalInvoice(
             `INSERT INTO invoices
                 (rental_id, invoice_number, status, subtotal,
                  tax_rate, tax_amount, total_amount, issued_at, issued_by)
-             VALUES ($1, $2, 'issued', $3, 0, 0, $3, now(), $4)
+             VALUES ($1, $2, 'issued', $3, $5, $6, $7, now(), $4)
              RETURNING id`,
             [
                 rentalId,
                 number[0].value,
-                (totalCents / 100).toFixed(2),
+                ((totalCents - taxCents) / 100).toFixed(2),
                 adminId,
+                vatRatePercentage,
+                (taxCents / 100).toFixed(2),
+                (totalCents / 100).toFixed(2),
             ],
         );
         const id = invoices[0].id;
@@ -309,7 +316,7 @@ export async function buildRentalDocumentPdf(
             dailyPrice: rental.dailyPrice,
             rentalDays: rental.rentalDays,
             subtotalAmount: inv.subtotal,
-            taxRate: inv.taxRate || '27.00',
+            taxRate: inv.taxRate || '0.00',
             taxAmount: inv.taxAmount,
             totalAmount: inv.totalAmount,
             amountPaid: amountPaidStr,
@@ -340,7 +347,7 @@ export async function buildRentalDocumentPdf(
             promotionCode: rental.promotionCode || undefined,
             isDemo: Boolean(rental.isDemoPayment),
             footerNote:
-                'LUXUAR AUTOMOTIVE ATELIER KFT. | Andrassy ut 12, 1061 Budapest | luxurycarsrentcars@gmail.com',
+                'LUXUAR AUTOMOTIVE ATELIER KFT. | Andrássy út 12, 1061 Budapest | luxurycarsrentcars@gmail.com',
         };
 
         const invoiceRows = [
@@ -423,7 +430,7 @@ export async function buildRentalDocumentPdf(
         signatureStatus: 'Digitally Executed & Showroom Verified',
         isDemo: Boolean(rental.isDemoPayment),
         footerNote:
-            'LUXUAR | PREMIUM CAR RENTAL | Andrassy ut 12, 1061 Budapest | luxurycarsrentcars@gmail.com',
+            'LUXUAR | PREMIUM CAR RENTAL | Andrássy út 12, 1061 Budapest | luxurycarsrentcars@gmail.com',
     };
 
     const contractRows = [
@@ -825,7 +832,7 @@ export async function buildPaymentReceiptPdf(
         recordedBy: verifiedBy,
         isDemo,
         footerNote:
-            'LUXUAR AUTOMOTIVE ATELIER KFT. | Andrassy ut 12, 1061 Budapest | luxurycarsrentcars@gmail.com',
+            'LUXUAR AUTOMOTIVE ATELIER KFT. | Andrássy út 12, 1061 Budapest | luxurycarsrentcars@gmail.com',
     };
 
     return createLuxuryPdf(

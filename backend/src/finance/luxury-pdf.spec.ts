@@ -91,8 +91,8 @@ describe('LUXUAR Luxury PDF Generator', () => {
       expect(pdfString).toContain('(RES-2026-TEST01)');
       expect(pdfString).toContain('(ROLLS-ROYCE GHOST BLACK BADGE)');
       expect(pdfString).toContain('(Alexander Vance)');
-      expect(pdfString).toContain('EUR 9600.00');
-      expect(pdfString).toContain('EUR 12000.00');
+      expect(pdfString).toContain('EUR 9,600.00');
+      expect(pdfString).toContain('EUR 12,000.00');
       expect(pdfString).toContain('/XObject << /Im1 9 0 R >>');
       expect(pdfString).toContain('(Page 1 of 2)');
       expect(pdfString).toContain('(Page 2 of 2)');
@@ -207,16 +207,16 @@ describe('LUXUAR Luxury PDF Generator', () => {
       expect(pdfString).toContain('PLATE: P-911-GT');
 
       // Itemized Financial Rows
-      expect(pdfString).toContain('EUR 3425.20');
+      expect(pdfString).toContain('EUR 3,425.20');
       expect(pdfString).toContain('27.00%');
       expect(pdfString).toContain('EUR 924.80');
-      expect(pdfString).toContain('EUR 4350.00');
+      expect(pdfString).toContain('EUR 4,350.00');
       expect(pdfString).toContain('EUR 0.00');
 
       // Dedicated Separate Security Deposit Box
       expect(pdfString).toContain('SECURITY DEPOSIT GUARANTEE');
       expect(pdfString).toContain('(NOT RENTAL REVENUE)');
-      expect(pdfString).toContain('EUR 6000.00');
+      expect(pdfString).toContain('EUR 6,000.00');
       expect(pdfString).toContain('NOT rental income');
 
       // Embedded Image
@@ -254,7 +254,7 @@ describe('LUXUAR Luxury PDF Generator', () => {
       expect(pdfString).toContain('/Count 1');
       expect(pdfString).toContain('(INV-DISC-01)');
       expect(pdfString).toContain('VIPAUTUMN');
-      expect(pdfString).toContain('EUR 6350.00');
+      expect(pdfString).toContain('EUR 6,350.00');
       expect(pdfString).toContain('(Page 1 of 1)');
       expect(pdfString).toContain('%%EOF');
     });
@@ -277,7 +277,7 @@ describe('LUXUAR Luxury PDF Generator', () => {
       expect(pdfString).toContain('/Count 1');
       expect(pdfString).toContain('(OFFICIAL PAYMENT RECEIPT)');
       expect(pdfString).toContain('(Sophia Laurent)');
-      expect(pdfString).toContain('EUR 4500.00');
+      expect(pdfString).toContain('EUR 4,500.00');
       expect(pdfString).toContain('(TREASURY)');
       expect(pdfString).toContain('(RECONCILED)');
       expect(pdfString).toContain('(Page 1 of 1)');
@@ -364,9 +364,9 @@ describe('LUXUAR Luxury PDF Generator', () => {
       expect(pdfString).toContain('REC-2026-000042-7F9C');
       expect(pdfString).toContain('alexander.vance@atelier-private.hu');
       expect(pdfString).toContain('ATELIER10');
-      expect(pdfString).toContain('EUR 4500.00');
-      expect(pdfString).toContain('EUR 6000.00');
-      expect(pdfString).toContain('(HELD: EUR 6000.00)');
+      expect(pdfString).toContain('EUR 4,500.00');
+      expect(pdfString).toContain('EUR 6,000.00');
+      expect(pdfString).toContain('(HELD: EUR 6,000.00)');
       expect(pdfString).toContain('(SETTLED & RECONCILED)');
       expect(pdfString).toContain('/XObject << /Im1 7 0 R /Im2 9 0 R >>');
       expect(pdfString).toContain('(Page 1 of 1)');
@@ -395,9 +395,9 @@ describe('LUXUAR Luxury PDF Generator', () => {
 
       const pdfString = pdf.toString('latin1');
       expect(pdfString).toContain('(PARTIAL SETTLEMENT)');
-      expect(pdfString).toContain('EUR 1500.00');
+      expect(pdfString).toContain('EUR 1,500.00');
       expect(pdfString).toContain('(Balance Due)');
-      expect(pdfString).toContain('EUR 3000.00');
+      expect(pdfString).toContain('EUR 3,000.00');
       expect(pdfString).toContain('(PENDING ESCROW)');
     });
 
@@ -438,8 +438,8 @@ describe('LUXUAR Luxury PDF Generator', () => {
       expect(pdfString).toContain('(HELD IN ESCROW)');
       expect(pdfString).toContain('(NON-REVENUE GUARANTEE)');
       expect(pdfString).toContain('EUR 0.00 \\(Exempt Escrow\\)');
-      expect(pdfString).toContain('EUR 6000.00');
-      expect(pdfString).toContain('EUR 540000.00');
+      expect(pdfString).toContain('EUR 6,000.00');
+      expect(pdfString).toContain('EUR 540,000.00');
       expect(pdfString).toContain('(ESCROW VERIFIED)');
       expect(pdfString).toContain('(Page 1 of 1)');
     });
@@ -470,7 +470,7 @@ describe('LUXUAR Luxury PDF Generator', () => {
       expect(pdfString).toContain('(DEPOSIT REFUND RECEIPT)');
       expect(pdfString).toContain('(PARTIAL REFUND SETTLED)');
       expect(pdfString).toContain('(Net Refunded to Client)');
-      expect(pdfString).toContain('EUR 9250.00');
+      expect(pdfString).toContain('EUR 9,250.00');
       expect(pdfString).toContain('-EUR 750.00');
       expect(pdfString).toContain('Front carbon splitter scuff refinishing');
     });

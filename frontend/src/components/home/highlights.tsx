@@ -4,8 +4,7 @@ import Link from 'next/link';
 
 import {
   useEffect,
-  useState,
-} from 'react';
+  useState, type CSSProperties } from 'react';
 
 import type {
   VehicleItem,
@@ -49,21 +48,54 @@ function isVehicle(value: unknown): value is VehicleItem {
   );
 }
 
-function ShowcaseCard({
+/**
+ * Voiture en vitrine. La première occupe toute la largeur, avec son nom
+ * en très grand derrière elle ; les autres reprennent la même mise en scène.
+ */
+function StageCard({
   vehicle,
   rank,
+  featured = false,
 }: {
   vehicle: VehicleItem;
   rank?: number;
+  featured?: boolean;
 }) {
   const bookingCount = vehicle.reservationCount ?? 0;
+  // La taille du nom s'adapte à sa longueur pour toujours tenir sur une ligne.
+  const nameStyle = {
+    '--chars': Math.max(vehicle.modelName.length, 6),
+  } as CSSProperties;
 
   return (
     <Link
       href={`/vehicles/${vehicle.id}`}
-      className={styles.card}
+      className={featured ? `${styles.stage} ${styles.stageFeatured}` : styles.stage}
     >
-      <div className={styles.media}>
+      <div className={styles.stageTop}>
+        <span className={styles.stageRank}>
+          {rank !== undefined && bookingCount > 0
+            ? `No. ${rank}${bookingCount > 1 ? ` · ${bookingCount} bookings` : ''}`
+            : ''}
+        </span>
+        {vehicle.isLimited && vehicle.editionSize ? (
+          <span>One of {vehicle.editionSize}</span>
+        ) : null}
+      </div>
+
+      <div className={styles.stageName}>
+        <span className={styles.stageBrand}>
+          <VehicleBrandLogo
+            brandName={vehicle.brandName}
+            brandLogoUrl={vehicle.brandLogoUrl}
+            size={featured ? 30 : 22}
+          />
+          {vehicle.brandName}
+        </span>
+        <h3 style={nameStyle}>{vehicle.modelName}</h3>
+      </div>
+
+      <div className={styles.stagePhoto}>
         <VehicleThumbnail
           imageUrl={vehicle.imageUrl}
           brandName={vehicle.brandName}
@@ -71,57 +103,34 @@ function ShowcaseCard({
           variant="card"
           fillContainer
         />
-
-        {vehicle.isLimited && (
-          <span className={styles.badge}>
-            Limited
-            {vehicle.editionSize
-              ? ` · ${vehicle.editionSize} units`
-              : ''}
-          </span>
-        )}
-
-        {!vehicle.isLimited && vehicle.isSpecial && (
-          <span className={styles.badge}>
-            Special edition
-          </span>
-        )}
-
-        {rank !== undefined && bookingCount > 0 && (
-          <span className={styles.requestBadge}>
-            #{rank} · {bookingCount}{' '}
-            {bookingCount === 1 ? 'booking' : 'bookings'}
-          </span>
-        )}
       </div>
 
-      <div className={styles.body}>
-        <span className={styles.brand} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <VehicleBrandLogo
-            brandName={vehicle.brandName}
-            brandLogoUrl={vehicle.brandLogoUrl}
-            size={18}
-          />
-          <span>{vehicle.brandName}</span>
-        </span>
-
-        <h3 className={styles.modelName}>{vehicle.modelName}</h3>
-
-        <div className={styles.specChips}>
-          <span>{vehicle.powerHp} HP</span>
+      <div className={styles.stageFooter}>
+        <dl className={styles.stageSpecs}>
+          <div>
+            <dt>Power</dt>
+            <dd>{vehicle.powerHp} HP</dd>
+          </div>
           {vehicle.acceleration0To100 != null && (
-            <span>{Number(vehicle.acceleration0To100).toFixed(1)}s 0–100</span>
+            <div>
+              <dt>0–100 km/h</dt>
+              <dd>{Number(vehicle.acceleration0To100).toFixed(1)} s</dd>
+            </div>
           )}
-          <span>{formatLabel(vehicle.fuelType).replace(/_/g, ' ')}</span>
-        </div>
+          <div>
+            <dt>Engine</dt>
+            <dd>{formatLabel(vehicle.fuelType).replace(/_/g, ' ')}</dd>
+          </div>
+        </dl>
 
-        <div className={styles.meta}>
+        <div className={styles.stageOffer}>
           <span className={styles.price}>
             <Price value={vehicle.dailyPrice} />
             <small> / day</small>
           </span>
-
-          <span className={styles.arrow}>↗</span>
+          <span className={styles.stageAction}>
+            {featured ? 'View this car' : 'View'} <span aria-hidden="true">↗</span>
+          </span>
         </div>
       </div>
     </Link>
@@ -263,12 +272,13 @@ export default function HomeHighlights({
             </Link>
           </header>
 
-          <div className={styles.grid}>
+          <div className={styles.stageGrid}>
             {mostRented.map((vehicle, index) => (
-              <ShowcaseCard
+              <StageCard
                 key={vehicle.id}
                 vehicle={vehicle}
                 rank={hasBookings ? index + 1 : undefined}
+                featured={index === 0}
               />
             ))}
           </div>
@@ -296,9 +306,9 @@ export default function HomeHighlights({
               </Link>
             </header>
 
-            <div className={styles.grid}>
+            <div className={styles.stageTrio}>
               {limited.map((vehicle) => (
-                <ShowcaseCard
+                <StageCard
                   key={vehicle.id}
                   vehicle={vehicle}
                 />

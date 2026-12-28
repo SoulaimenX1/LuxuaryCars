@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { ArrowUpRight, Clock, Mail, MapPin, Phone } from 'lucide-react';
 
 import { SITE_CONTACT } from '@/lib/site-contact';
+import { getSiteSettings } from '@/lib/site-settings';
+import { openingHoursLabel, phoneHref } from '@/lib/site-settings-types';
 
 import styles from './contact.module.css';
 
@@ -19,7 +21,9 @@ export const metadata: Metadata = {
         'Contact LUXURY CARS in Budapest, Hungary — telephone, email, opening hours and our showroom.',
 };
 
-export default function ContactPage() {
+export default async function ContactPage() {
+    const settings = await getSiteSettings();
+
     return (
         <main className={styles.page}>
 
@@ -90,9 +94,9 @@ export default function ContactPage() {
                         <p className={styles.cardBody}>
                             <a
                                 className={styles.inlineLink}
-                                href={`tel:${SITE_CONTACT.phoneHref}`}
+                                href={`tel:${phoneHref(settings.supportPhone)}`}
                             >
-                                {SITE_CONTACT.phone}
+                                {settings.supportPhone}
                             </a>
                         </p>
                     </article>
@@ -112,9 +116,9 @@ export default function ContactPage() {
                         <p className={styles.cardBody}>
                             <a
                                 className={styles.inlineLink}
-                                href={`mailto:${SITE_CONTACT.email}`}
+                                href={`mailto:${settings.supportEmail}`}
                             >
-                                {SITE_CONTACT.email}
+                                {settings.supportEmail}
                             </a>
                         </p>
                     </article>
@@ -129,7 +133,7 @@ export default function ContactPage() {
                             </span>
                         </div>
 
-                        <h2>{SITE_CONTACT.hours}</h2>
+                        <h2>{openingHoursLabel(settings)}</h2>
                     </article>
 
                 </div>

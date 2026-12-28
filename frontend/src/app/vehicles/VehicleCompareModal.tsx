@@ -1,31 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import {
-  Cog,
-  Euro,
-  Fuel,
-  Gauge,
-  Shield,
-  Timer,
-  Users,
-  X,
-  Zap,
-} from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Check, X } from 'lucide-react';
+import type { CSSProperties, ReactNode } from 'react';
 import { AppModal } from '@/components/ui';
 import { Price } from '@/components/currency-provider';
 import { VehicleBrandLogo } from '@/components/vehicles/VehicleBrandLogo';
 import { VehicleThumbnail } from '@/components/vehicles/VehicleThumbnail';
 import { formatLabel } from '@/lib/format';
 import type { VehicleItem } from '@/lib/catalog-types';
-import styles from './vehicles.module.css';
+import styles from './fleet-modals.module.css';
 
 type CompareDirection = 'high' | 'low';
 
 interface CompareRow {
   label: string;
-  icon: ReactNode;
   cell: (vehicle: VehicleItem) => ReactNode;
   value?: (vehicle: VehicleItem) => number | null;
   better?: CompareDirection;
@@ -45,36 +34,29 @@ function formatSpec(value: string): string {
 
 const compareRows: CompareRow[] = [
   {
-    label: 'Daily rate',
-    icon: <Euro size={16} strokeWidth={1.6} className={styles.compareRowIcon} aria-hidden="true" />,
+    label: 'Price per day',
     cell: (vehicle) => <Price value={vehicle.dailyPrice} />,
     value: (vehicle) => toNumber(vehicle.dailyPrice),
     better: 'low',
   },
   {
-    label: 'Security deposit',
-    icon: <Shield size={16} strokeWidth={1.6} className={styles.compareRowIcon} aria-hidden="true" />,
+    label: 'Refundable deposit',
     cell: (vehicle) => <Price value={vehicle.securityDeposit} />,
     value: (vehicle) => toNumber(vehicle.securityDeposit),
     better: 'low',
   },
   {
     label: 'Insured value',
-    icon: <Euro size={16} strokeWidth={1.6} className={styles.compareRowIcon} aria-hidden="true" />,
     cell: (vehicle) => <Price value={vehicle.vehicleValue} />,
-    value: (vehicle) => toNumber(vehicle.vehicleValue),
-    better: 'high',
   },
   {
     label: 'Power',
-    icon: <Zap size={16} strokeWidth={1.6} className={styles.compareRowIcon} aria-hidden="true" />,
-    cell: (vehicle) => `${vehicle.powerHp} HP`,
+    cell: (vehicle) => `${vehicle.powerHp} hp`,
     value: (vehicle) => toNumber(vehicle.powerHp),
     better: 'high',
   },
   {
     label: '0–100 km/h',
-    icon: <Timer size={16} strokeWidth={1.6} className={styles.compareRowIcon} aria-hidden="true" />,
     cell: (vehicle) =>
       vehicle.acceleration0To100 != null
         ? `${Number(vehicle.acceleration0To100).toFixed(1)} s`
@@ -84,7 +66,6 @@ const compareRows: CompareRow[] = [
   },
   {
     label: 'Top speed',
-    icon: <Gauge size={16} strokeWidth={1.6} className={styles.compareRowIcon} aria-hidden="true" />,
     cell: (vehicle) =>
       vehicle.topSpeedKmh != null ? `${vehicle.topSpeedKmh} km/h` : '—',
     value: (vehicle) => toNumber(vehicle.topSpeedKmh),
@@ -92,47 +73,40 @@ const compareRows: CompareRow[] = [
   },
   {
     label: 'Torque',
-    icon: <Gauge size={16} strokeWidth={1.6} className={styles.compareRowIcon} aria-hidden="true" />,
     cell: (vehicle) => (vehicle.torqueNm != null ? `${vehicle.torqueNm} Nm` : '—'),
     value: (vehicle) => toNumber(vehicle.torqueNm),
     better: 'high',
   },
   {
     label: 'Seats',
-    icon: <Users size={16} strokeWidth={1.6} className={styles.compareRowIcon} aria-hidden="true" />,
-    cell: (vehicle) => `${vehicle.seats} ${vehicle.seats === 1 ? 'Seat' : 'Seats'}`,
+    cell: (vehicle) => String(vehicle.seats),
     value: (vehicle) => toNumber(vehicle.seats),
     better: 'high',
   },
   {
     label: 'Engine',
-    icon: <Cog size={16} strokeWidth={1.6} className={styles.compareRowIcon} aria-hidden="true" />,
     cell: (vehicle) => vehicle.engine?.trim() || '—',
   },
   {
     label: 'Transmission',
-    icon: <Cog size={16} strokeWidth={1.6} className={styles.compareRowIcon} aria-hidden="true" />,
     cell: (vehicle) => formatSpec(vehicle.transmission),
   },
   {
-    label: 'Fuel type',
-    icon: <Fuel size={16} strokeWidth={1.6} className={styles.compareRowIcon} aria-hidden="true" />,
+    label: 'Fuel',
     cell: (vehicle) => formatSpec(vehicle.fuelType),
   },
 ];
 
-function bestCompareIndex(
+/** Best value of a row, or null when the cars are equal. Ties are all marked. */
+function bestValue(
   values: (number | null)[],
   direction: CompareDirection,
-): number {
+): number | null {
   const numeric = values.filter((value): value is number => value !== null);
-
   if (numeric.length < 2 || numeric.every((value) => value === numeric[0])) {
-    return -1;
+    return null;
   }
-
-  const best = direction === 'high' ? Math.max(...numeric) : Math.min(...numeric);
-  return values.findIndex((value) => value === best);
+  return direction === 'high' ? Math.max(...numeric) : Math.min(...numeric);
 }
 
 interface VehicleCompareModalProps {
@@ -161,24 +135,26 @@ export default function VehicleCompareModal({
       open={open}
       onClose={onClose}
       size="fullscreen"
-      eyebrow="MAISON COMPARISON STUDIO"
-      title={`Compare ${vehicles.length} ${vehicles.length === 1 ? 'vehicle' : 'vehicles'}`}
+      title="Compare cars"
       description={
         vehicles.length < 2
-          ? 'Select at least one more vehicle from the fleet to highlight best-in-class metrics.'
-          : 'Highlighted values indicate the strongest performance or most favourable rate per specification.'
+          ? 'Add at least one more car to see how they differ.'
+          : undefined
       }
       footer={
-        <div className={styles.compareModalFooter}>
-          {vehicles.length > 1 && (
-            <p className={styles.compareLegend}>
-              <span aria-hidden="true">✓</span> Best value / strongest specification
-            </p>
-          )}
-          <div className={styles.compareFooterActions}>
+        <div className={styles.footer}>
+          <p className={styles.legend}>
+            {vehicles.length > 1 && (
+              <>
+                <Check size={16} strokeWidth={1.75} aria-hidden="true" />
+                Best of your selection
+              </>
+            )}
+          </p>
+          <div className={styles.actions}>
             <button
               type="button"
-              className={styles.modalActionBtn}
+              className={styles.tool}
               onClick={() => {
                 onClearAll();
                 onClose();
@@ -186,61 +162,50 @@ export default function VehicleCompareModal({
             >
               Clear selection
             </button>
-            <button
-              type="button"
-              className={styles.modalPrimaryBtn}
-              onClick={onClose}
-            >
-              Back to fleet
+            <button type="button" className={styles.secondary} onClick={onClose}>
+              Back to the fleet
             </button>
           </div>
         </div>
       }
     >
-      <div className={styles.compareScroll}>
-        <table className={styles.compareTable}>
+      <div className={styles.scroll} tabIndex={0} role="region" aria-label="Comparison table">
+        <table
+          className={styles.table}
+          style={{ '--cars': vehicles.length } as CSSProperties}
+        >
           <thead>
             <tr>
-              <th scope="col" className={styles.compareSpecCol}>
-                Specification
-              </th>
+              <td className={styles.labelCol} />
               {vehicles.map((vehicle) => (
-                <th key={vehicle.id} scope="col" className={styles.compareVehicleCol}>
-                  <div className={styles.compareVehicleHead}>
+                <th key={vehicle.id} scope="col">
+                  <div className={styles.car}>
                     <button
                       type="button"
-                      className={styles.compareRemoveColBtn}
+                      className={styles.remove}
                       aria-label={`Remove ${vehicle.brandName} ${vehicle.modelName} from comparison`}
                       onClick={() => onRemoveVehicle(vehicle.id)}
                     >
-                      <X size={14} aria-hidden="true" />
+                      <X size={16} strokeWidth={1.5} aria-hidden="true" />
                     </button>
-
-                    <div className={styles.compareThumbBox}>
+                    <span className={styles.brand}>
+                      <VehicleBrandLogo
+                        brandName={vehicle.brandName}
+                        brandLogoUrl={vehicle.brandLogoUrl}
+                        size={18}
+                      />
+                      {vehicle.brandName}
+                    </span>
+                    <span className={styles.carModel}>{vehicle.modelName}</span>
+                    <div className={styles.carPhoto}>
                       <VehicleThumbnail
                         imageUrl={vehicle.imageUrl}
                         brandName={vehicle.brandName}
                         modelName={vehicle.modelName}
                         variant="card"
                         fillContainer
+                        optimized
                       />
-                    </div>
-
-                    <div className={styles.compareVehicleIdentity}>
-                      <span className={styles.compareVehicleBrand}>
-                        <VehicleBrandLogo
-                          brandName={vehicle.brandName}
-                          brandLogoUrl={vehicle.brandLogoUrl}
-                          size={16}
-                        />
-                        <span>{vehicle.brandName}</span>
-                      </span>
-                      <strong className={styles.compareVehicleModel}>
-                        {vehicle.modelName}
-                      </strong>
-                      <small className={styles.compareVehicleMeta}>
-                        {vehicle.manufactureYear} · {vehicle.categoryName}
-                      </small>
                     </div>
                   </div>
                 </th>
@@ -250,60 +215,53 @@ export default function VehicleCompareModal({
 
           <tbody>
             {compareRows.map((row) => {
-              const values = vehicles.map((vehicle) =>
-                row.value ? row.value(vehicle) : null,
-              );
-              const best = row.better ? bestCompareIndex(values, row.better) : -1;
+              const values = vehicles.map((vehicle) => row.value?.(vehicle) ?? null);
+              const best = row.better ? bestValue(values, row.better) : null;
 
               return (
                 <tr key={row.label}>
-                  <th scope="row">
-                    <div className={styles.compareLabelWrap}>
-                      {row.icon}
-                      <span>{row.label}</span>
-                    </div>
+                  <th scope="row" className={styles.labelCol}>
+                    {row.label}
                   </th>
-                  {vehicles.map((vehicle, index) => (
-                    <td
-                      key={vehicle.id}
-                      className={index === best ? styles.compareBest : undefined}
-                      title={index === best ? 'Best in selection' : undefined}
-                    >
-                      {row.cell(vehicle)}
-                    </td>
-                  ))}
+                  {vehicles.map((vehicle, index) => {
+                    const isBest = best !== null && values[index] === best;
+                    return (
+                      <td key={vehicle.id} className={isBest ? styles.best : undefined}>
+                        {row.cell(vehicle)}
+                        {isBest && (
+                          <Check size={16} strokeWidth={1.75} role="img" aria-label="Best" />
+                        )}
+                      </td>
+                    );
+                  })}
                 </tr>
               );
             })}
 
-            <tr className={styles.compareActionRow}>
-              <th scope="row">
-                <div className={styles.compareLabelWrap}>
-                  <span>Action</span>
-                </div>
-              </th>
+            <tr className={styles.actionRow}>
+              <td className={styles.labelCol} />
               {vehicles.map((vehicle) => (
                 <td key={vehicle.id}>
-                  <div className={styles.compareCellActions}>
-                    <Link
-                      href={
-                        isAdminUser
-                          ? `/vehicles/${encodeURIComponent(vehicle.id)}`
-                          : `/vehicles/${encodeURIComponent(vehicle.id)}/reserve${dateQuerySuffix}`
-                      }
-                      className={styles.compareReserveLink}
-                      onClick={onClose}
-                    >
-                      {isAdminUser ? 'View vehicle →' : 'Reserve →'}
-                    </Link>
+                  <Link
+                    href={
+                      isAdminUser
+                        ? `/vehicles/${encodeURIComponent(vehicle.id)}`
+                        : `/vehicles/${encodeURIComponent(vehicle.id)}/reserve${dateQuerySuffix}`
+                    }
+                    className={styles.primary}
+                    onClick={onClose}
+                  >
+                    {isAdminUser ? 'View this car' : 'Reserve'}
+                  </Link>
+                  {!isAdminUser && (
                     <Link
                       href={`/vehicles/${encodeURIComponent(vehicle.id)}${dateQuerySuffix}`}
-                      className={styles.compareDossierLink}
+                      className={styles.textLink}
                       onClick={onClose}
                     >
-                      Full details
+                      See all details
                     </Link>
-                  </div>
+                  )}
                 </td>
               ))}
             </tr>

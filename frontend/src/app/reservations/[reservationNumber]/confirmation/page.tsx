@@ -1,5 +1,7 @@
 'use client';
 
+import { useSiteSettings } from '@/components/site-settings-provider';
+import { paymentWindow } from '@/lib/site-settings-types';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -53,6 +55,7 @@ function formatInstant(value: string, timeZone: string): string {
 }
 
 export default function ConfirmationPage() {
+  const settings = useSiteSettings();
   const params = useParams<{ reservationNumber: string }>();
   const number = decodeURIComponent(params.reservationNumber ?? '').toUpperCase();
 
@@ -196,7 +199,7 @@ export default function ConfirmationPage() {
         <span className={styles.badge}>Reservation received · Pending Review</span>
         <h1 className={styles.title}>Thank you, your reservation request is received</h1>
         <p className={styles.lead}>
-          Your request has been submitted to LUXURY CARS concierge team for priority verification. Once reviewed and approved, you will receive an official payment invitation via email with a guaranteed 24-hour payment window to settle your rental and refundable security deposit securely via Stripe Checkout.
+          Your request has been submitted to LUXURY CARS concierge team for priority verification. Once reviewed and approved, you will receive an official payment invitation via email and have {paymentWindow(settings)} to settle your rental and refundable security deposit securely via Stripe Checkout.
         </p>
 
         <div className={styles.reference}>

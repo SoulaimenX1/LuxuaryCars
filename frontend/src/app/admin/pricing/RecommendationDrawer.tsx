@@ -47,7 +47,9 @@ export default function RecommendationDrawer({
   existingRules,
 }: RecommendationDrawerProps) {
   const toast = useToast();
-  const { ensureVerified } = useAdminStepUp();
+  const { ensureVerified, adminSessionState } = useAdminStepUp();
+  const canSimulate = adminSessionState === 'ADMIN_VERIFIED';
+  const canSimulateRef = useRef<boolean>(canSimulate);
   const drawerRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const debounceTimerRef = useRef<number | null>(null);
@@ -136,6 +138,10 @@ export default function RecommendationDrawer({
   }, [recommendation]);
 
   useEffect(() => {
+    canSimulateRef.current = canSimulate;
+  }, [canSimulate]);
+
+  useEffect(() => {
     if (!open || !recommendation) {
       isSimActiveRef.current = false;
       simSeqRef.current += 1;
@@ -148,6 +154,12 @@ export default function RecommendationDrawer({
     const initialPrice = resolvePrimarySuggestedPrice(recommendation);
     const defaultStart = new Date().toISOString().slice(0, 10);
     const timer = window.setTimeout(() => {
+      // View-only: just show the suggestion, without asking for verification.
+      if (!canSimulateRef.current) {
+        setSimResult(null);
+        setSimLoading(false);
+        return;
+      }
       setSimLoading(true);
       void runSimulation(recommendation, initialPrice, 3, defaultStart);
     }, 0);
@@ -321,7 +333,8 @@ export default function RecommendationDrawer({
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reason: adminReason.trim() || 'Dismissed by administrator' }),
+          // The text field justifies an approval, so it is not a dismissal reason.
+          body: JSON.stringify({ reason: 'Dismissed by administrator' }),
         },
       );
 
@@ -608,6 +621,13 @@ export default function RecommendationDrawer({
                 {!isValidPrice
                   ? 'Daily price must be between €50 and €50,000.'
                   : `Adjustment (${variancePct}%) exceeds the ±50% safety guardrail around €${formatAdminNumber(currentPrice)}/day.`}
+              </p>
+            )}
+
+            {!canSimulate && !simLoading && !simResult && (
+              <p className={styles.simLoadingRow}>
+                You are viewing only. Change the price or the duration to verify your identity and
+                see the calculation.
               </p>
             )}
 

@@ -22,36 +22,6 @@
    EN-TÊTE DE PAGE
    ============================================================== */
 
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--gold-text);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 2.2px;
-  text-transform: uppercase;
-}
-
-.eyebrow::before {
-  content: '';
-  flex-shrink: 0;
-  width: 26px;
-  height: 1px;
-  background: var(--gold-rule-strong);
-}
-
-.eyebrow a {
-  color: inherit;
-  text-decoration: none;
-  transition: color 0.2s ease;
-}
-
-.eyebrow a:hover {
-  color: var(--ink);
-  text-decoration: underline;
-}
-
 /* ==============================================================
    MESSAGES
    ============================================================== */
@@ -1359,136 +1329,14 @@
   font-family: var(--font-newsreader, var(--serif), Georgia, serif);
 }
 
-.fleetKpiGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 12px;
-}
-
-.fleetKpiCard {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 14px 16px;
-  background: var(--surface-mirror, var(--surface));
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel, 6px);
-  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-soft);
-  text-align: left;
-}
-
-button.fleetKpiCard {
-  cursor: pointer;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
-}
-
-button.fleetKpiCard:hover {
-  border-color: var(--champagne-line);
-  transform: translateY(-1px);
-  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-elevated);
-}
-
-.fleetKpiCardSelected {
-  border-color: var(--gold-text);
-  box-shadow: inset 0 2px 0 var(--gold-text), var(--mirror-glow);
-}
-
-.fleetKpiCardRetired {
-  border-color: rgba(113, 113, 122, 0.35);
-}
-
-.fleetKpiIconRetired {
-  background: rgba(113, 113, 122, 0.14);
-  color: var(--muted);
-}
-
-.fleetKpiCardActive {
-  border-color: var(--admin-success-line, rgba(22, 163, 74, 0.28));
-}
-
-.fleetKpiCardMaintenance {
-  border-color: var(--admin-warning-line, rgba(217, 119, 6, 0.3));
-}
-
-.fleetKpiCardInactive {
-  border-color: rgba(148, 163, 184, 0.32);
-}
-
-.fleetKpiTop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.fleetKpiLabel {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
-.fleetKpiIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-control, 4px);
-  border: 1px solid var(--champagne-line);
-  background: var(--champagne-soft);
-  color: var(--gold-text);
-}
-
-.fleetKpiIconActive {
-  border-color: var(--admin-success-border);
-  background: var(--admin-success-bg);
-  color: var(--admin-success-ink);
-}
-
-.fleetKpiIconMaintenance {
-  border-color: var(--admin-warning-border);
-  background: var(--admin-warning-bg);
-  color: var(--admin-warning-ink);
-}
-
-.fleetKpiIconInactive {
-  border-color: var(--line);
-  background: var(--surface-field, rgba(148, 163, 184, 0.15));
-  color: var(--muted);
-}
-
-.fleetKpiValue {
-  font-family: var(--font-manrope, var(--sans));
-  font-size: 24px;
-  font-weight: 700;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums lining-nums;
-  font-feature-settings: "lnum" 1, "tnum" 1;
-  line-height: 1.1;
-}
-
 .fleetKpiMeta {
   font-size: 11.5px;
   color: var(--muted);
 }
 
-@media (max-width: 960px) {
-  .fleetKpiGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 520px) {
   .fleetHeader {
     padding: 14px;
-  }
-  .fleetKpiGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
   }
 }
 
@@ -3284,49 +3132,6 @@ button.fleetKpiCard:hover {
 /* ==============================================================
    ATELIER FORMS — 5-SECTION ARCHITECTURE & SUB-NAV
    ============================================================== */
-
-.formsModeSwitcher {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--surface-mirror, var(--surface));
-  padding: 5px;
-  border-radius: var(--radius-panel);
-  margin-bottom: 22px;
-  border: 1px solid var(--line);
-  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-soft);
-  flex-wrap: wrap;
-}
-
-.formsModeBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 38px;
-  padding: 0 16px;
-  border-radius: var(--radius-control);
-  background: transparent;
-  border: 1px solid transparent;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--muted);
-  cursor: pointer;
-  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.formsModeBtn:hover {
-  color: var(--ink);
-  background: var(--champagne-soft);
-}
-
-.formsModeBtnActive,
-.formsModeBtnActive:hover {
-  background-color: var(--champagne);
-  background-image: var(--gold-metal);
-  border-color: var(--champagne-line);
-  color: var(--on-accent, #070709);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), var(--shadow-subtle);
-}
 
 .formsSectionCard {
   background: var(--surface-mirror, var(--surface));

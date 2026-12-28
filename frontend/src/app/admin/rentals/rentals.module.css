@@ -26,30 +26,6 @@
   flex-wrap: wrap;
 }
 
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--sans);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--gold-text);
-  margin-bottom: 8px;
-}
-
-.eyebrow a {
-  color: inherit;
-  text-decoration: none;
-  transition: color 0.16s ease;
-}
-
-.eyebrow a:hover {
-  color: var(--ink);
-  text-decoration: underline;
-}
-
 .title {
   font-family: var(--font-newsreader, var(--serif));
   font-size: clamp(28px, 3vw, 36px);
@@ -137,7 +113,7 @@
 
 .summaryGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 20px;
   margin-bottom: 32px;
 }
@@ -264,39 +240,6 @@
 .searchInput:focus {
   border-color: var(--admin-filter-border-focus);
   box-shadow: 0 0 0 1px var(--admin-filter-border-focus);
-}
-
-.filterPills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.pill {
-  height: 42px;
-  padding: 0 16px;
-  background: var(--admin-filter-bg);
-  border: 1px solid var(--admin-filter-border);
-  border-radius: var(--admin-filter-radius, 4px);
-  color: var(--muted-text, var(--admin-filter-placeholder));
-  font-size: 12.5px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums lining-nums;
-  cursor: pointer;
-  transition: background-color var(--dur-1) var(--ease-lux), border-color var(--dur-1) var(--ease-lux), color var(--dur-1) var(--ease-lux), opacity var(--dur-1) var(--ease-lux), transform var(--dur-1) var(--ease-lux), box-shadow var(--dur-1) var(--ease-lux);
-}
-
-.pill:hover {
-  color: var(--admin-filter-text);
-  border-color: var(--admin-filter-border-focus);
-}
-
-.pillActive {
-  background: var(--champagne-soft);
-  color: var(--gold-text);
-  border-color: var(--champagne);
-  font-weight: 700;
-  box-shadow: inset 0 1px 0 var(--surface-highlight);
 }
 
 .rentalList {

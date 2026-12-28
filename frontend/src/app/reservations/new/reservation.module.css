@@ -228,29 +228,9 @@
 }
 
 .button {
+  composes: primary from '../../../styles/lux-buttons.module.css';
   margin-top: 22px;
   min-height: 54px;
-  border: 1px solid var(--champagne);
-  background: var(--champagne);
-  color: var(--noir);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.6px;
-  cursor: pointer;
-  transition:
-    background 0.2s ease,
-    border-color 0.2s ease;
-}
-
-.button:hover:not(:disabled) {
-  background: var(--noir);
-  border-color: var(--noir);
-  color: var(--champagne-3);
-}
-
-.button:disabled {
-  opacity: 0.6;
-  cursor: wait;
 }
 
 .primaryLink {
@@ -312,7 +292,7 @@
 /* MAISON — Réservation client, finition des champs et surfaces. */
 .title { font-family: var(--serif); font-weight: 400; letter-spacing: -.035em; }
 .card { border-radius: var(--radius-card); box-shadow: var(--shadow-soft); }
-.field input, .field select, .details textarea, .primaryLink, .button { border-radius: var(--radius-field); }
+.field input, .field select, .details textarea, .primaryLink { border-radius: var(--radius-field); }
 
 /* Récapitulatif premium : mêmes surfaces de confiance en clair et sombre. */
 .card, .success { border-color:var(--panel-border); box-shadow:var(--shadow-soft); }
@@ -350,7 +330,6 @@ html[data-theme="dark"] .card, html[data-theme="dark"] .success { background:var
 .details dt { color: var(--gold-text); font-size: 11px; letter-spacing: .1em; }
 .error { border-radius: var(--radius-field); }
 .notice { color: var(--muted-text); }
-.button { border-radius: var(--radius-button); box-shadow: var(--button-shadow); }
 .textarea { border-radius: var(--radius-field); }
 .premiumOptions h3, .locationSection h3, .card h2, .success h2 { letter-spacing: -.03em; }
 
@@ -398,28 +377,6 @@ html[data-theme="dark"] .card, html[data-theme="dark"] .success { background:var
   border-radius: var(--radius-card);
 }
 
-.button {
-  position: relative;
-  overflow: hidden;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  font-size: 12px;
-}
-
-.button::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: var(--sheen);
-  transform: translateX(-140%);
-  transition: transform .75s ease;
-}
-
-.button:hover:not(:disabled)::after {
-  transform: translateX(140%);
-}
-
 .premiumCheck {
   border-radius: var(--radius-card);
   transition: border-color .25s ease, background .25s ease;
@@ -439,8 +396,4 @@ html[data-theme="dark"] .card, html[data-theme="dark"] .success { background:var
 
 .primaryLink {
   border-bottom-color: var(--gold-text);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .button::after { transition: none !important; }
 }

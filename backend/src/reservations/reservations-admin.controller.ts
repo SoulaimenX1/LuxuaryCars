@@ -220,9 +220,12 @@ export class ReservationsAdminController {
 
         @Req()
         request: AuthenticatedRequest,
+
+        @Body('licenceChecked')
+        licenceChecked?: unknown,
     ) {
         const adminId = request.user.id;
-        const reservation = await this.adminService.approveReservation(reservationNumber, adminId);
+        const reservation = await this.adminService.approveReservation(reservationNumber, adminId, licenceChecked === true);
         await this.inbox.safelyNotify('awaiting_payment', reservation);
         return reservation;
     }
@@ -242,12 +245,15 @@ export class ReservationsAdminController {
 
         @Req()
         request: AuthenticatedRequest,
+
+        @Body('licenceChecked')
+        licenceChecked?: unknown,
     ) {
         // Récupérer l'identifiant administrateur.
         const adminId = request.user.id;
 
         // Si la réservation est en attente, l'approbation la passe en awaiting_payment
-        const reservation = await this.adminService.approveReservation(reservationNumber, adminId);
+        const reservation = await this.adminService.approveReservation(reservationNumber, adminId, licenceChecked === true);
         await this.inbox.safelyNotify('awaiting_payment', reservation);
         return reservation;
     }

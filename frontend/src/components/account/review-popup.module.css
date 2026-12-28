@@ -245,9 +245,14 @@
   margin-top: 4px;
 }
 
-.skip,
-.later,
 .submit {
+  composes: primary from '../../styles/lux-buttons.module.css';
+  min-height: 46px;
+  padding: 0 20px;
+}
+
+.skip,
+.later {
   min-height: 46px;
   padding: 0 20px;
   border: 1px solid var(--line);
@@ -287,30 +292,8 @@
   background: var(--champagne-soft);
 }
 
-.submit {
-  border-color: var(--champagne);
-  background: var(--champagne);
-  color: var(--on-accent);
-}
-
-.submit:hover:not(:disabled) {
-  background: var(--ink);
-  color: var(--ivory);
-  border-color: var(--ink);
-}
-
-.submit:active:not(:disabled) {
-  transform: translateY(0);
-}
-
-.submit:disabled {
-  opacity: 0.6;
-  cursor: progress;
-}
-
 .skip:focus-visible,
-.later:focus-visible,
-.submit:focus-visible {
+.later:focus-visible {
   outline: 2px solid var(--champagne-2);
   outline-offset: 2px;
 }
@@ -353,9 +336,13 @@
     flex-direction: column-reverse;
   }
 
-  .skip,
-  .later,
   .submit {
+    width: 100%;
+    margin-right: 0;
+  }
+
+  .skip,
+  .later {
     width: 100%;
     margin-right: 0;
   }

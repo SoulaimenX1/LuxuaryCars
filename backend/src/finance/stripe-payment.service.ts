@@ -1,3 +1,5 @@
+import { recordFinanceAudit } from './finance-ledger.queries.js';
+import { loadPlatformRules, paymentDeadlineFrom } from '../settings/platform-rules.js';
 import {
     BadRequestException,
     ConflictException,
@@ -89,7 +91,7 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
         if (this.expirationTimer.unref) {
             this.expirationTimer.unref();
         }
-        this.logger.log('Automatic 24-hour payment expiration & rental start monitor active (interval: 30s).');
+        this.logger.log('Automatic payment expiration & rental start monitor active (interval: 30s).');
     }
 
     onModuleDestroy() {
@@ -125,7 +127,16 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
         vehicleName?: string,
         persist = true,
     ): Promise<CheckoutSessionResult> {
-        const deadline = new Date(Date.now() + 24 * 60 * 60 * 1000); // exactly 24 hours
+        // Reopening the checkout never extends a deadline that is still running.
+        const running = reservation.paymentDeadlineAt ? new Date(reservation.paymentDeadlineAt) : null;
+        const deadline = running && running.getTime() > Date.now()
+            ? running
+            : paymentDeadlineFrom(await loadPlatformRules(this.dataSource));
+        // Stripe only accepts sessions lasting between 30 minutes and 24 hours.
+        const sessionExpiry = Math.max(
+            Date.now() + 31 * 60_000,
+            Math.min(deadline.getTime(), Date.now() + 24 * 3_600_000 - 60_000),
+        );
         const vName = vehicleName || 'Luxury Vehicle';
         const rentalCents = Math.round(Number(reservation.totalAmount) * 100);
         const depositCents = Math.round(Number(reservation.depositAmount) * 100);
@@ -172,7 +183,7 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
                         rentalAmount: reservation.totalAmount,
                         depositAmount: reservation.depositAmount,
                     },
-                    expires_at: Math.floor(deadline.getTime() / 1000),
+                    expires_at: Math.floor(sessionExpiry / 1000),
                     success_url: `${this.frontendUrl}/account/payments/${reservation.reservationNumber}?success=true&session_id={CHECKOUT_SESSION_ID}`,
                     cancel_url: `${this.frontendUrl}/account/payments/${reservation.reservationNumber}?canceled=true`,
                 });
@@ -190,7 +201,7 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
             paymentUrl = `${this.frontendUrl}/account/payments/${reservation.reservationNumber}?session_id=${sessionId}`;
         }
 
-        // Persist session, payment URL and 24h deadline on reservation if requested
+        // Persist session, payment URL and deadline on reservation if requested
         if (persist) {
             await this.dataSource.query(
                 `UPDATE reservations 
@@ -583,6 +594,173 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
     }
 
     /**
+     * Send the refundable part of a deposit back. Only a real online card payment
+     * goes through Stripe; money received at the showroom is given back by the team.
+     */
+    private async refundDeposit(
+        reservation: {
+            reservation_number: string;
+            stripe_payment_intent_id?: string | null;
+            manual_payment_method?: string | null;
+        },
+        refundAmount: number,
+    ): Promise<{ refundId: string; paidOnline: boolean }> {
+        const intent = String(reservation.stripe_payment_intent_id || '');
+        const isManualPayment =
+            intent.startsWith('manual') ||
+            String(reservation.manual_payment_method || '').includes('MANUAL');
+
+        // Outside live mode, card payments recorded by the site use a local
+        // "pi_test_" reference unknown to Stripe: no funds were captured
+        // there, so there is nothing to refund through the Stripe API.
+        const isSimulatedPayment =
+            intent.startsWith('pi_test_') &&
+            !String(process.env.STRIPE_SECRET_KEY || '').startsWith('sk_live_');
+
+        const paidOnline = Boolean(intent) && !isManualPayment;
+        if (this.stripeClient && paidOnline && !isSimulatedPayment && refundAmount > 0) {
+            try {
+                const refund = await this.stripeClient.refunds.create(
+                    {
+                        payment_intent: intent,
+                        amount: Math.round(refundAmount * 100),
+                        reason: 'requested_by_customer',
+                    },
+                    // A retry after a lost answer must never pay the customer twice.
+                    { idempotencyKey: `deposit-refund-${reservation.reservation_number}` },
+                );
+                return { refundId: refund.id, paidOnline };
+            } catch (err: any) {
+                this.logger.error(`Stripe refund failed: ${err.message}`);
+                throw new ConflictException(`Stripe refund failed: ${err.message}`);
+            }
+        }
+        return {
+            refundId: `re_test_${reservation.reservation_number}_${randomBytes(6).toString('hex')}`,
+            paidOnline,
+        };
+    }
+
+    /**
+     * Settle a deposit still held once the reservation is over without a normal
+     * return: customer who never came, cancellation after payment, etc.
+     */
+    async settleHeldDeposit(
+        reservationId: string,
+        adminId: string,
+        input: { retainedAmount: number; reason?: string; method?: string },
+    ) {
+        const result = await this.dataSource.transaction(async (manager) => {
+            const rows = await manager.query(
+                `SELECT * FROM reservations WHERE id = $1::uuid FOR UPDATE`,
+                [reservationId],
+            );
+            const reservation = rows[0];
+            if (!reservation) throw new NotFoundException('Reservation not found');
+            if (!['completed', 'no_show', 'cancelled', 'cancelled_unpaid'].includes(reservation.status)) {
+                throw new ConflictException(
+                    'This rental is not finished. Settle its deposit from the Returns page.',
+                );
+            }
+
+            const deposits: { id: string; amount: string }[] = await manager.query(
+                `SELECT id, amount FROM security_deposits
+                 WHERE reservation_id = $1::uuid AND status = 'held' FOR UPDATE`,
+                [reservationId],
+            );
+            const deposit = deposits[0];
+            if (!deposit) {
+                throw new ConflictException('This deposit has already been settled.');
+            }
+
+            const depositCents = Math.round(Number(deposit.amount) * 100);
+            const retainedCents = Math.round(Number(input.retainedAmount) * 100);
+            const reason = input.reason?.trim() || null;
+            if (!Number.isFinite(retainedCents) || retainedCents < 0 || retainedCents > depositCents) {
+                throw new BadRequestException('The amount kept cannot be more than the deposit.');
+            }
+            if (retainedCents > 0 && !reason) {
+                throw new BadRequestException('Explain why you are keeping money from this deposit.');
+            }
+            const refundCents = depositCents - retainedCents;
+            const refundAmount = (refundCents / 100).toFixed(2);
+            const retainedAmount = (retainedCents / 100).toFixed(2);
+
+            let refundId: string | null = null;
+            if (refundCents > 0) {
+                const refund = await this.refundDeposit(reservation, refundCents / 100);
+                if (!refund.paidOnline && !input.method) {
+                    throw new BadRequestException('Choose how the money was given back.');
+                }
+                refundId = refund.paidOnline
+                    ? refund.refundId
+                    : `MANUAL-REFUND-${reservation.reservation_number}`;
+                await manager.query(
+                    `INSERT INTO payments
+                        (reservation_id, rental_id, type, method, amount, reference, recorded_by, notes)
+                     VALUES ($1::uuid,
+                             (SELECT id FROM rentals WHERE reservation_id = $1::uuid LIMIT 1),
+                             'deposit_refund', $2, $3, $4, $5::uuid, 'Security deposit given back')`,
+                    [
+                        reservationId,
+                        refund.paidOnline ? 'card' : input.method,
+                        refundAmount,
+                        refundId,
+                        adminId,
+                    ],
+                );
+            }
+
+            await manager.query(
+                `UPDATE security_deposits
+                 SET status = $2, retained_amount = $3, retention_reason = $4,
+                     released_at = now(), updated_at = now()
+                 WHERE id = $1::uuid`,
+                [
+                    deposit.id,
+                    retainedCents === 0 ? 'released' : refundCents > 0 ? 'partially_retained' : 'retained',
+                    retainedAmount,
+                    reason,
+                ],
+            );
+            await manager.query(
+                `UPDATE reservations
+                 SET deposit_refund_status = $2, deposit_refunded_amount = $3,
+                     deposit_retained_amount = $4, deposit_retention_reason = $5,
+                     stripe_refund_id = COALESCE($6, stripe_refund_id), updated_at = now()
+                 WHERE id = $1::uuid`,
+                [
+                    reservationId,
+                    retainedCents === 0 ? 'refunded' : refundCents > 0 ? 'partial_refund' : 'retained',
+                    refundAmount,
+                    retainedAmount,
+                    reason,
+                    refundId,
+                ],
+            );
+            await recordFinanceAudit(manager, adminId, 'SECURITY_DEPOSIT_SETTLED', 'security_deposit', deposit.id, {
+                reservationNumber: reservation.reservation_number,
+                refundedAmount: refundAmount,
+                retainedAmount,
+                reason,
+                method: input.method ?? null,
+                reference: refundId,
+            });
+            return {
+                reservationNumber: reservation.reservation_number as string,
+                customerId: reservation.customer_id as string,
+                refundAmount,
+                retainedAmount,
+                reason,
+            };
+        });
+
+        await this.inboxService?.safelyNotifyDepositSettled(reservationId, result);
+        const { customerId: _customerId, ...response } = result;
+        return { settled: true, ...response };
+    }
+
+    /**
      * 5. Process Return & Deposit Settlement/Refund -> COMPLETED
      * Simplified: Confirms vehicle return and settles security deposit (Full / Partial / Zero refund).
      * Mandatory reason required when retaining deposit. Retained amount cannot exceed deposit.
@@ -641,26 +819,7 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
                 );
             }
 
-            let refundId = `re_test_${reservation.reservation_number}_${randomBytes(6).toString('hex')}`;
-
-            // If real Stripe client, non-manual transaction, and refundAmount > 0
-            const isManualPayment = 
-                String(reservation.stripe_payment_intent_id || '').startsWith('manual') ||
-                String(reservation.manual_payment_method || '').includes('MANUAL');
-
-            if (this.stripeClient && reservation.stripe_payment_intent_id && !isManualPayment && refundAmount > 0) {
-                try {
-                    const refund = await this.stripeClient.refunds.create({
-                        payment_intent: reservation.stripe_payment_intent_id,
-                        amount: Math.round(refundAmount * 100),
-                        reason: 'requested_by_customer',
-                    });
-                    refundId = refund.id;
-                } catch (err: any) {
-                    this.logger.error(`Stripe refund failed: ${err.message}`);
-                    throw new ConflictException(`Stripe refund failed: ${err.message}`);
-                }
-            }
+            const { refundId } = await this.refundDeposit(reservation, refundAmount);
 
             const refundStatus =
                 retainedAmount > 0
@@ -864,7 +1023,7 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
         for (const item of expiredList) {
             await this.autoArchive?.tryAutoArchiveReservation(item.id, {
                 source: 'payment_deadline_expired',
-                reason: '24-hour payment deadline expired cleanly.',
+                reason: 'Payment deadline expired cleanly.',
                 respectManualRestore: false,
             });
             if (this.inboxService) {

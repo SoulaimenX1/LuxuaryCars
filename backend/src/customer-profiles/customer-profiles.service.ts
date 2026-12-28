@@ -276,15 +276,31 @@ export class CustomerProfilesService {
         // C. APPLIQUER ET ENREGISTRER
         // ------------------------------------------
 
+        const licenceChanged =
+            profile.licenseNumber !== data.licenseNumber ||
+            profile.licenseCountry !== data.licenseCountry ||
+            profile.licenseIssuedOn !== data.licenseIssuedOn ||
+            profile.licenseExpiresOn !== data.licenseExpiresOn;
+
         this.profilesRepository.merge(
             profile,
             data,
         );
 
         try {
-            return await this.profilesRepository.save(
+            const saved = await this.profilesRepository.save(
                 profile,
             );
+            // Un nouveau permis doit être contrôlé de nouveau par l'équipe.
+            if (licenceChanged) {
+                await this.profilesRepository.query(
+                    `UPDATE customer_profiles
+                     SET license_verified_at = NULL, license_verified_by = NULL
+                     WHERE user_id = $1::uuid`,
+                    [userId],
+                );
+            }
+            return saved;
         } catch (error) {
             if (this.isUniqueViolation(error)) {
                 throw new ConflictException(

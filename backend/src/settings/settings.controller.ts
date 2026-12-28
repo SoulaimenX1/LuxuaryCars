@@ -26,7 +26,7 @@ export class SettingsController {
 
     @Get()
     async getSettings() {
-        return this.settingsService.getSettings();
+        return this.settingsService.getEffectiveSettings();
     }
 
     @Patch()
@@ -36,6 +36,17 @@ export class SettingsController {
         @Body() body: Partial<PlatformSettingsValues>,
         @Req() req: AuthenticatedRequest,
     ) {
-        return this.settingsService.updateSettings(body, req.user?.id);
+        return this.settingsService.updateEffectiveSettings(body, req.user?.id);
+    }
+}
+
+/** Contact details and booking conditions shown on the public website. */
+@Controller('settings')
+export class PublicSettingsController {
+    constructor(private readonly settingsService: SettingsService) {}
+
+    @Get('public')
+    async getPublicSettings() {
+        return this.settingsService.getPublicSettings();
     }
 }

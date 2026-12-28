@@ -26,7 +26,6 @@
   font-weight: 600;
   letter-spacing: 0.06em;
   cursor: pointer;
-  box-shadow: var(--shadow-subtle);
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 

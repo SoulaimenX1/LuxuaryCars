@@ -135,11 +135,9 @@ export default function SiteHeader({
                         <NotificationBell admin={isAdmin || isStaff} />
                     )}
 
-                    {!isAdmin && !isStaff && (
-                        <span className={styles.headerCurrencyWrap}>
-                            <CurrencySelector />
-                        </span>
-                    )}
+                    <span className={styles.headerCurrencyWrap}>
+                        <CurrencySelector />
+                    </span>
                     <ThemeToggle />
 
                     <div className={styles.desktopAuthGroup}>
@@ -272,12 +270,10 @@ export default function SiteHeader({
 
             {mobileMenuOpen && (
                 <div id="mobile-site-menu" className={styles.mobileMenuDrawer}>
-                    {!isAdmin && !isStaff && (
-                        <div className={styles.mobileDrawerCurrency}>
-                            <span className={styles.mobileDrawerPrefLabel}>Currency</span>
-                            <CurrencySelector />
-                        </div>
-                    )}
+                    <div className={styles.mobileDrawerCurrency}>
+                        <span className={styles.mobileDrawerPrefLabel}>Currency</span>
+                        <CurrencySelector />
+                    </div>
                     <nav className={styles.mobileNavLinks} aria-label="Mobile navigation">
                         {NAVIGATION.map((item) => (
                             <Link

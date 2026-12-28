@@ -1,6 +1,7 @@
 import { resolveAccessToken } from '@/lib/server-auth';
 import { NextResponse } from 'next/server';
 import { buildApiUrl } from '@/lib/api';
+import { requestOrigin } from '@/lib/request-origin';
 
 const REASONS = ['maintenance', 'repair', 'inspection', 'other'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -10,7 +11,7 @@ function trusted(request: Request): boolean {
   if (request.headers.get('sec-fetch-site') === 'cross-site') return false;
   const origin = request.headers.get('origin');
   if (!origin) return true;
-  try { return new URL(origin).origin === new URL(request.url).origin; }
+  try { return new URL(origin).origin === requestOrigin(request); }
   catch { return false; }
 }
 

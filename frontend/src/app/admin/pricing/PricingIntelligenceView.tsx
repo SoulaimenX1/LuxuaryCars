@@ -8,12 +8,9 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
-  Flame,
   Power,
   RefreshCw,
   Search,
-  Sparkles,
-  TrendingUp,
 } from 'lucide-react';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useToast } from '@/components/toast';
@@ -79,7 +76,7 @@ export default function PricingIntelligenceView() {
   const fallbackQuery = useSyncedSearchQuery();
   const [urlQuery, setUrlQuery] = useState<string>(fallbackQuery);
   const [deepLinkNotice, setDeepLinkNotice] = useState<string | null>(null);
-  const effectiveQuery = urlQuery || fallbackQuery;
+  const effectiveQuery = urlQuery;
 
   // Primary data states
   const [status, setStatus] = useState<PricingStatusResponse | null>(null);
@@ -610,13 +607,8 @@ export default function PricingIntelligenceView() {
           ============================================================== */}
       <header className={styles.header}>
         <div className={styles.headerLeft}>
-          <div className={styles.eyebrowRow}>
-            <span className={styles.eyebrow}>
-              <Link href="/admin">Dashboard</Link> · Pricing
-            </span>
-          </div>
           <h1 id="pricing-page-title" className={styles.title}>
-            Vehicle Price <em>Intelligence</em>
+            Prices
           </h1>
         </div>
 
@@ -675,7 +667,7 @@ export default function PricingIntelligenceView() {
 
           <div className={styles.masterInfo}>
             <div className={styles.masterTopRow}>
-              <span className={styles.masterLabel}>PRICING ENGINE</span>
+              <span className={styles.masterLabel}>Automatic pricing</span>
               {loading && !status ? (
                 <span className={styles.statusPillInactive}>
                   <span className={styles.neutralDot} /> LOADING…
@@ -755,158 +747,23 @@ export default function PricingIntelligenceView() {
             onClick={() => void handleOpenToggleConfirm(!isPricingActive)}
             disabled={isToggling || loading || !status || Boolean(statusError)}
           >
-            {isPricingActive ? 'DISABLE ENGINE' : 'ENABLE ENGINE'}
+            {isPricingActive ? 'Turn off' : 'Turn on'}
           </button>
         </div>
       </section>
 
       {/* ==============================================================
-          C. THREE KPI CARDS + COMPACT DEMAND CHART (Anchor: #insights)
+          C. DEMAND CHART (Anchor: #insights)
           ============================================================== */}
       <section id="insights" className={styles.section} aria-label="Demand & Utilization Intelligence">
         <div className={styles.sectionHeadingRow}>
           <h2 className={styles.sectionTitle}>
             <BarChart3 size={18} className={styles.kpiIcon} />
-            Demand &amp; Utilization Intelligence
+            How busy we are
+            {fleetUtilization !== null && (
+              <span className={styles.countPill}>{fleetUtilization}% of cars rented out</span>
+            )}
           </h2>
-        </div>
-
-        {/* 3 KPI Cards */}
-        <div className={styles.kpiGrid}>
-          {/* 1. Expected Demand */}
-          <div className={styles.kpiCard}>
-            <div className={styles.kpiTop}>
-              <span className={styles.kpiLabel}>Expected Demand</span>
-              <Flame size={16} className={styles.kpiIcon} />
-            </div>
-            <div className={styles.kpiValueRow}>
-              <span className={styles.kpiValue}>
-                {loading && !analytics
-                  ? '—'
-                  : analyticsError
-                  ? '—'
-                  : currentForecast
-                  ? currentForecast.predictedBookingVolume
-                  : '0'}
-              </span>
-              <span
-                className={
-                  loading && !analytics
-                    ? styles.kpiTrendBadgeMuted
-                    : analyticsError
-                    ? styles.kpiTrendBadgeError
-                    : !currentForecast
-                    ? styles.kpiTrendBadgeMuted
-                    : styles.kpiTrendBadge
-                }
-              >
-                {loading && !analytics
-                  ? 'Loading'
-                  : analyticsError
-                  ? 'N/A'
-                  : !currentForecast
-                  ? 'None'
-                  : currentForecast.confidenceLevel === 'high'
-                  ? 'High'
-                  : currentForecast.confidenceLevel === 'moderate'
-                  ? 'Moderate'
-                  : 'Low'}
-              </span>
-            </div>
-            <p className={styles.kpiSubtext}>
-              {loading && !analytics
-                ? 'Syncing…'
-                : analyticsError
-                ? analyticsError
-                : currentForecast
-                ? `${currentForecast.periodLabel} (${currentForecast.predictedRange.min}–${currentForecast.predictedRange.max})`
-                : 'No forecast'}
-            </p>
-          </div>
-
-          {/* 2. Fleet Utilization */}
-          <div className={styles.kpiCard}>
-            <div className={styles.kpiTop}>
-              <span className={styles.kpiLabel}>Utilization</span>
-              <TrendingUp size={16} className={styles.kpiIcon} />
-            </div>
-            <div className={styles.kpiValueRow}>
-              <span className={styles.kpiValue}>
-                {loading && !analytics
-                  ? '—'
-                  : analyticsError
-                  ? '—'
-                  : fleetUtilization !== null
-                  ? `${fleetUtilization}%`
-                  : '0%'}
-              </span>
-              <span
-                className={
-                  loading && !analytics
-                    ? styles.kpiTrendBadgeMuted
-                    : analyticsError
-                    ? styles.kpiTrendBadgeError
-                    : fleetUtilization === null
-                    ? styles.kpiTrendBadgeMuted
-                    : styles.kpiTrendBadge
-                }
-              >
-                {loading && !analytics
-                  ? 'Loading'
-                  : analyticsError
-                  ? 'N/A'
-                  : fleetUtilization === null
-                  ? 'None'
-                  : fleetUtilization >= 60
-                  ? 'High'
-                  : fleetUtilization >= 25
-                  ? 'Active'
-                  : 'Low'}
-              </span>
-            </div>
-            {analyticsError && (
-              <p className={styles.kpiSubtext}>{analyticsError}</p>
-            )}
-          </div>
-
-          {/* 3. Pending Recommendations */}
-          <div className={styles.kpiCard}>
-            <div className={styles.kpiTop}>
-              <span className={styles.kpiLabel}>Recommendations</span>
-              <Sparkles size={16} className={styles.kpiIcon} />
-            </div>
-            <div className={styles.kpiValueRow}>
-              <span className={styles.kpiValue}>
-                {loading && !analytics
-                  ? '—'
-                  : analyticsError
-                  ? '—'
-                  : pendingRecommendationsCount}
-              </span>
-              <span
-                className={
-                  loading && !analytics
-                    ? styles.kpiTrendBadgeMuted
-                    : analyticsError
-                    ? styles.kpiTrendBadgeError
-                    : pendingRecommendationsCount > 0
-                    ? styles.kpiTrendBadge
-                    : styles.kpiTrendBadgeMuted
-                }
-              >
-                {loading && !analytics
-                  ? 'Loading'
-                  : analyticsError
-                  ? 'N/A'
-                  : pendingRecommendationsCount > 0
-                  ? 'Pending'
-                  : 'Clear'}
-              </span>
-            </div>
-            {rulesError && (
-              <p className={styles.kpiSubtext}>{rulesError}</p>
-            )}
-          </div>
         </div>
 
         {/* Compact Demand Forecast Chart */}
@@ -914,7 +771,7 @@ export default function PricingIntelligenceView() {
           <div className={styles.chartTopBar}>
             <div className={styles.chartTitleCol}>
               <h3 className={styles.chartTitle} style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
-                <span>Demand Forecast Horizon</span>
+                <span>Expected reservations</span>
                 {currentForecast?.trendDirection && (
                   <span className={styles.trendBadge}>
                     {currentForecast.trendDirection === 'accelerating'
@@ -977,7 +834,7 @@ export default function PricingIntelligenceView() {
             />
           ) : !currentForecast ? (
             <div className={styles.activeEmptyCard}>
-              No forecast data available for the selected horizon.
+              No forecast data available for the selected period.
             </div>
           ) : (
             <>
@@ -1045,10 +902,10 @@ export default function PricingIntelligenceView() {
                 <tr>
                   <th scope="col">Category</th>
                   <th scope="col">Fleet</th>
-                  <th scope="col">Valid Bookings</th>
+                  <th scope="col">Reservations</th>
                   <th scope="col">Occupancy</th>
-                  <th scope="col">Conversion</th>
-                  <th scope="col">Elasticity (ε)</th>
+                  <th scope="col">Requests confirmed</th>
+                  <th scope="col">Price sensitivity</th>
                   <th scope="col">Avg. Rate</th>
                   <th scope="col">Confirmed Revenue</th>
                 </tr>
@@ -1087,9 +944,9 @@ export default function PricingIntelligenceView() {
         <div className={styles.sectionHeadingRow}>
           <div>
             <h2 className={styles.sectionTitle}>
-              Vehicle Pricing Recommendations
+              Suggested prices
               <span className={styles.countPill}>
-                {filteredRecommendations.length} Fleet Units ({pendingRecommendationsCount} Pending)
+                {filteredRecommendations.length} cars · {pendingRecommendationsCount} to review
               </span>
             </h2>
           </div>
@@ -1131,7 +988,7 @@ export default function PricingIntelligenceView() {
                   setRecPage(1);
                 }}
                 options={[
-                  { value: 'all', label: 'All AI signals' },
+                  { value: 'all', label: 'All suggestions' },
                   { value: 'increase', label: 'Raise rate (+)' },
                   { value: 'decrease', label: 'Optimize down (−)' },
                   { value: 'maintain', label: 'Hold optimal (=)' },

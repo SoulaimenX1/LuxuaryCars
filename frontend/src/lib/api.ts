@@ -26,7 +26,10 @@
 // URL PRINCIPALE DU BACKEND
 // ==========================================================
 
+// API_URL est lue au démarrage du serveur (Docker : http://backend:3001).
+// NEXT_PUBLIC_API_URL est figée au moment du build.
 export const API_BASE_URL =
+    process.env.API_URL ??
     process.env.NEXT_PUBLIC_API_URL ??
     'http://localhost:3001';
 

@@ -322,7 +322,7 @@ function buildCustomerTimeline(customer: Customer, isLicenseExpired: boolean): T
 export default function AdminCustomersPage() {
   const fallbackQuery = useSyncedSearchQuery();
   const [urlQuery, setUrlQuery] = useState<string>(fallbackQuery);
-  const effectiveQuery = urlQuery || fallbackQuery;
+  const effectiveQuery = urlQuery;
   const [deepLinkNotice, setDeepLinkNotice] = useState<string | null>(null);
 
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -727,11 +727,8 @@ export default function AdminCustomersPage() {
       {/* Compact Header with Inline Summary Metrics & Refresh */}
       <header className={styles.header}>
         <div className={styles.headerTitleGroup}>
-          <span className={styles.eyebrow}>
-            <Link href="/admin">Dashboard</Link> · Clients
-          </span>
           <h1 className={styles.title}>
-            Customer <em>Directory</em>
+            Customers
           </h1>
         </div>
 
@@ -763,35 +760,6 @@ export default function AdminCustomersPage() {
         </div>
       </header>
 
-      <div className={styles.summaryStrip} aria-label="Customer account summary">
-        <div className={styles.summaryItem}>
-          <span className={styles.summaryLabel}>Total</span>
-          <span className={styles.summaryValue}>{totalCount}</span>
-        </div>
-        <span className={styles.summaryDivider} aria-hidden="true" />
-        <div className={styles.summaryItem}>
-          <span className={styles.summaryLabel}>Active</span>
-          <span className={`${styles.summaryValue} ${styles.summaryValueSuccess}`}>
-            {activeCount}
-          </span>
-        </div>
-        <span className={styles.summaryDivider} aria-hidden="true" />
-        <div className={styles.summaryItem}>
-          <span className={styles.summaryLabel}>Suspended</span>
-          <span
-            className={`${styles.summaryValue} ${
-              suspendedCount > 0 ? styles.summaryValueDanger : ''
-            }`}
-          >
-            {suspendedCount}
-          </span>
-        </div>
-        <span className={styles.summaryDivider} aria-hidden="true" />
-        <div className={styles.summaryItem}>
-          <span className={styles.summaryLabel}>Verified</span>
-          <span className={styles.summaryValue}>{verifiedCount}</span>
-        </div>
-      </div>
 
       {/* Alerts */}
       {deepLinkNotice && (
@@ -854,7 +822,7 @@ export default function AdminCustomersPage() {
           <input
             type="text"
             className={styles.searchInput}
-            placeholder="Search clients…"
+            placeholder="Search by name or email"
             aria-label="Search customers"
             value={search}
             onChange={(e) => {
@@ -889,9 +857,9 @@ export default function AdminCustomersPage() {
                 setRosterPage(1);
               }}
               options={[
-                { value: 'all', label: 'All Account States' },
-                { value: 'active', label: 'Active Only' },
-                { value: 'suspended', label: 'Suspended Only' },
+                { value: 'all', label: `All accounts (${totalCount})` },
+                { value: 'active', label: `Active (${activeCount})` },
+                { value: 'suspended', label: `Suspended (${suspendedCount})` },
               ]}
             />
           </div>
@@ -907,7 +875,7 @@ export default function AdminCustomersPage() {
               }}
               options={[
                 { value: 'all', label: 'All Licences' },
-                { value: 'verified', label: 'Valid Licence' },
+                { value: 'verified', label: `Valid licence (${verifiedCount})` },
                 { value: 'expired', label: 'Expired Licence' },
                 { value: 'unverified', label: 'Missing Licence' },
               ]}
@@ -943,9 +911,6 @@ export default function AdminCustomersPage() {
             </button>
           )}
 
-          <span className={styles.resultCount}>
-            {loading ? 'Loading…' : `${visible.length} of ${totalCount}`}
-          </span>
         </div>
       </section>
 
@@ -958,7 +923,7 @@ export default function AdminCustomersPage() {
           }`}
         >
           <div className={styles.rosterHeader}>
-            <span className={styles.rosterHeaderTitle}>Clients ({visible.length})</span>
+            <span className={styles.rosterHeaderTitle}>Customers ({visible.length})</span>
             <span className={styles.rosterHeaderMeta}>Account &amp; bookings</span>
           </div>
 
@@ -1234,9 +1199,6 @@ export default function AdminCustomersPage() {
                       onKeyDown={(event) => handleTabKeyDown(event, index)}
                     >
                       <span>{tab.label}</span>
-                      {tab.id === 'reservations' && (
-                        <span className={styles.tabCounter}>{selected.reservations.length}</span>
-                      )}
                     </button>
                   );
                 })}
@@ -1289,26 +1251,8 @@ export default function AdminCustomersPage() {
                               : 'Verified'
                             : 'Pending'}
                         </span>
-                        <button
-                          type="button"
-                          className={styles.metricJumpBtn}
-                          onClick={() => handleSelectTab('licence')}
-                        >
-                          Inspect licence →
-                        </button>
                       </div>
 
-                      <div className={styles.metricCell}>
-                        <span className={styles.metricLabel}>Country &amp; City</span>
-                        <span className={styles.metricValue}>
-                          {locationSummary || 'Not specified'}
-                        </span>
-                        {selected.profile?.postalCode && (
-                          <span className={styles.metricSub}>
-                            {`Postal ${selected.profile.postalCode}`}
-                          </span>
-                        )}
-                      </div>
                     </div>
 
                     <div className={styles.sectionBlock}>
@@ -1360,19 +1304,12 @@ export default function AdminCustomersPage() {
                                 <Link
                                   href={adminReservationUrl({ reservationId: selected.reservations[0].id })}
                                   className={`${styles.monoInline} luxEntityLink`}
-                                  title={`Open ${selected.reservations[0].reservationNumber} in Reservations Desk`}
+                                  title={`Open ${selected.reservations[0].reservationNumber} in Reservations`}
                                 >
                                   {selected.reservations[0].reservationNumber}
                                 </Link>{' '}
                                 ({formatAdminDate(selected.reservations[0].pickupAt)} →{' '}
                                 {formatAdminDate(selected.reservations[0].returnAt)})
-                                <button
-                                  type="button"
-                                  className={styles.inlineLinkBtn}
-                                  onClick={() => handleSelectTab('reservations')}
-                                >
-                                  Open all
-                                </button>
                               </span>
                             ) : (
                               'No reservations on record'
@@ -1380,42 +1317,6 @@ export default function AdminCustomersPage() {
                           </dd>
                         </div>
 
-                        <div className={styles.kvRow}>
-                          <dt className={styles.kvLabel}>Cross-Desk Shortcuts</dt>
-                          <dd className={styles.kvValue}>
-                            <div className={styles.quickLinksRow}>
-                              <Link
-                                href={adminReservationUrl({ customerId: selected.id })}
-                                className={styles.externalLink}
-                              >
-                                Reservations Desk
-                                <ExternalLink size={13} />
-                              </Link>
-                              {selected.reservations[0] && (
-                                <Link
-                                  href={adminFinanceUrl({ reservationId: selected.reservations[0].id })}
-                                  className={styles.externalLink}
-                                >
-                                  Finance Ledger
-                                  <CreditCard size={13} />
-                                </Link>
-                              )}
-                              {selected.reservations.some((r) => TERMINAL_HISTORY_STATUSES.has(r.status)) && (
-                                <Link
-                                  href={adminHistoryUrl({
-                                    reservationId: selected.reservations.find((r) =>
-                                      TERMINAL_HISTORY_STATUSES.has(r.status),
-                                    )?.id,
-                                  })}
-                                  className={styles.externalLink}
-                                >
-                                  History &amp; Logs
-                                  <History size={13} />
-                                </Link>
-                              )}
-                            </div>
-                          </dd>
-                        </div>
                       </dl>
                     </div>
                   </div>
@@ -1553,7 +1454,7 @@ export default function AdminCustomersPage() {
                           href={adminReservationUrl({ customerId: selected.id })}
                           className={styles.externalLink}
                         >
-                          View in Reservations Desk <ExternalLink size={13} />
+                          View in Reservations <ExternalLink size={13} />
                         </Link>
                       </div>
 
@@ -1651,8 +1552,8 @@ export default function AdminCustomersPage() {
                                 <Link
                                   href={adminReservationUrl({ reservationId: res.id })}
                                   className={styles.rowDeskLink}
-                                  title={`Open ${res.reservationNumber} in Reservations Desk`}
-                                  aria-label={`Open ${res.reservationNumber} in Reservations Desk`}
+                                  title={`Open ${res.reservationNumber} in Reservations`}
+                                  aria-label={`Open ${res.reservationNumber} in Reservations`}
                                 >
                                   <ArrowUpRight size={14} />
                                 </Link>

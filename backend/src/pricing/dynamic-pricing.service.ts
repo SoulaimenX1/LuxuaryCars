@@ -1,3 +1,4 @@
+import { includedVatCents, loadPlatformRules } from '../settings/platform-rules.js';
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
@@ -481,13 +482,13 @@ export class DynamicPricingService implements OnModuleInit {
         try {
             const auditRes = await this.dataSource.query(
                 `INSERT INTO audit_logs (actor_id, action, entity_type, entity_id, old_values, new_values)
-                 VALUES ($1, 'SMART_PRICING_RULE_ROLLED_BACK', 'pricing_rule', $2, $3::jsonb, $4::jsonb)
+                 VALUES ($1, 'SMART_PRICING_RULE_ROLLED_BACK', 'pricing_rule', NULL, $2::jsonb, $3::jsonb)
                  RETURNING id`,
                 [
                     actorId ?? null,
-                    rule.ruleId,
                     JSON.stringify({ dailyPrice: rule.approvedDailyPrice }),
                     JSON.stringify({
+                        ruleId: rule.ruleId,
                         restoredDailyPrice: rule.originalDailyPrice,
                         rollbackReason: rule.rollbackReason,
                         rolledBackAt: nowIso,
@@ -820,8 +821,9 @@ export class DynamicPricingService implements OnModuleInit {
         }
 
         const grandTotalCents = baseAmountCents + extraTotalCents - totalDiscountCents;
-        // VAT 20% included in luxury total: amount = grandTotal * 20 / 120
-        const vatCents = Math.round((grandTotalCents * 20) / 120);
+        // VAT is included in the total: only the share shown to the customer changes.
+        const vatRate = (await loadPlatformRules(this.dataSource)).vatRatePercentage;
+        const vatCents = includedVatCents(grandTotalCents, vatRate);
 
         const breakdown: DynamicPricingBreakdown = {
             enabled: true,
@@ -835,8 +837,8 @@ export class DynamicPricingService implements OnModuleInit {
                 amount: this.formatCents(durationDiscountCents),
             } : null,
             taxes: {
-                rate: 20,
-                name: 'VAT (20% inclusive)',
+                rate: vatRate,
+                name: `VAT (${vatRate}% inclusive)`,
                 includedInTotal: true,
                 amount: this.formatCents(vatCents),
             },

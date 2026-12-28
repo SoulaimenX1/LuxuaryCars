@@ -280,11 +280,6 @@ export default function NotificationCenter({ variant = 'default' }: { variant?: 
       <div className={styles.container}>
         <header className={styles.header}>
           <div>
-            {isAdmin && (
-              <p className={styles.eyebrow}>
-                <Link href="/admin">Dashboard</Link> · Notifications
-              </p>
-            )}
             <h1>{isAdmin ? <>Notification <em>Centre</em></> : 'Notification Centre'}</h1>
           </div>
 

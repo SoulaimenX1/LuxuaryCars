@@ -1,7 +1,6 @@
 'use client';
 
 import {
-    Bell,
     CalendarCheck,
     CalendarDays,
     Car,
@@ -76,95 +75,97 @@ const navigation = [
     {
         href: '/admin',
         label: 'Dashboard',
-        section: 'Command',
+        section: '',
         icon: LayoutDashboard,
-    },
-    {
-        href: '/admin/vehicles',
-        label: 'Fleet management',
-        section: 'Fleet & Allocation',
-        icon: Car,
-    },
-    {
-        href: '/admin/availability',
-        label: 'Availability calendar',
-        section: 'Fleet & Allocation',
-        icon: CalendarDays,
-    },
-    {
-        href: '/admin/maintenance',
-        label: 'Maintenance',
-        section: 'Fleet & Allocation',
-        icon: Wrench,
-    },
-    {
-        href: '/admin/customers',
-        label: 'Customers',
-        section: 'Clients & Ledger',
-        icon: Users,
+        help: '',
     },
     {
         href: '/admin/reservations',
         label: 'Reservations',
-        section: 'Clients & Ledger',
+        section: 'Daily work',
         icon: CalendarCheck,
-    },
-    {
-        href: '/admin/finance',
-        label: 'Payments & Revenue',
-        section: 'Clients & Ledger',
-        icon: CreditCard,
+        help: 'Approve requests and follow every reservation.',
     },
     {
         href: '/admin/rentals',
-        label: 'Active rentals',
-        section: 'Clients & Ledger',
+        label: 'Cars on the road',
+        section: 'Daily work',
         icon: Key,
+        help: 'See which cars are out and when they are due back.',
     },
     {
         href: '/admin/returns',
-        label: 'Returns & deposits',
-        section: 'Clients & Ledger',
+        label: 'Returns',
+        section: 'Daily work',
         icon: RotateCcw,
+        help: 'Check a car back in and settle the deposit.',
     },
     {
-        href: '/admin/history',
-        label: 'History & Logs',
-        section: 'Clients & Ledger',
-        icon: HistoryIcon,
+        href: '/admin/availability',
+        label: 'Calendar',
+        section: 'Daily work',
+        icon: CalendarDays,
+        help: 'Pick a car to see its free days, or block dates.',
+    },
+    {
+        href: '/admin/vehicles',
+        label: 'Cars',
+        section: 'Your cars',
+        icon: Car,
+        help: 'Add cars, change details and photos, and choose what the website shows.',
+    },
+    {
+        href: '/admin/maintenance',
+        label: 'Maintenance',
+        section: 'Your cars',
+        icon: Wrench,
+        help: 'Take a car off the road for service and put it back when it is ready.',
     },
     {
         href: '/admin/pricing',
-        label: 'Pricing & Intelligence',
-        section: 'Governance & Trust',
+        label: 'Prices',
+        section: 'Your cars',
         icon: TrendingUp,
+        help: 'Set daily prices and the rules that change them.',
     },
     {
-        href: '/admin/notifications',
-        label: 'Notifications',
-        section: 'Governance & Trust',
-        icon: Bell,
+        href: '/admin/customers',
+        label: 'Customers',
+        section: 'Business',
+        icon: Users,
+        help: 'Find a customer, check their licence and see their reservations.',
+    },
+    {
+        href: '/admin/finance',
+        label: 'Payments',
+        section: 'Business',
+        icon: CreditCard,
+        help: 'Confirm showroom payments and find receipts and invoices.',
+    },
+    {
+        href: '/admin/history',
+        label: 'History',
+        section: 'Business',
+        icon: HistoryIcon,
+        help: 'Look up finished rentals and past activity.',
     },
     {
         href: '/admin/security',
-        label: 'Security & Passkeys',
-        section: 'Governance & Trust',
+        label: 'Security',
+        section: 'Setup',
         icon: ShieldCheck,
+        help: 'Manage how you sign in and confirm changes.',
     },
     {
         href: '/admin/settings',
-        label: 'Platform settings',
-        section: 'Governance & Trust',
+        label: 'Settings',
+        section: 'Setup',
         icon: Settings,
+        help: 'Change how the business and website work.',
     },
 ] as const;
 
-const NAV_SECTIONS = [
-    'Command',
-    'Fleet & Allocation',
-    'Clients & Ledger',
-    'Governance & Trust',
-] as const;
+const NAV_SECTIONS = ['', 'Daily work', 'Your cars', 'Business', 'Setup'] as const;
 
 // ==========================================================
 // ADMIN LAYOUT
@@ -348,7 +349,6 @@ export default function AdminLayout({
         '/admin/rentals',
         '/admin/returns',
         '/admin/availability',
-        '/admin/notifications',
         '/admin/security',
     ]);
     const visibleNavigation =
@@ -359,7 +359,7 @@ export default function AdminLayout({
         section,
         items: visibleNavigation.filter((item) => item.section === section),
     })).filter((group) => group.items.length > 0);
-    const activeNavItem = visibleNavigation.find((item) => isActive(item.href)) ?? visibleNavigation[0];
+    const activeNavItem = visibleNavigation.find((item) => isActive(item.href));
 
     // ========================================================
     // INTERFACE ADMIN
@@ -405,7 +405,7 @@ export default function AdminLayout({
                             </strong>
 
                             <span>
-                                ADMINISTRATION
+                                Administration
                             </span>
                         </div>
                     </div>
@@ -415,7 +415,9 @@ export default function AdminLayout({
                 <nav className={styles.navigation} aria-label="Admin Navigation">
                     {navGroups.map((group) => (
                         <div key={group.section} className={styles.navGroup}>
-                            <span className={styles.navGroupLabel}>{group.section}</span>
+                            {group.section && (
+                                <span className={styles.navGroupLabel}>{group.section}</span>
+                            )}
                             {group.items.map((item) => {
                                 const Icon = item.icon;
                                 const active = isActive(item.href);
@@ -424,9 +426,10 @@ export default function AdminLayout({
                                         key={item.href}
                                         href={item.href}
                                         className={active ? styles.activeLink : styles.navLink}
+                                        aria-current={active ? 'page' : undefined}
                                     >
                                         <span className={styles.navIconWrapper} aria-hidden="true">
-                                            <Icon size={15} strokeWidth={active ? 2.2 : 1.8} />
+                                            <Icon size={17} strokeWidth={active ? 2.2 : 1.8} />
                                         </span>
 
                                         <span className={styles.navLabel}>
@@ -469,6 +472,7 @@ export default function AdminLayout({
                         </div>
                     </div>
 
+                    <div className={styles.footerLinks}>
                     <Link
                         href="/"
                         className={styles.publicLink}
@@ -477,7 +481,7 @@ export default function AdminLayout({
                             ↗
                         </span>
 
-                        View public website
+                        View website
                     </Link>
 
                     <button
@@ -494,6 +498,7 @@ export default function AdminLayout({
                             ? 'Signing out...'
                             : 'Sign out'}
                     </button>
+                    </div>
 
                 </div>
 
@@ -521,11 +526,6 @@ export default function AdminLayout({
                             <span className={styles.hamburgerLine} />
                         </button>
 
-                        {activeNavItem && (
-                            <span className={styles.topbarDeskChip}>
-                                {activeNavItem.label}
-                            </span>
-                        )}
                     </div>
 
                     <div className={styles.topbarActions}>
@@ -541,6 +541,11 @@ export default function AdminLayout({
                 <AdminReadOnlyBanner />
 
                 <div id="admin-main-content" tabIndex={-1} className={styles.content}>
+                    {activeNavItem?.help && (
+                        <div className={styles.guide}>
+                            <p>{activeNavItem.help}</p>
+                        </div>
+                    )}
                     {children}
                 </div>
 

@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Download, RotateCw, Search, X } from 'lucide-react';
+import HeldDeposits, { type HeldDeposit } from './HeldDeposits';
 import styles from './finance.module.css';
 import { useToast } from '@/components/toast';
 import { useAdminStepUp } from '@/components/admin/AdminStepUpProvider';
@@ -169,9 +170,10 @@ export interface FinanceOverviewData {
   transactions: TransactionRecord[];
   documents: FinanceDocument[];
   history: PaymentHistoryEvent[];
+  heldDeposits?: HeldDeposit[];
 }
 
-type TabKey = 'requests' | 'transactions' | 'documents' | 'history';
+type TabKey = 'requests' | 'deposits' | 'transactions' | 'documents' | 'history';
 
 // ==============================================================
 // HELPERS
@@ -182,6 +184,7 @@ const TX_TYPE_FILTER_OPTIONS: AdminSelectOption[] = [
   { value: 'rental_payment', label: 'Rental Fee' },
   { value: 'deposit_payment', label: 'Security Deposit' },
   { value: 'charge_payment', label: 'Additional Charge' },
+  { value: 'deposit_refund', label: 'Deposit given back' },
   { value: 'refund', label: 'Refund' },
 ];
 
@@ -235,7 +238,7 @@ export default function AdminFinancePage() {
   const [urlQuery, setUrlQuery] = useState<string>(fallbackQuery);
   const [deepLinkNotice, setDeepLinkNotice] = useState<string | null>(null);
   const [deepLinkResAltId, setDeepLinkResAltId] = useState<string | null>(null);
-  const effectiveQuery = urlQuery || fallbackQuery;
+  const effectiveQuery = urlQuery;
 
   // Filters & Search
   const [requestsFilter, setRequestsFilter] = useState<'all' | 'pending' | 'decided'>('pending');
@@ -269,7 +272,7 @@ export default function AdminFinancePage() {
       const params = new URLSearchParams(effectiveQuery);
       const tab = params.get('tab');
       const validTab =
-        tab === 'requests' || tab === 'transactions' || tab === 'documents' || tab === 'history'
+        tab === 'requests' || tab === 'deposits' || tab === 'transactions' || tab === 'documents' || tab === 'history'
           ? (tab as TabKey)
           : null;
 
@@ -843,6 +846,7 @@ export default function AdminFinancePage() {
 
   const stats = overview?.stats;
   const pendingCount = stats?.pendingRequestsCount ?? 0;
+  const heldDeposits = overview?.heldDeposits ?? [];
   const rejectedTxCount =
     overview?.transactions?.filter((t) => t.integrityStatus === 'FAILED_REJECTED').length || 0;
 
@@ -854,11 +858,8 @@ export default function AdminFinancePage() {
           ======================================================== */}
       <header className={styles.hero}>
         <div>
-          <span className={styles.eyebrow}>
-            <Link href="/admin">Dashboard</Link> · Treasury
-          </span>
           <h1 className={styles.title}>
-            Payments &amp; <em>Ledger</em>
+            Payments
           </h1>
         </div>
         <div className={styles.heroActions}>
@@ -963,40 +964,33 @@ export default function AdminFinancePage() {
               ======================================================== */}
           <section className={styles.kpiRibbon}>
             <div className={`${styles.kpiCard} ${styles.kpiCardHighlight}`}>
-              <span className={styles.kpiLabel}>Total Verified Revenue</span>
+              <span className={styles.kpiLabel}>Total received</span>
               <span className={`${styles.kpiValue} ${styles.kpiValueGold}`}>
                 {formatAdminCurrency(stats?.totalVerifiedRevenueEur || 0)}
               </span>
-              <span className={styles.kpiSub}>Stripe + counter</span>
+              <span className={styles.kpiSub}>Card and showroom</span>
             </div>
 
             <div className={styles.kpiCard}>
-              <span className={styles.kpiLabel}>Verified Stripe Gateway</span>
+              <span className={styles.kpiLabel}>Paid online by card</span>
               <span className={styles.kpiValue}>
                 {formatAdminCurrency(stats?.verifiedStripeEur || 0)}
               </span>
               <span className={styles.kpiSub}>
-                {stats?.verifiedStripeCount || 0} card settlements
+                {stats?.verifiedStripeCount || 0} payments
               </span>
             </div>
 
             <div className={styles.kpiCard}>
-              <span className={styles.kpiLabel}>Manual Agency Payments</span>
+              <span className={styles.kpiLabel}>Paid at the showroom</span>
               <span className={styles.kpiValue}>
                 {formatAdminCurrency(stats?.verifiedManualEur || 0)}
               </span>
               <span className={styles.kpiSub}>
-                {stats?.verifiedManualCount || 0} counter receipts
+                {stats?.verifiedManualCount || 0} payments
               </span>
             </div>
 
-            <div className={`${styles.kpiCard} ${pendingCount > 0 ? styles.kpiCardWarning : ''}`}>
-              <span className={styles.kpiLabel}>Agency Requests</span>
-              <span className={styles.kpiValue}>{pendingCount}</span>
-              <span className={styles.kpiSub}>
-                {pendingCount > 0 ? 'Pending review' : 'All settled'}
-              </span>
-            </div>
           </section>
 
           {/* ========================================================
@@ -1008,12 +1002,23 @@ export default function AdminFinancePage() {
               onClick={() => switchTab('requests')}
               className={`${styles.tabBtn} ${activeTab === 'requests' ? styles.tabBtnActive : ''}`}
             >
-              <span>Payment Requests</span>
+              <span>To confirm</span>
               {pendingCount > 0 ? (
                 <span className={styles.badgePending}>{pendingCount}</span>
               ) : (
-                <span className={styles.badgeCount}>{overview?.requests?.length || 0}</span>
+                <span className={styles.badgeCount}>0</span>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => switchTab('deposits')}
+              className={`${styles.tabBtn} ${activeTab === 'deposits' ? styles.tabBtnActive : ''}`}
+            >
+              <span>Deposits to settle</span>
+              <span className={heldDeposits.length > 0 ? styles.badgePending : styles.badgeCount}>
+                {heldDeposits.length}
+              </span>
             </button>
 
             <button
@@ -1021,7 +1026,7 @@ export default function AdminFinancePage() {
               onClick={() => switchTab('transactions')}
               className={`${styles.tabBtn} ${activeTab === 'transactions' ? styles.tabBtnActive : ''}`}
             >
-              <span>Transactions Ledger</span>
+              <span>All payments</span>
               <span className={styles.badgeCount}>{overview?.transactions?.length || 0}</span>
             </button>
 
@@ -1039,10 +1044,14 @@ export default function AdminFinancePage() {
               onClick={() => switchTab('history')}
               className={`${styles.tabBtn} ${activeTab === 'history' ? styles.tabBtnActive : ''}`}
             >
-              <span>Payment History</span>
+              <span>Activity log</span>
               <span className={styles.badgeCount}>{overview?.history?.length || 0}</span>
             </button>
           </nav>
+
+      {activeTab === 'deposits' && (
+        <HeldDeposits deposits={heldDeposits} onSettled={loadOverview} />
+      )}
 
       {/* ========================================================
           SECTION A: PAYMENT REQUESTS
@@ -1051,7 +1060,7 @@ export default function AdminFinancePage() {
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
             <div className={styles.panelTitleGroup}>
-              <h2 className={styles.panelTitle}>Agency Requests</h2>
+              <h2 className={styles.panelTitle}>Showroom payments</h2>
             </div>
 
             <div className={styles.filterBar}>
@@ -1060,7 +1069,7 @@ export default function AdminFinancePage() {
                   <Search size={14} className={styles.searchIcon} aria-hidden="true" />
                   <input
                     type="text"
-                    placeholder="Search reservation, customer, agency..."
+                    placeholder="Search by name, car or number"
                     value={search}
                     onChange={(e) => {
                       setSearch(e.target.value);
@@ -1117,7 +1126,7 @@ export default function AdminFinancePage() {
                   }}
                   className={`${styles.pillBtn} ${requestsFilter === 'pending' ? styles.pillBtnActive : ''}`}
                 >
-                  Pending Action ({overview?.requests?.filter((r) => r.agencyPaymentStatus === 'agency_payment_requested').length || 0})
+                  To confirm ({overview?.requests?.filter((r) => r.agencyPaymentStatus === 'agency_payment_requested').length || 0})
                 </button>
                 <button
                   type="button"
@@ -1127,7 +1136,7 @@ export default function AdminFinancePage() {
                   }}
                   className={`${styles.pillBtn} ${requestsFilter === 'decided' ? styles.pillBtnActive : ''}`}
                 >
-                  Decision History ({overview?.requests?.filter((r) => r.agencyPaymentStatus !== 'agency_payment_requested').length || 0})
+                  Already answered ({overview?.requests?.filter((r) => r.agencyPaymentStatus !== 'agency_payment_requested').length || 0})
                 </button>
                 <button
                   type="button"
@@ -1137,7 +1146,7 @@ export default function AdminFinancePage() {
                   }}
                   className={`${styles.pillBtn} ${requestsFilter === 'all' ? styles.pillBtnActive : ''}`}
                 >
-                  All Requests ({overview?.requests?.length || 0})
+                  All ({overview?.requests?.length || 0})
                 </button>
               </div>
             </div>
@@ -1269,7 +1278,7 @@ export default function AdminFinancePage() {
                   <tr>
                     <td colSpan={5}>
                       <div className={styles.emptyState}>
-                        <span className={styles.emptyTitle}>No agency payment requests found</span>
+                        <span className={styles.emptyTitle}>No showroom payments to show</span>
                         <span>There are no requests matching the selected filter criteria.</span>
                       </div>
                     </td>
@@ -1398,7 +1407,7 @@ export default function AdminFinancePage() {
             })}
             {filteredRequests.length === 0 && (
               <div className={styles.emptyState}>
-                <span className={styles.emptyTitle}>No agency payment requests found</span>
+                <span className={styles.emptyTitle}>No showroom payments to show</span>
                 <span>There are no requests matching the selected filter criteria.</span>
               </div>
             )}
@@ -1424,7 +1433,7 @@ export default function AdminFinancePage() {
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
             <div className={styles.panelTitleGroup}>
-              <h2 className={styles.panelTitle}>Transactions Ledger</h2>
+              <h2 className={styles.panelTitle}>All payments</h2>
             </div>
 
             <div className={styles.filterBar}>
@@ -2177,7 +2186,7 @@ export default function AdminFinancePage() {
         <section className={styles.panel}>
           <div className={styles.panelHeader}>
             <div className={styles.panelTitleGroup}>
-              <h2 className={styles.panelTitle}>Payment History</h2>
+              <h2 className={styles.panelTitle}>Activity log</h2>
             </div>
 
             <div className={styles.filterBar}>

@@ -2,35 +2,15 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useParams } from 'next/navigation';
-import {
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  Cog,
-  Fuel,
-  Gauge,
-  Heart,
-  MapPin,
-  Palette,
-  Pause,
-  Play,
-  Share2,
-  Shield,
-  Sparkles,
-  Star,
-  Timer,
-  Users,
-  Zap,
-} from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Heart, Share2 } from 'lucide-react';
 import { Price } from '@/components/currency-provider';
 import { AppErrorState, AppSkeleton } from '@/components/ui';
 import { useToast } from '@/components/toast';
 import AvailabilityCalendar from '@/components/booking/AvailabilityCalendar';
 import { VehicleBrandLogo } from '@/components/vehicles/VehicleBrandLogo';
-import { VehicleThumbnail } from '@/components/vehicles/VehicleThumbnail';
+import { canOptimizeImage, VehicleThumbnail } from '@/components/vehicles/VehicleThumbnail';
 import {
   fetchAvailabilityCalendar,
   fetchVehicleAgency,
@@ -103,7 +83,6 @@ export default function VehicleDetail() {
   const [agency, setAgency] = useState<BookingLocation | null>(null);
 
   const [activePhoto, setActivePhoto] = useState(0);
-  const [autoPlay, setAutoPlay] = useState(true);
   const [failedPhotoIds, setFailedPhotoIds] = useState<Record<string, boolean>>({});
 
   const [loading, setLoading] = useState(true);
@@ -147,23 +126,26 @@ export default function VehicleDetail() {
   const load = useCallback(
     async (signal?: AbortSignal) => {
       try {
-        const [
-          catalogResponse,
-          mediaResponse,
-          reviewsResponse,
-          editorialResponse,
-          sessionResponse,
-        ] = await Promise.all([
+        // Reviews sit lower on the page: they load on their own so that the
+        // car appears without waiting for them.
+        void Promise.all(
+          ['reviews', 'editorial-reviews'].map((kind) =>
+            fetch(`/api/premium/${kind}/${encodeURIComponent(id)}`, {
+              cache: 'no-store',
+              signal,
+            }).then((r) => (r.ok ? r.json() : [])),
+          ),
+        )
+          .then(([feedback, editorials]: [Review[], EditorialReview[]] | unknown[]) => {
+            if (signal?.aborted) return;
+            setReviews(feedback as Review[]);
+            setEditorial(editorials as EditorialReview[]);
+          })
+          .catch(() => {});
+
+        const [catalogResponse, mediaResponse, sessionResponse] = await Promise.all([
           fetch('/api/vehicles/catalog', { cache: 'no-store', signal }),
           fetch(`/api/vehicles/media/${encodeURIComponent(id)}`, {
-            cache: 'no-store',
-            signal,
-          }),
-          fetch(`/api/premium/reviews/${encodeURIComponent(id)}`, {
-            cache: 'no-store',
-            signal,
-          }),
-          fetch(`/api/premium/editorial-reviews/${encodeURIComponent(id)}`, {
             cache: 'no-store',
             signal,
           }),
@@ -187,12 +169,6 @@ export default function VehicleDetail() {
         const assets: VehiclePhotos = mediaResponse.ok
           ? await mediaResponse.json()
           : emptyMedia;
-        const feedback: Review[] = reviewsResponse.ok
-          ? await reviewsResponse.json()
-          : [];
-        const editorials: EditorialReview[] = editorialResponse.ok
-          ? await editorialResponse.json()
-          : [];
         const sessionData: { user?: { role?: string } | null } =
           sessionResponse.ok ? await sessionResponse.json() : { user: null };
 
@@ -216,8 +192,6 @@ export default function VehicleDetail() {
           setVehicle(found);
           setRelatedVehicles(related);
           setMedia(assets);
-          setReviews(feedback);
-          setEditorial(editorials);
           const role = sessionData.user?.role;
           setIsCustomer(role === 'customer');
           setIsAdminUser(role === 'admin' || role === 'staff');
@@ -323,31 +297,12 @@ export default function VehicleDetail() {
     return all.filter((p) => !failedPhotoIds[p.id]);
   }, [media.photos, vehicle, failedPhotoIds]);
 
-  useEffect(() => {
-    if (!autoPlay || photos.length < 2) return;
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    ) {
-      return;
-    }
-    const timer = window.setInterval(
-      () => setActivePhoto((x) => (x + 1) % photos.length),
-      5000,
-    );
-    return () => window.clearInterval(timer);
-  }, [autoPlay, photos.length]);
-
   const safeIndex = Math.min(activePhoto, Math.max(0, photos.length - 1));
   const photo = photos[safeIndex];
 
-  const photoLabel = (index: number) => `Photo ${index + 1}`;
-
-  function selectPhoto(index: number, pauseAuto = true) {
+  function selectPhoto(index: number) {
     if (photos.length === 0) return;
-    const wrapped = (index + photos.length) % photos.length;
-    setActivePhoto(wrapped);
-    if (pauseAuto) setAutoPlay(false);
+    setActivePhoto((index + photos.length) % photos.length);
   }
 
   async function toggleFavorite() {
@@ -403,74 +358,45 @@ export default function VehicleDetail() {
 
   const highlightMetrics = vehicle
     ? [
-        {
-          label: 'Power',
-          value: vehicle.powerHp ? `${vehicle.powerHp} HP` : '—',
-          icon: <Zap size={16} aria-hidden="true" />,
-        },
+        { label: 'Power', value: vehicle.powerHp ? `${vehicle.powerHp} hp` : null },
         {
           label: '0–100 km/h',
           value: vehicle.acceleration0To100
             ? `${Number(vehicle.acceleration0To100).toFixed(1)} s`
-            : '—',
-          icon: <Timer size={16} aria-hidden="true" />,
+            : null,
         },
-        {
-          label: 'Top speed',
-          value: vehicle.topSpeedKmh ? `${vehicle.topSpeedKmh} km/h` : '—',
-          icon: <Gauge size={16} aria-hidden="true" />,
-        },
-        {
-          label: 'Seating',
-          value: `${vehicle.seats} ${vehicle.seats === 1 ? 'Seat' : 'Seats'}`,
-          icon: <Users size={16} aria-hidden="true" />,
-        },
-      ]
+        { label: 'Top speed', value: vehicle.topSpeedKmh ? `${vehicle.topSpeedKmh} km/h` : null },
+        { label: 'Seats', value: String(vehicle.seats) },
+      ].filter((metric) => metric.value)
     : [];
 
   const detailSpecs = vehicle
     ? [
+        { label: 'Engine', value: vehicle.engine?.trim() },
+        { label: 'Peak torque', value: vehicle.torqueNm != null ? `${vehicle.torqueNm} Nm` : null },
+        { label: 'Transmission', value: formatSpecValue(vehicle.transmission) },
+        { label: 'Fuel', value: formatSpecValue(vehicle.fuelType) },
         {
-          label: 'Model year',
-          value: String(vehicle.manufactureYear),
-          icon: <Calendar size={15} aria-hidden="true" />,
+          label: 'Consumption',
+          value: vehicle.consumptionL100km ? `${vehicle.consumptionL100km} L/100 km` : null,
         },
-        {
-          label: 'Engine',
-          value: vehicle.engine?.trim() || '—',
-          icon: <Cog size={15} aria-hidden="true" />,
-        },
-        {
-          label: 'Transmission',
-          value: formatSpecValue(vehicle.transmission),
-          icon: <Cog size={15} aria-hidden="true" />,
-        },
-        {
-          label: 'Fuel type',
-          value: formatSpecValue(vehicle.fuelType),
-          icon: <Fuel size={15} aria-hidden="true" />,
-        },
-        {
-          label: 'Peak torque',
-          value: vehicle.torqueNm != null ? `${vehicle.torqueNm} Nm` : '—',
-          icon: <Gauge size={15} aria-hidden="true" />,
-        },
-        {
-          label: 'Exterior finish',
-          value: formatLabel(vehicle.color),
-          icon: <Palette size={15} aria-hidden="true" />,
-        },
-        ...(vehicle.consumptionL100km
-          ? [
-              {
-                label: 'Combined consumption',
-                value: `${vehicle.consumptionL100km} L/100km`,
-                icon: <Fuel size={15} aria-hidden="true" />,
-              },
-            ]
-          : []),
-      ]
+        { label: 'Colour', value: formatLabel(vehicle.color) },
+        { label: 'Model year', value: String(vehicle.manufactureYear) },
+      ].filter((spec) => spec.value)
     : [];
+
+  const edition = vehicle?.isLimited
+    ? vehicle.editionSize
+      ? `One of ${vehicle.editionSize}`
+      : 'Limited edition'
+    : vehicle?.isSpecial
+      ? 'Special edition'
+      : null;
+
+  const reserveHref = vehicle
+    ? `/vehicles/${encodeURIComponent(vehicle.id)}/reserve${reserveQuery}`
+    : '';
+  const hasDates = Boolean(pickupDate && returnDate);
 
   return (
     <main className={styles.page}>
@@ -478,7 +404,7 @@ export default function VehicleDetail() {
         <div className={styles.topUtilityBar}>
           <nav className={styles.breadcrumbs} aria-label="Breadcrumb">
             <Link href="/vehicles" className={styles.back}>
-              ← The collection
+              Our fleet
             </Link>
             {vehicle && (
               <>
@@ -554,297 +480,197 @@ export default function VehicleDetail() {
         ) : (
           vehicle && (
             <>
-              {/* EN-TÊTE MODÈLE & TARIF JOURNALIER */}
-              <header className={styles.heading}>
-                <div className={styles.headingText}>
-                  <div className={styles.eyebrowRow}>
-                    <p className={styles.eyebrow}>
-                      THE COLLECTION · {vehicle.categoryName} · {vehicle.manufactureYear}
-                    </p>
-                    {(vehicle.isLimited || vehicle.isSpecial) && (
-                      <span className={styles.editionPill}>
-                        <Sparkles size={12} aria-hidden="true" />
-                        <span>
-                          {vehicle.isLimited
-                            ? vehicle.editionSize
-                              ? `Limited · ${vehicle.editionSize} units`
-                              : 'Limited edition'
-                            : 'Special edition'}
-                        </span>
-                      </span>
-                    )}
-                  </div>
+              {/* VITRINE : le nom en grand derrière la voiture */}
+              <section
+                className={styles.stage}
+                aria-label="Vehicle photo gallery"
+                style={{ '--chars': Math.max(6, vehicle.modelName.length) } as CSSProperties}
+                onKeyDown={(event) => {
+                  if (photos.length < 2) return;
+                  if (event.key === 'ArrowLeft') selectPhoto(safeIndex - 1);
+                  if (event.key === 'ArrowRight') selectPhoto(safeIndex + 1);
+                }}
+              >
+                <div className={styles.stageTop}>
+                  <span>{vehicle.categoryName}</span>
+                  {edition && <span>{edition}</span>}
+                </div>
 
-                  <div className={styles.titleRow}>
+                <h1 className={styles.stageName}>
+                  <span className={styles.stageBrand}>
                     <VehicleBrandLogo
                       brandName={vehicle.brandName}
                       brandLogoUrl={vehicle.brandLogoUrl}
-                      size="lg"
+                      size={26}
                     />
-                    <h1>
-                      {vehicle.brandName} <em>{vehicle.modelName}</em>
-                    </h1>
-                  </div>
+                    {vehicle.brandName}
+                  </span>{' '}
+                  <span className={styles.stageModel}>{vehicle.modelName}</span>
+                </h1>
 
-                  {vehicle.description && (
-                    <p className={styles.summary}>{vehicle.description}</p>
+                <div className={styles.stagePhoto}>
+                  {photo ? (
+                    <Image
+                      key={photo.url}
+                      src={photo.url}
+                      alt={photo.alt}
+                      fill
+                      unoptimized={!canOptimizeImage(photo.url)}
+                      sizes="(max-width: 760px) 100vw, 1000px"
+                      className={styles.stageImage}
+                      preload={safeIndex === 0}
+                      onError={() =>
+                        setFailedPhotoIds((prev) =>
+                          prev[photo.id] ? prev : { ...prev, [photo.id]: true },
+                        )
+                      }
+                    />
+                  ) : (
+                    <VehicleThumbnail
+                      imageUrl={null}
+                      brandName={vehicle.brandName}
+                      modelName={vehicle.modelName}
+                      variant="hero"
+                      fillContainer
+                    />
                   )}
                 </div>
 
-                <div className={styles.dailyPrice}>
-                  <span className={styles.dailyPriceEyebrow}>DAILY RATE FROM</span>
-                  <div className={styles.dailyPriceValueRow}>
-                    <strong>
-                      <Price value={vehicle.dailyPrice} />
-                    </strong>
-                    <span className={styles.dailyPriceUnit}>/ day</span>
-                  </div>
-                  <span className={styles.dailyPriceDeposit}>
-                    <Shield size={13} aria-hidden="true" />
-                    <span>
-                      Refundable deposit: <Price value={vehicle.securityDeposit} />
-                    </span>
-                  </span>
-                </div>
-              </header>
-
-              {/* GALERIE SHOWROOM SANS DOUBLE EXPOSITION */}
-              <section className={styles.gallery} aria-label="Vehicle photo gallery">
-                {photo ? (
-                  <div
-                    className={styles.heroStage}
-                    tabIndex={0}
-                    onKeyDown={(event) => {
-                      if (photos.length < 2) return;
-                      if (event.key === 'ArrowLeft') {
-                        event.preventDefault();
-                        selectPhoto(safeIndex - 1);
-                      } else if (event.key === 'ArrowRight') {
-                        event.preventDefault();
-                        selectPhoto(safeIndex + 1);
-                      }
-                    }}
-                  >
-                    <div className={styles.stageTopBar}>
-                      <span className={styles.stageAngleBadge}>
-                        {photoLabel(safeIndex)}
-                      </span>
-
-                      {photos.length > 1 && (
-                        <div className={styles.stageTopControls}>
-                          <span className={styles.stageCounter}>
-                            {safeIndex + 1} / {photos.length}
-                          </span>
-                          <button
-                            type="button"
-                            className={styles.stageAutoToggle}
-                            aria-label={
-                              autoPlay
-                                ? 'Pause gallery rotation'
-                                : 'Play gallery rotation'
-                            }
-                            onClick={() => setAutoPlay((prev) => !prev)}
-                          >
-                            {autoPlay ? (
-                              <Pause size={13} aria-hidden="true" />
-                            ) : (
-                              <Play size={13} aria-hidden="true" />
-                            )}
-                            <span>{autoPlay ? 'Auto' : 'Paused'}</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    <div key={photo.id} className={styles.heroSlideFrame}>
-                      <Image
-                        src={photo.url}
-                        alt={photo.alt}
-                        fill
-                        unoptimized
-                        sizes="(max-width: 960px) 100vw, 1280px"
-                        className={styles.heroSlideImage}
-                        priority
-                        onError={() =>
-                          setFailedPhotoIds((prev) =>
-                            prev[photo.id] ? prev : { ...prev, [photo.id]: true },
-                          )
-                        }
-                      />
-                    </div>
-
-                    {photos.length > 1 && (
-                      <>
-                        <button
-                          type="button"
-                          className={`${styles.stageArrow} ${styles.stageArrowPrev}`}
-                          aria-label="Previous vehicle angle"
-                          onClick={() => selectPhoto(safeIndex - 1)}
-                        >
-                          <ChevronLeft size={20} aria-hidden="true" />
-                        </button>
-
-                        <button
-                          type="button"
-                          className={`${styles.stageArrow} ${styles.stageArrowNext}`}
-                          aria-label="Next vehicle angle"
-                          onClick={() => selectPhoto(safeIndex + 1)}
-                        >
-                          <ChevronRight size={20} aria-hidden="true" />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                ) : (
-                  <VehicleThumbnail
-                    imageUrl={null}
-                    brandName={vehicle.brandName}
-                    modelName={vehicle.modelName}
-                    variant="hero"
-                  />
-                )}
-
                 {photos.length > 1 && (
-                  <div className={styles.thumbs}>
-                    {photos.map((item, index) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => selectPhoto(index)}
-                        className={
-                          safeIndex === index ? styles.thumbActive : styles.thumb
-                        }
-                        aria-label={`View ${photoLabel(index)}`}
-                        aria-pressed={safeIndex === index}
-                      >
-                        <Image
-                          src={item.url}
-                          alt={item.alt}
-                          width={150}
-                          height={84}
-                          unoptimized
-                          loading="lazy"
-                        />
-                        <span>{photoLabel(index)}</span>
-                      </button>
-                    ))}
+                  <div className={styles.angles}>
+                    <button
+                      type="button"
+                      className={styles.arrow}
+                      aria-label="Previous photo"
+                      onClick={() => selectPhoto(safeIndex - 1)}
+                    >
+                      <ChevronLeft size={20} strokeWidth={1.5} aria-hidden="true" />
+                    </button>
+                    <div className={styles.thumbs}>
+                      {photos.map((item, index) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => selectPhoto(index)}
+                          className={styles.thumb}
+                          aria-label={`Photo ${index + 1} of ${photos.length}`}
+                          aria-pressed={safeIndex === index}
+                        >
+                          <Image
+                            src={item.url}
+                            alt=""
+                            width={96}
+                            height={54}
+                            unoptimized={!canOptimizeImage(item.url)}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.arrow}
+                      aria-label="Next photo"
+                      onClick={() => selectPhoto(safeIndex + 1)}
+                    >
+                      <ChevronRight size={20} strokeWidth={1.5} aria-hidden="true" />
+                    </button>
                   </div>
                 )}
+
+                <div className={styles.stageFooter}>
+                  <dl className={styles.metrics}>
+                    {highlightMetrics.map((metric) => (
+                      <div key={metric.label}>
+                        <dt>{metric.label}</dt>
+                        <dd>{metric.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p className={styles.price}>
+                    <Price value={vehicle.dailyPrice} />
+                    <small>per day</small>
+                  </p>
+                </div>
               </section>
 
               {/* FICHE TECHNIQUE & RÉSERVATION EN DIRECT */}
               <div className={styles.grid}>
-                {/* Colonne gauche : Performances & Spécifications */}
-                <section className={styles.panel}>
-                  <span className={styles.eyebrow}>PERFORMANCE &amp; CRAFT</span>
-                  <h2>The finer details</h2>
-
-                  <div className={styles.telemetryStrip}>
-                    {highlightMetrics.map((metric) => (
-                      <div key={metric.label} className={styles.telemetryCard}>
-                        <div className={styles.telemetryHead}>
-                          <span className={styles.telemetryIcon}>
-                            {metric.icon}
-                          </span>
-                          <span>{metric.label}</span>
+                <div className={styles.story}>
+                  <section>
+                    <h2>The finer details</h2>
+                    {vehicle.description && (
+                      <p className={styles.summary}>{vehicle.description}</p>
+                    )}
+                    <dl className={styles.ledger}>
+                      {detailSpecs.map((spec) => (
+                        <div key={spec.label}>
+                          <dt>{spec.label}</dt>
+                          <dd>{spec.value}</dd>
                         </div>
-                        <strong>{metric.value}</strong>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </dl>
+                  </section>
 
-                  <dl className={styles.specs}>
-                    {detailSpecs.map((spec) => (
-                      <div key={spec.label} className={styles.specItem}>
-                        <dt>
-                          <span className={styles.specDtIcon}>{spec.icon}</span>
-                          <span>{spec.label}</span>
-                        </dt>
-                        <dd>{spec.value}</dd>
+                  <section>
+                    <h2>Rental conditions</h2>
+                    <dl className={styles.ledger}>
+                      <div>
+                        <dt>Refundable deposit</dt>
+                        <dd>
+                          <Price value={vehicle.securityDeposit} />
+                        </dd>
                       </div>
-                    ))}
-                  </dl>
-                </section>
+                      <div>
+                        <dt>Insured value</dt>
+                        <dd>
+                          <Price value={vehicle.vehicleValue} />
+                        </dd>
+                      </div>
+                      {agency && (
+                        <>
+                          <div>
+                            <dt>Collection</dt>
+                            <dd>
+                              {agency.name}
+                              <small>
+                                {agency.address}, {agency.city}
+                              </small>
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Handover hours</dt>
+                            <dd>
+                              {agency.opensAt} – {agency.closesAt}
+                              <small>Budapest time</small>
+                            </dd>
+                          </div>
+                        </>
+                      )}
+                    </dl>
+                  </section>
+                </div>
 
-                {/* Colonne droite : Expérience & Disponibilité */}
-                <section className={styles.panel}>
-                  <span className={styles.eyebrow}>
-                    {isAdminUser
-                      ? 'ADMINISTRATION · FLEET'
-                      : 'PRIVATE RESERVATION'}
-                  </span>
-                  <h2>
-                    {isAdminUser
-                      ? 'Fleet management'
-                      : 'Your driving experience'}
-                  </h2>
+                <section className={styles.booking} id="booking">
+                  <h2>{isAdminUser ? 'Manage this car' : 'Reserve this car'}</h2>
 
-                  {agency ? (
-                    <div className={styles.agencyPill}>
-                      <div className={styles.agencyLine}>
-                        <MapPin size={15} aria-hidden="true" />
-                        <span>
-                          <strong>{agency.name}</strong> · {agency.address},{' '}
-                          {agency.city}
-                        </span>
-                      </div>
-                      <div className={styles.agencyLine}>
-                        <Clock size={14} aria-hidden="true" />
-                        <span>
-                          Handover hours: {agency.opensAt} – {agency.closesAt} (
-                          {agency.timezone})
-                        </span>
-                      </div>
-                    </div>
-                  ) : isAdminUser ? (
-                    <p className={styles.panelLead}>
-                      Live rates · Scheduling control
+                  {isAdminUser ? (
+                    <p className={styles.bookingHint}>
+                      Change its details, photos, price or availability from the fleet.
                     </p>
-                  ) : null}
-
-                  <div className={styles.financeTrio}>
-                    <div className={styles.financeCard}>
-                      <span>Daily rental</span>
-                      <strong>
-                        <Price value={vehicle.dailyPrice} />
-                      </strong>
-                    </div>
-                    <div className={styles.financeCard}>
-                      <span>Security deposit</span>
-                      <strong>
-                        <Price value={vehicle.securityDeposit} />
-                      </strong>
-                    </div>
-                    <div className={styles.financeCard}>
-                      <span>Insured value</span>
-                      <strong className={styles.financeGold}>
-                        <Price value={vehicle.vehicleValue} />
-                      </strong>
-                    </div>
-                  </div>
-
-                  {!isAdminUser && (
-                    <div className={styles.liveCalendarBox}>
-                      <div className={styles.liveCalendarHeader}>
-                        <div>
-                          <span className={styles.liveCalendarEyebrow}>
-                            LIVE SHOWROOM AVAILABILITY
-                          </span>
-                          <p className={styles.liveCalendarHint}>
-                            {pickupDate && returnDate
-                              ? `Selected: ${formatDateDisplay(pickupDate)} → ${formatDateDisplay(returnDate)} (${selectedDays} ${
-                                  selectedDays === 1 ? 'day' : 'days'
-                                })`
-                              : pickupDate
-                                ? `Pick-up: ${formatDateDisplay(pickupDate)} — choose a return date`
-                                : 'Tap green dates to pre-select your rental window'}
-                          </p>
-                        </div>
-
+                  ) : (
+                    <>
+                      <div className={styles.bookingHead}>
+                        <p className={styles.bookingHint} aria-live="polite">
+                          {hasDates
+                            ? `${formatDateDisplay(pickupDate)} to ${formatDateDisplay(returnDate)}`
+                            : pickupDate
+                              ? `From ${formatDateDisplay(pickupDate)}. Now choose your return date.`
+                              : 'Choose your collection date, then your return date.'}
+                        </p>
                         {(pickupDate || returnDate) && (
                           <button
                             type="button"
-                            className={styles.clearDatesBtn}
+                            className={styles.clearDates}
                             onClick={() => {
                               setPickupDate('');
                               setReturnDate('');
@@ -872,58 +698,57 @@ export default function VehicleDetail() {
                         }}
                         onReturn={(date) => setReturnDate(date)}
                       />
-                    </div>
+
+                      {hasDates && selectedDays > 0 && (
+                        <div className={styles.estimate}>
+                          <span>
+                            Estimate for {selectedDays} {selectedDays === 1 ? 'day' : 'days'}
+                            <small>The exact total appears at the next step</small>
+                          </span>
+                          <strong>
+                            <Price value={Number(vehicle.dailyPrice) * selectedDays} />
+                          </strong>
+                        </div>
+                      )}
+                    </>
                   )}
 
                   <div className={styles.ctaGroup}>
-                    {isAdminUser ? (
-                      <Link
-                        href={adminVehicleUrl(vehicle.id, { action: 'inspect' })}
-                        className={styles.cta}
-                      >
-                        <span>OPEN FLEET MANAGEMENT</span>
-                        <span aria-hidden="true">→</span>
-                      </Link>
-                    ) : (
-                      <Link
-                        href={`/vehicles/${encodeURIComponent(vehicle.id)}/reserve${reserveQuery}`}
-                        className={styles.cta}
-                      >
-                        <span>
-                          {pickupDate && returnDate
-                            ? 'RESERVE SELECTED DATES'
-                            : 'RESERVE THIS VEHICLE'}
-                        </span>
-                        <span aria-hidden="true">→</span>
-                      </Link>
-                    )}
-
+                    <Link
+                      href={
+                        isAdminUser
+                          ? adminVehicleUrl(vehicle.id, { action: 'inspect' })
+                          : reserveHref
+                      }
+                      className={styles.cta}
+                    >
+                      <span>
+                        {isAdminUser
+                          ? 'Open fleet management'
+                          : hasDates
+                            ? 'Reserve these dates'
+                            : 'Reserve this car'}
+                      </span>
+                      <ArrowRight size={18} strokeWidth={1.5} aria-hidden="true" />
+                    </Link>
                     <Link href="/contact" className={styles.ctaSecondary}>
-                      <span>CONTACT US</span>
-                      <span aria-hidden="true">→</span>
+                      Ask us a question
                     </Link>
                   </div>
-
-                  <p className={styles.finePrint}>
-                    Live slot verification &amp; instant dossier confirmation
-                  </p>
                 </section>
               </div>
 
               {/* AVIS ÉDITORIAL */}
               {editorial.length > 0 && (
-                <section className={styles.panel}>
-                  <span className={styles.eyebrow}>THE MAISON REVIEW</span>
+                <section className={styles.section}>
                   <h2>Our editorial take</h2>
-                  <div className={styles.editorial}>
+                  <div className={styles.quotes}>
                     {editorial.map((er) => (
                       <article key={er.id}>
                         <h3>{er.headline}</h3>
-                        <p className={styles.editorialBody}>{er.body}</p>
-                        {er.verdict && (
-                          <p className={styles.editorialVerdict}>{er.verdict}</p>
-                        )}
-                        <small>{er.source} · Editorial review</small>
+                        <p>{er.body}</p>
+                        {er.verdict && <p className={styles.verdict}>{er.verdict}</p>}
+                        <small>{er.source}</small>
                       </article>
                     ))}
                   </div>
@@ -931,46 +756,28 @@ export default function VehicleDetail() {
               )}
 
               {/* AVIS CLIENTS */}
-              <section className={styles.panel}>
-                <div className={styles.reviewsHeader}>
-                  <div>
-                    <span className={styles.eyebrow}>CLIENT EXPERIENCE</span>
-                    <h2>Verified guest experiences</h2>
-                  </div>
-
+              <section className={styles.section}>
+                <div className={styles.sectionHead}>
+                  <h2>What our guests say</h2>
                   {avgRating && (
-                    <div className={styles.ratingSummaryChip}>
-                      <Star
-                        size={15}
-                        fill="currentColor"
-                        aria-hidden="true"
-                      />
-                      <strong>{avgRating}</strong>
-                      <span>
-                        / 5 · {reviews.length}{' '}
-                        {reviews.length === 1 ? 'review' : 'reviews'}
-                      </span>
-                    </div>
+                    <p className={styles.rating}>
+                      <strong>{avgRating}</strong> out of 5, from {reviews.length}{' '}
+                      {reviews.length === 1 ? 'guest' : 'guests'}
+                    </p>
                   )}
                 </div>
 
                 {reviews.length === 0 ? (
-                  <div className={styles.emptyReviewsBox}>
-                    <Star size={18} aria-hidden="true" />
-                    <div>
-                      <strong>No verified guest reviews yet</strong>
-                      <p>
-                        Impressions appear here once clients complete their
-                        handover and return inspection.
-                      </p>
-                    </div>
-                  </div>
+                  <p className={styles.empty}>
+                    No reviews yet. Guests can share theirs after returning the car.
+                  </p>
                 ) : (
-                  <div className={styles.reviews}>
+                  <div className={styles.quotes}>
                     {reviews.map((r) => (
                       <article key={r.id}>
                         <p
-                          className={styles.reviewStars}
+                          className={styles.stars}
+                          role="img"
                           aria-label={`${r.rating} out of 5 stars`}
                         >
                           {'★'.repeat(r.rating)}
@@ -979,26 +786,12 @@ export default function VehicleDetail() {
                         <h3>{r.title}</h3>
                         <p>{r.comment}</p>
                         {r.serviceRating != null && (
-                          <div className={styles.serviceReview}>
-                            <p className={styles.serviceReviewLabel}>
-                              Service
-                              {typeof r.serviceRating === 'number' ? (
-                                <>
-                                  {' '}
-                                  ·{' '}
-                                  <span
-                                    aria-label={`${r.serviceRating} out of 5 stars`}
-                                  >
-                                    {'★'.repeat(r.serviceRating)}
-                                    {'☆'.repeat(5 - r.serviceRating)}
-                                  </span>
-                                </>
-                              ) : null}
-                            </p>
-                            {r.serviceComment && <p>{r.serviceComment}</p>}
-                          </div>
+                          <p className={styles.service}>
+                            Service: {r.serviceRating} out of 5
+                            {r.serviceComment ? `. ${r.serviceComment}` : ''}
+                          </p>
                         )}
-                        <small>{r.reviewer} · Verified guest</small>
+                        <small>{r.reviewer}, verified guest</small>
                       </article>
                     ))}
                   </div>
@@ -1007,22 +800,15 @@ export default function VehicleDetail() {
 
               {/* VÉHICULES SIMILAIRES */}
               {relatedVehicles.length > 0 && (
-                <section
-                  className={styles.relatedSection}
-                  aria-label="Related vehicles"
-                >
-                  <div className={styles.relatedHeader}>
-                    <div>
-                      <span className={styles.eyebrow}>CURATED ALTERNATIVES</span>
-                      <h2>From the same collection</h2>
-                    </div>
+                <section className={styles.section}>
+                  <div className={styles.sectionHead}>
+                    <h2>You may also like</h2>
                     <Link
-                      href={`/vehicles?category=${encodeURIComponent(
-                        vehicle.categoryName,
-                      )}`}
-                      className={styles.relatedViewAll}
+                      href={`/vehicles?category=${encodeURIComponent(vehicle.categoryName)}`}
+                      className={styles.viewAll}
                     >
-                      {`Explore ${vehicle.categoryName}s →`}
+                      See every {vehicle.categoryName}
+                      <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
                     </Link>
                   </div>
 
@@ -1033,6 +819,8 @@ export default function VehicleDetail() {
                         href={`/vehicles/${encodeURIComponent(item.id)}`}
                         className={styles.relatedCard}
                       >
+                        <span className={styles.relatedBrand}>{item.brandName}</span>
+                        <h3>{item.modelName}</h3>
                         <div className={styles.relatedMedia}>
                           <VehicleThumbnail
                             imageUrl={item.imageUrl}
@@ -1040,32 +828,32 @@ export default function VehicleDetail() {
                             modelName={item.modelName}
                             variant="card"
                             fillContainer
+                            optimized
                           />
                         </div>
-                        <div className={styles.relatedBody}>
-                          <span className={styles.relatedBrand}>
-                            <VehicleBrandLogo
-                              brandName={item.brandName}
-                              brandLogoUrl={item.brandLogoUrl}
-                              size={16}
-                            />
-                            <span>{item.brandName}</span>
+                        <div className={styles.relatedFooter}>
+                          <span>{item.powerHp} hp</span>
+                          <span>
+                            <Price value={item.dailyPrice} /> per day
                           </span>
-                          <h3>{item.modelName}</h3>
-                          <div className={styles.relatedFooter}>
-                            <span>
-                              {item.powerHp} HP · {item.manufactureYear}
-                            </span>
-                            <strong>
-                              <Price value={item.dailyPrice} />
-                              <small>/day</small>
-                            </strong>
-                          </div>
                         </div>
                       </Link>
                     ))}
                   </div>
                 </section>
+              )}
+
+              {/* MOBILE : prix et réservation toujours à portée de main */}
+              {!isAdminUser && (
+                <div className={styles.mobileBar} data-booking-bar>
+                  <p className={styles.price}>
+                    <Price value={vehicle.dailyPrice} />
+                    <small>per day</small>
+                  </p>
+                  <Link href={hasDates ? reserveHref : '#booking'} className={styles.cta}>
+                    {hasDates ? 'Reserve these dates' : 'Choose dates'}
+                  </Link>
+                </div>
               )}
             </>
           )

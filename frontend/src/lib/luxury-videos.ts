@@ -2,24 +2,20 @@
 // VISUELS CINÉMATIQUES PARTAGÉS
 // ==========================================================
 //
-// Chaque visuel associe :
-//   - une vidéo MP4 distante (Pexels) ;
-//   - une image poster servie LOCALEMENT depuis /public/media.
-//
-// Le poster local est essentiel : il s'affiche immédiatement,
-// sans dépendre du réseau. Si la vidéo distante est lente,
-// bloquée ou indisponible, la zone garde donc toujours une
-// image de voiture — elle n'est jamais vide.
+// Série « studio » : les voitures de la flotte photographiées
+// en deux versions — fond clair (« -light ») et fond sombre —,
+// servies LOCALEMENT depuis /public/media.
+// Pour revenir à une vidéo, ajouter un `src` MP4 : l'image
+// sert alors de poster.
 // ==========================================================
 
 export interface LuxeVideo {
-  src: string;
+  /** MP4 facultatif : sans lui, seule l'image est affichée. */
+  src?: string;
   poster: string;
+  /** Cadrage vertical pour mobile. */
+  posterMobile?: string;
 }
-
-// URL directe d'une vidéo Pexels (lisible dans un <video>).
-const mp4 = (id: string, file: string): string =>
-  `https://videos.pexels.com/video-files/${id}/${file}`;
 
 // Poster local : toujours disponible, servi par Next.js.
 const local = (file: string): string => `/media/${file}`;
@@ -28,20 +24,19 @@ const local = (file: string): string => `/media/${file}`;
 // VIDÉOS DE L'ACCUEIL
 // ==========================================================
 
-// Héro — passage de voitures de sport en mouvement.
+// Héro — Aston Martin DB12.
 export const HERO_VIDEO: LuxeVideo = {
-  src: mp4('5309381', '5309381-hd_1920_1080_25fps.mp4'),
-  poster: local('hero.jpg'),
+  poster: local('studio-hero.jpg'),
+  posterMobile: local('studio-hero-mobile.jpg'),
 };
 
-// Section expérience — supercar de nuit en ville.
+// Section expérience — Rolls-Royce Phantom.
 export const EXPERIENCE_VIDEO: LuxeVideo = {
-  src: mp4('30843738', '13190445_2560_1440_24fps.mp4'),
-  poster: local('experience.jpg'),
+  poster: local('studio-experience.jpg'),
 };
 
-// Bandeau éditorial — vitrine de supercars.
+// Bandeau éditorial — Rolls-Royce Dawn.
 export const EDITORIAL_VIDEO: LuxeVideo = {
-  src: mp4('30678863', '13127658_1920_1080_24fps.mp4'),
-  poster: local('editorial.jpg'),
+  poster: local('studio-editorial.jpg'),
+  posterMobile: local('studio-editorial-mobile.jpg'),
 };

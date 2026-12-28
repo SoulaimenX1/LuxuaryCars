@@ -268,6 +268,9 @@ describe('Mini Maintenance Management — Manual Vehicle Maintenance', () => {
             if (sql.includes('FROM vehicle_unavailability')) {
                 return [{ id: 'unavail-block-1' }];
             }
+            if (sql.includes('to_regclass')) {
+                return [{ present: true }];
+            }
             if (sql.includes('FROM incidents i')) {
                 return [{ id: 'inc-block-1' }];
             }
@@ -285,6 +288,9 @@ describe('Mini Maintenance Management — Manual Vehicle Maintenance', () => {
         expect(blockedRelease.blockingReasons).toContain('active_incident_handover_block');
 
         // Case 4B: No other block exists -> restores status to 'active'
+        // The optional incidents tables are absent here: they must never be
+        // queried, or PostgreSQL would abort the whole transaction.
+        mockQuery.mockClear();
         mockQuery.mockImplementation(async (sql: string) => {
             if (sql.includes('FROM vehicles') && sql.includes('FOR UPDATE')) {
                 return [{ id: vehicleId, licensePlate, status: VehicleStatus.MAINTENANCE }];
@@ -314,6 +320,9 @@ describe('Mini Maintenance Management — Manual Vehicle Maintenance', () => {
         );
         expect(safeRelease.restored).toBe(true);
         expect(safeRelease.status).toBe(VehicleStatus.ACTIVE);
+        expect(
+            mockQuery.mock.calls.some(([sql]) => String(sql).includes('FROM incidents')),
+        ).toBe(false);
         expect(safeRelease.blockingReasons).toHaveLength(0);
     });
 

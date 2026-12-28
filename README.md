@@ -36,7 +36,51 @@ Start with **[docs/START_HERE.md](docs/START_HERE.md)** for the complete technic
 └── .nvmrc
 ```
 
-## Quick Start
+## Run with Docker
+
+Needs Docker Desktop, or Docker Engine with Compose v2.24+. The first build needs internet access.
+
+```bash
+docker compose up --build
+```
+
+| What | Address |
+|---|---|
+| Website and administration | http://localhost:3000 |
+| Test mailbox: every e-mail lands here | http://localhost:18025 |
+| Backend API | http://localhost:3001 |
+
+The first start creates the database, loads the car catalogue, and generates the secrets and the first administrator (`admin@luxurycars.local`). In a second terminal:
+
+```bash
+docker compose run --rm admin-password   # the administrator password
+docker compose run --rm admin-code       # one-time code for the first sign-in (30 minutes)
+```
+
+Sign in, choose **Enter Security Enrollment Token**, paste the code and keep the recovery codes: they unlock changes at the next sign-ins.
+
+| Command | Effect |
+|---|---|
+| `docker compose up --build -d` | Start in the background |
+| `docker compose ps` | State of each service |
+| `docker compose logs -f backend` | Follow the logs |
+| `docker compose down` | Stop and keep the data |
+| `docker compose down -v` | Stop and **erase** the database, photos and secrets |
+
+Settings are optional: copy `.env.example` to `.env` and edit it.
+
+### Docker troubleshooting
+
+| Problem | Solution |
+|---|---|
+| `Cannot connect to the Docker daemon` | Start Docker Desktop and wait until it is running. |
+| `port is already allocated` | Stop the other program, or set `FRONTEND_PORT`, `BACKEND_PORT` or `MAILPIT_PORT` in `.env`. |
+| Build fails on `npm ci` or on a Google font | The build has no internet access. Check the network or proxy, then run it again. |
+| `setup` exited with code 1 | `docker compose logs setup` shows the reason. |
+| `password authentication failed` | `DB_PASSWORD` was changed after the first start. Put the old value back, or erase everything with `docker compose down -v`. |
+| Sign-in does not stick from another device | Session cookies need HTTPS outside localhost. Set `PUBLIC_URL=https://…` behind an HTTPS proxy and rebuild. |
+
+## Run without Docker
 
 ```bash
 # 1. Backend API (http://localhost:3001)

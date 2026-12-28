@@ -485,7 +485,7 @@ export default function PublicCatalogView({
             <div className={styles.headerBar}>
                 <div className={styles.headerTitleGroup}>
                     <h2 className={styles.headerTitle}>
-                        Public <em>Catalogue</em>
+                        Cars on the website
                     </h2>
                 </div>
 

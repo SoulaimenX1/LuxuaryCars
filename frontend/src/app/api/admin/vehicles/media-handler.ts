@@ -1,6 +1,7 @@
 import { resolveAccessToken } from '@/lib/server-auth';
 import {NextResponse} from 'next/server';
 import {buildApiUrl} from '@/lib/api';
+import { requestOrigin } from '@/lib/request-origin';
 
 const PLATE = /^[A-Za-z0-9 _-]{2,25}$/;
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -10,7 +11,7 @@ export async function handleVehicleImageUpload(request: Request): Promise<NextRe
     const origin = request.headers.get('origin');
     if (origin) {
         try {
-            if (new URL(origin).origin !== new URL(request.url).origin) {
+            if (new URL(origin).origin !== requestOrigin(request)) {
                 return NextResponse.json({message: 'Invalid request origin.'}, {status: 403});
             }
         } catch {
@@ -75,7 +76,7 @@ export async function handleVehicleImageDelete(request: Request): Promise<NextRe
     const origin = request.headers.get('origin');
     if (origin) {
         try {
-            if (new URL(origin).origin !== new URL(request.url).origin) {
+            if (new URL(origin).origin !== requestOrigin(request)) {
                 return NextResponse.json({message: 'Invalid request origin.'}, {status: 403});
             }
         } catch {

@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Serveur autonome pour l'image Docker uniquement (voir Dockerfile).
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
+
   // ==========================================================
   // RACINE DU WORKSPACE
   // ==========================================================
@@ -41,6 +44,20 @@ const nextConfig: NextConfig = {
     removeConsole: {
       exclude: ["error"],
     },
+  },
+
+  // Photos et logos absents de "public" au démarrage (ajoutés par l'admin).
+  async rewrites() {
+    return {
+      beforeFiles: [],
+      afterFiles: [
+        {
+          source: "/:kind(vehicles|brands)/:file([^/]+\\.(?:png|jpg|jpeg|webp|svg))",
+          destination: "/api/media/:kind/:file",
+        },
+      ],
+      fallback: [],
+    };
   },
 
   async redirects() {

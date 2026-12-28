@@ -12,146 +12,77 @@ import {
 } from 'next/navigation';
 import { useToast } from '@/components/toast';
 import { AppAlert, AppPasswordInput } from '@/components/ui';
-import { extractErrorMessage as formatError } from '@/lib/error-messages';
+import { extractErrorMessage } from '@/lib/error-messages';
 import styles from '../auth.module.css';
 
-function extractErrorMessage(data: {
-    message?: string | string[];
-}): string {
-    return formatError(data, {
-        fallback: 'Unable to complete the request. Please try again.',
-    });
-}
+const TITLE = 'Password reset';
 
 function ForgotPasswordContent() {
     const router = useRouter();
     const toast = useToast();
-    const searchParams = useSearchParams();
-    const tokenFromUrl = searchParams.get('token')?.trim() ?? '';
+    // The link in the email carries the one-time code: nothing to copy by hand.
+    const token = useSearchParams().get('token')?.trim() ?? '';
 
-    const [mode, setMode] = useState<'request' | 'confirm'>(
-        tokenFromUrl ? 'confirm' : 'request',
-    );
+    const [newLink, setNewLink] = useState(!token);
     const [email, setEmail] = useState('');
-    const [token, setToken] = useState(tokenFromUrl);
+    const [sentTo, setSentTo] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
-
     const [error, setError] = useState('');
-    const [success, setSuccess] = useState('');
+    const [done, setDone] = useState(false);
     const [loading, setLoading] = useState(false);
 
-    async function handleRequestSubmit(
-        event: FormEvent<HTMLFormElement>,
-    ) {
-        event.preventDefault();
+    const mismatch = confirmPassword.length > 0 && newPassword !== confirmPassword;
+
+    /** Returns true when the server accepted the request. */
+    async function send(path: 'request' | 'confirm', body: object): Promise<boolean> {
         setError('');
-        setSuccess('');
         setLoading(true);
-
         try {
-            const response = await fetch(
-                '/api/auth/password-reset/request',
-                {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({
-                        email: email.trim(),
-                    }),
-                },
+            const response = await fetch(`/api/auth/password-reset/${path}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            if (response.ok) return true;
+            const data = await response.json().catch(() => null);
+            setError(
+                extractErrorMessage(data, {
+                    status: response.status,
+                    fallback: 'Unable to complete the request. Please try again.',
+                }),
             );
-
-            const data = (await response.json()) as {
-                message?: string | string[];
-            };
-
-            if (!response.ok) {
-                const failure = extractErrorMessage(data);
-                setError(failure);
-                toast.error(failure, 'Password reset');
-                return;
-            }
-
-            const message =
-                typeof data.message === 'string'
-                    ? data.message
-                    : 'If an account matches this email, password reset instructions have been sent.';
-            setSuccess(message);
-            toast.success(message, 'Password reset');
-            setMode('confirm');
         } catch {
-            const failure =
-                'Unable to reach the server. Please try again.';
-            setError(failure);
-            toast.error(failure, 'Password reset');
+            setError('Unable to reach the server. Please try again.');
         } finally {
             setLoading(false);
         }
+        return false;
     }
 
-    async function handleConfirmSubmit(
-        event: FormEvent<HTMLFormElement>,
-    ) {
+    async function handleRequest(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        setError('');
-        setSuccess('');
+        const address = email.trim();
+        if (await send('request', { email: address })) setSentTo(address);
+    }
 
+    async function handleConfirm(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
         if (newPassword !== confirmPassword) {
-            const failure = 'The two passwords do not match.';
-            setError(failure);
-            toast.error(failure, 'Password reset');
+            setError('The two passwords do not match.');
             return;
         }
-
-        setLoading(true);
-
-        try {
-            const response = await fetch(
-                '/api/auth/password-reset/confirm',
-                {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({
-                        token: token.trim(),
-                        newPassword,
-                    }),
-                },
-            );
-
-            const data = (await response.json()) as {
-                message?: string | string[];
-            };
-
-            if (!response.ok) {
-                const failure = extractErrorMessage(data);
-                setError(failure);
-                toast.error(failure, 'Password reset');
-                return;
-            }
-
-            const message =
-                typeof data.message === 'string'
-                    ? `${data.message} Redirecting to sign in...`
-                    : 'Password reset successfully. Redirecting to sign in...';
-            setSuccess(message);
-            toast.success(message, 'Password reset');
-
-            window.setTimeout(() => {
-                router.push('/login');
-            }, 1400);
-        } catch {
-            const failure =
-                'Unable to reach the server. Please try again.';
-            setError(failure);
-            toast.error(failure, 'Password reset');
-        } finally {
-            setLoading(false);
-        }
+        if (!(await send('confirm', { token, newPassword }))) return;
+        setDone(true);
+        toast.success('Your password is changed. You can sign in now.', TITLE);
+        window.setTimeout(() => router.push('/login'), 1400);
     }
+
+    const heading = sentTo
+        ? 'Check your inbox'
+        : newLink
+          ? 'Forgot your password?'
+          : 'Choose a new password';
 
     return (
         <main className={styles.page}>
@@ -175,7 +106,7 @@ function ForgotPasswordContent() {
                     </h1>
 
                     <p>
-                        Instant token recovery.
+                        A new password in two steps.
                     </p>
                 </div>
 
@@ -196,27 +127,29 @@ function ForgotPasswordContent() {
                         PASSWORD RECOVERY
                     </span>
 
-                    <h2>
-                        {mode === 'request'
-                            ? 'Forgot your password?'
-                            : 'Set a new password'}
-                    </h2>
+                    <h2>{heading}</h2>
 
-                    <p className={styles.formSubtitle}>
-                        {mode === 'request'
-                            ? 'Email reset token'
-                            : 'Enter token & new password'}
-                    </p>
-
-                    {mode === 'request' ? (
-                        <form
-                            className={styles.form}
-                            onSubmit={handleRequestSubmit}
-                        >
+                    {sentTo ? (
+                        <div className={styles.form}>
+                            <AppAlert tone="success" title="Email sent">
+                                If {sentTo} has an account, it will receive a link to choose a new
+                                password. Look in your spam folder too.
+                            </AppAlert>
+                            <button
+                                className={styles.submitButton}
+                                type="button"
+                                onClick={() => setSentTo('')}
+                            >
+                                Send it again
+                            </button>
+                        </div>
+                    ) : newLink ? (
+                        <form className={styles.form} onSubmit={handleRequest}>
+                            <p className={styles.formSubtitle}>
+                                Enter your email. We will send you a link to choose a new password.
+                            </p>
                             <div className={styles.field}>
-                                <label htmlFor="reset-email">
-                                    Email address
-                                </label>
+                                <label htmlFor="reset-email">Email address</label>
                                 <input
                                     id="reset-email"
                                     type="email"
@@ -224,96 +157,40 @@ function ForgotPasswordContent() {
                                     placeholder="name@example.com"
                                     required
                                     value={email}
-                                    onChange={(event) =>
-                                        setEmail(event.target.value)
-                                    }
+                                    onChange={(event) => setEmail(event.target.value)}
                                 />
                             </div>
 
                             {error && (
-                                <div className={styles.error}>
+                                <AppAlert tone="error" title={TITLE}>
                                     {error}
-                                </div>
+                                </AppAlert>
                             )}
 
-                            {success && (
-                                <div className={styles.success}>
-                                    {success}
-                                </div>
-                            )}
-
-                            <button
-                                className={styles.submitButton}
-                                type="submit"
-                                disabled={loading}
-                            >
-                                {loading
-                                    ? 'Sending instructions...'
-                                    : 'Send reset token'}
+                            <button className={styles.submitButton} type="submit" disabled={loading}>
+                                {loading ? 'Sending...' : 'Send me the link'}
                             </button>
-
-                            <p className={styles.switchText}>
-                                Already received a token?{' '}
-                                <a
-                                    href="#confirm"
-                                    onClick={(event) => {
-                                        event.preventDefault();
-                                        setError('');
-                                        setMode('confirm');
-                                    }}
-                                >
-                                    Enter reset token
-                                </a>
-                            </p>
                         </form>
                     ) : (
-                        <form
-                            className={styles.form}
-                            onSubmit={handleConfirmSubmit}
-                        >
+                        <form className={styles.form} onSubmit={handleConfirm}>
                             <div className={styles.field}>
-                                <label htmlFor="reset-token">
-                                    Security reset token
-                                </label>
-                                <input
-                                    id="reset-token"
-                                    type="text"
-                                    placeholder="Paste your one-time reset token"
-                                    required
-                                    value={token}
-                                    onChange={(event) =>
-                                        setToken(event.target.value)
-                                    }
-                                />
-                            </div>
-
-                            <div className={styles.field}>
-                                <label htmlFor="new-password">
-                                    New password
-                                </label>
+                                <label htmlFor="new-password">New password</label>
                                 <AppPasswordInput
                                     id="new-password"
                                     className={styles.passwordInput}
                                     autoComplete="new-password"
-                                    placeholder="Enter your new password"
+                                    placeholder="Minimum 12 characters"
+                                    minLength={12}
+                                    maxLength={128}
                                     required
                                     value={newPassword}
-                                    onChange={(event) =>
-                                        setNewPassword(
-                                            event.target.value,
-                                        )
-                                    }
+                                    onChange={(event) => setNewPassword(event.target.value)}
                                 />
-                                <span className={styles.passwordHint}>
-                                    Minimum 8 characters with uppercase,
-                                    lowercase, number and symbol.
-                                </span>
+                                <span className={styles.passwordHint}>At least 12 characters.</span>
                             </div>
 
                             <div className={styles.field}>
-                                <label htmlFor="confirm-new-password">
-                                    Confirm new password
-                                </label>
+                                <label htmlFor="confirm-new-password">Confirm new password</label>
                                 <AppPasswordInput
                                     id="confirm-new-password"
                                     className={styles.passwordInput}
@@ -321,22 +198,14 @@ function ForgotPasswordContent() {
                                     placeholder="Repeat your new password"
                                     required
                                     value={confirmPassword}
-                                    error={
-                                        confirmPassword.length > 0 &&
-                                        newPassword !== confirmPassword
-                                    }
-                                    onChange={(event) =>
-                                        setConfirmPassword(
-                                            event.target.value,
-                                        )
-                                    }
+                                    error={mismatch}
+                                    onChange={(event) => setConfirmPassword(event.target.value)}
                                 />
-                                {confirmPassword.length > 0 &&
-                                    newPassword !== confirmPassword && (
-                                        <span className={styles.passwordHint} style={{ color: 'var(--danger-text)' }}>
-                                            Passwords do not match.
-                                        </span>
-                                    )}
+                                {mismatch && (
+                                    <span className={styles.passwordHint} style={{ color: 'var(--danger-text)' }}>
+                                        Passwords do not match.
+                                    </span>
+                                )}
                             </div>
 
                             {error && (
@@ -344,35 +213,27 @@ function ForgotPasswordContent() {
                                     {error}
                                 </AppAlert>
                             )}
-
-                            {success && (
-                                <AppAlert tone="success" title="Password updated">
-                                    {success}
+                            {done && (
+                                <AppAlert tone="success" title="Password changed">
+                                    Taking you to the sign-in page...
                                 </AppAlert>
                             )}
 
-                            <button
-                                className={styles.submitButton}
-                                type="submit"
-                                disabled={loading}
-                            >
-                                {loading
-                                    ? 'Updating password...'
-                                    : 'Reset password'}
+                            <button className={styles.submitButton} type="submit" disabled={loading || done}>
+                                {loading ? 'Saving...' : 'Save new password'}
                             </button>
 
                             <p className={styles.switchText}>
-                                Need a new token?{' '}
+                                Link expired?{' '}
                                 <a
-                                    href="#request"
+                                    href="#new-link"
                                     onClick={(event) => {
                                         event.preventDefault();
                                         setError('');
-                                        setSuccess('');
-                                        setMode('request');
+                                        setNewLink(true);
                                     }}
                                 >
-                                    Request again
+                                    Get a new one
                                 </a>
                             </p>
                         </form>

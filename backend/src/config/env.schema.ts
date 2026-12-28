@@ -252,6 +252,9 @@ export const envSchema = z
         ENABLE_PREDICTIVE_ANALYTICS: booleanFromEnv.default(false),
 
         // Stripe Checkout configuration
+        // Customer sign-in with Google. Hidden while one of them is empty.
+        GOOGLE_CLIENT_ID: optionalNonEmptyString,
+        GOOGLE_CLIENT_SECRET: optionalSecretString,
         STRIPE_SECRET_KEY: optionalSecretString,
         STRIPE_WEBHOOK_SECRET: optionalSecretString,
         STRIPE_TEST_MODE: booleanFromEnv.default(true),

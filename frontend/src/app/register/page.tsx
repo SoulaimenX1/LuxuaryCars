@@ -12,6 +12,7 @@ import {
 } from 'next/navigation';
 
 import { useToast } from '@/components/toast';
+import { GoogleSignInButton } from '@/components/google-sign-in-button';
 import { AppAlert, AppPasswordInput } from '@/components/ui';
 import styles from '../auth.module.css';
 
@@ -561,6 +562,8 @@ export default function RegisterPage() {
                                 ? 'Creating account...'
                                 : 'Create account'}
                         </button>
+
+                        <GoogleSignInButton divider />
 
                     </form>
 

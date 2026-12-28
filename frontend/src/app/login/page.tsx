@@ -10,6 +10,7 @@ import { useRouter } from 'next/navigation';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { notifyAuthChanged } from '@/components/site-chrome';
 import { useToast } from '@/components/toast';
+import { GoogleSignInButton } from '@/components/google-sign-in-button';
 import { AppAlert, AppPasswordInput } from '@/components/ui';
 import { extractErrorMessage } from '@/lib/error-messages';
 import { defaultDashboardForRole, sanitizeRedirectPath } from '@/lib/deep-links';
@@ -435,6 +436,8 @@ export default function LoginPage() {
                                 }
                             />
                         </div>
+
+                        <GoogleSignInButton />
 
                         <button
                             type="button"

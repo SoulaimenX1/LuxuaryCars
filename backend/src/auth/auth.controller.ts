@@ -21,6 +21,14 @@ import {
 } from './auth.service.js';
 
 import {
+    GoogleAuthService,
+} from './google/google-auth.service.js';
+
+import {
+    GoogleSignInDto,
+} from './google/google-sign-in.dto.js';
+
+import {
     LoginDto,
 } from './dto/login.dto.js';
 
@@ -92,6 +100,8 @@ export class AuthController {
         @Optional()
         @Inject(AUTH_RATE_LIMIT_OPTIONS)
         private readonly rateLimitOptions?: AuthRateLimitOptions,
+        @Optional()
+        private readonly googleAuth?: GoogleAuthService,
     ) { }
 
     // ==========================================
@@ -118,6 +128,25 @@ export class AuthController {
         @Req() req?: RequestWithClientMeta,
     ) {
         return this.authService.login(
+            dto,
+            this.extractClientMeta(req),
+        );
+    }
+
+    @Get('google/config')
+    googleConfig() {
+        return this.googleAuth?.publicConfig() ?? { enabled: false };
+    }
+
+    @Post('google')
+    @HttpCode(HttpStatus.OK)
+    @UseGuards(AuthRateLimitGuard)
+    @AuthRateLimit('login')
+    googleSignIn(
+        @Body() dto: GoogleSignInDto,
+        @Req() req?: RequestWithClientMeta,
+    ) {
+        return this.googleAuth!.signIn(
             dto,
             this.extractClientMeta(req),
         );

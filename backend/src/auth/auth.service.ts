@@ -15,6 +15,7 @@ import { DataSource } from 'typeorm';
 import { UsersService } from '../users/users.service.js';
 import {
     AccountStatus,
+    User,
     UserRole,
 } from '../users/entities/user.entity.js';
 import { InboxService } from '../notifications/inbox.service.js';
@@ -322,6 +323,15 @@ export class AuthService {
             };
         }
 
+        return this.openCustomerSession(user, ['pwd'], meta);
+    }
+
+    /** Opens a customer session once the identity is proven (password or Google). */
+    async openCustomerSession(
+        user: User,
+        amr: string[],
+        meta?: AuthRequestMetadata,
+    ) {
         const sessionId = randomUUID();
 
         // Generate the short-lived JWT access token with assurance claims
@@ -331,7 +341,7 @@ export class AuthService {
                 role: user.role,
                 scope: 'authenticated',
                 mfa_verified: false,
-                amr: ['pwd'],
+                amr,
                 ...(this.dataSource ? { sid: sessionId } : {}),
             });
 
@@ -362,20 +372,6 @@ export class AuthService {
                 `UPDATE users SET last_login_at = now() WHERE id = $1::uuid`,
                 [user.id],
             );
-
-            if (isPrivileged && this.adminStepUpService) {
-                await this.adminStepUpService.logSecurityEvent({
-                    actorId: user.id,
-                    action: 'ADMIN_PASSWORD_LOGIN',
-                    entityType: 'user_session',
-                    entityId: sessionId,
-                    newValues: {
-                        elevated: false,
-                        requiresStepUpForMutations: true,
-                    },
-                    ipAddress: meta?.ipAddress,
-                });
-            }
         }
 
         // Un client sans permis enregistré reçoit un avis

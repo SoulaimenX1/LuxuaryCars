@@ -25,6 +25,10 @@ import {
 } from './auth.service.js';
 
 import {
+  GoogleAuthService,
+} from './google/google-auth.service.js';
+
+import {
   PasskeysController,
 } from './passkeys/passkeys.controller.js';
 
@@ -115,6 +119,7 @@ import {
 
   providers: [
     AuthService,
+    GoogleAuthService,
     PasskeysService,
     PasskeyStorageService,
     AdminStepUpService,

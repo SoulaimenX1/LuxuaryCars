@@ -1,0 +1,10 @@
+.page { padding: clamp(120px, 13vw, 180px) var(--gutter) var(--section-space); color: var(--ink); background: var(--ivory); }
+.inner { max-width: 780px; margin: 0 auto; }
+.page h1 { margin: 0; font-family: var(--serif); font-size: var(--fs-h1); font-weight: 400; line-height: var(--lh-tight); }
+.updated { margin: 16px 0 clamp(32px, 5vw, 56px); color: var(--muted); font-size: var(--fs-body-sm); }
+.inner section { padding: 28px 0; border-top: 1px solid var(--line); scroll-margin-top: 110px; }
+.inner h2 { margin: 0 0 12px; font-family: var(--serif); font-size: var(--fs-h3); font-weight: 500; }
+.inner p, .inner li { font-size: 16px; line-height: var(--lh-relaxed); overflow-wrap: anywhere; }
+.inner p + p, .inner ul + p, .inner p + ul { margin-top: 12px; }
+.inner ul { display: grid; gap: 8px; margin-bottom: 0; padding-left: 22px; list-style: disc; }
+.inner a { color: var(--gold-text); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }

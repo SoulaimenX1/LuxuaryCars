@@ -565,6 +565,12 @@ export default function RegisterPage() {
 
                         <GoogleSignInButton divider />
 
+                        <p className={styles.legalNote}>
+                            By creating an account, you accept our{' '}
+                            <Link href="/terms" target="_blank">terms</Link> and{' '}
+                            <Link href="/privacy" target="_blank">privacy policy</Link>.
+                        </p>
+
                     </form>
 
                     <div className={styles.authLinks}>

@@ -114,6 +114,11 @@ export default function SiteFooter({ user = null }: SiteFooterProps) {
                         Budapest Showroom · {SITE_CONTACT.addressLine}
                     </span>
 
+                    <span className={styles.footerLegal}>
+                        <Link href="/terms">Terms</Link>
+                        <Link href="/privacy">Privacy</Link>
+                    </span>
+
                     <span>Prices recorded in EUR · Other currencies are indicative</span>
                 </div>
             </div>

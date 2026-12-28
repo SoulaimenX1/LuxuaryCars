@@ -663,6 +663,10 @@
   letter-spacing: .04em;
 }
 
+.footerLegal { display: inline-flex; gap: 18px; }
+.footerLegal a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.footerLegal a:hover { color: var(--foot-ink); }
+
 .footerBottomCenter {
   color: color-mix(in srgb, var(--foot-ink) 74%, transparent);
 }

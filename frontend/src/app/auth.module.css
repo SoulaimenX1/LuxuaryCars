@@ -30,8 +30,8 @@
   color: #f7f4ed;
   background:
     linear-gradient(180deg, rgba(8, 8, 10, 0.42) 0%, rgba(8, 8, 10, 0.12) 40%, rgba(8, 8, 10, 0.76) 100%),
-    url('https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=1400&q=80')
-    center / cover no-repeat;
+    url('/media/auth.jpg')
+    center top / cover no-repeat;
 }
 
 .visualSection::before {
@@ -131,7 +131,8 @@
   position: relative;
   z-index: 2;
   max-width: 480px;
-  margin: auto 0;
+  /* Au-dessus de la voiture, jamais dessus */
+  margin: clamp(24px, 4vh, 48px) 0 auto;
   animation: authRise 0.75s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -585,7 +586,7 @@
   }
 
   .visualContent {
-    margin: 16px 0;
+    margin: 16px 0 auto;
   }
 
   .visualContent p {
@@ -663,3 +664,6 @@
   min-width: 0;
   max-width: 100%;
 }
+
+.legalNote { margin: 14px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; text-align: center; }
+.legalNote a { color: var(--gold-text); text-decoration: underline; text-underline-offset: 3px; }

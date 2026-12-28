@@ -95,6 +95,10 @@ export const metadata: Metadata = {
 
   description:
     'Discover premium vehicles, check real-time availability and manage your luxury car reservations online.',
+
+  applicationName: 'Luxury Cars',
+  openGraph: { type: 'website', siteName: 'Luxury Cars', locale: 'en_GB' },
+  twitter: { card: 'summary_large_image' },
 };
 
 // ==========================================================

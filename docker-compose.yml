@@ -8,10 +8,12 @@ x-backend: &backend
     context: ./backend
 
 x-db-env: &db-env
-  DB_HOST: db
-  DB_PORT: "5432"
-  DB_USERNAME: ${DB_USERNAME:-luxury}
-  DB_DATABASE: ${DB_DATABASE:-luxury_car_rental}
+  # PC_DB_* in .env replaces the "db" service with an existing PostgreSQL.
+  DB_HOST: ${PC_DB_HOST:-db}
+  DB_PORT: ${PC_DB_PORT:-5432}
+  DB_USERNAME: ${PC_DB_USERNAME:-${DB_USERNAME:-luxury}}
+  DB_PASSWORD: ${PC_DB_PASSWORD:-}
+  DB_DATABASE: ${PC_DB_DATABASE:-${DB_DATABASE:-luxury_car_rental}}
 
 x-logging: &logging
   driver: json-file
@@ -108,6 +110,8 @@ services:
 
   db:
     image: postgres:15-alpine
+    deploy:
+      replicas: ${DOCKER_DB:-1}
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${DB_USERNAME:-luxury}
@@ -165,8 +169,8 @@ services:
       - "127.0.0.1:${BACKEND_PORT:-3001}:3001"
     volumes:
       - secrets:/run/app-secrets:ro
-      - vehicle_photos:/media/vehicles
-      - brand_logos:/media/brands
+      - ${PC_VEHICLE_PHOTOS:-vehicle_photos}:/media/vehicles
+      - ${PC_BRAND_LOGOS:-brand_logos}:/media/brands
     depends_on:
       db: { condition: service_healthy }
       setup: { condition: service_completed_successfully }
@@ -185,8 +189,8 @@ services:
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
     volumes:
-      - vehicle_photos:/media/vehicles:ro
-      - brand_logos:/media/brands:ro
+      - ${PC_VEHICLE_PHOTOS:-vehicle_photos}:/media/vehicles:ro
+      - ${PC_BRAND_LOGOS:-brand_logos}:/media/brands:ro
     depends_on:
       backend: { condition: service_healthy }
     logging: *logging

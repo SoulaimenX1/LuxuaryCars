@@ -8,6 +8,12 @@ import argon2 from 'argon2';
 
 import { loadSecrets } from './secrets.mjs';
 
+// An existing PostgreSQL is used as it is: nothing is created or migrated.
+if (process.env.DB_HOST !== 'db') {
+  console.log(`Using the PostgreSQL server at ${process.env.DB_HOST}.`);
+  process.exit(0);
+}
+
 loadSecrets();
 const { default: dataSource } = await import('../dist/database/data-source.js');
 

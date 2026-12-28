@@ -35,7 +35,9 @@ export function loadSecrets() {
   for (const [name, file] of Object.entries(NAMES)) {
     const path = join(DIR, file);
     if (!existsSync(path)) continue;
-    if (name !== 'DB_PASSWORD' && process.env[name]?.trim()) continue;
+    // An external PostgreSQL (PC_DB_HOST) has its own password.
+    const dockerDb = name === 'DB_PASSWORD' && process.env.DB_HOST === 'db';
+    if (!dockerDb && process.env[name]?.trim()) continue;
     process.env[name] = readFileSync(path, 'utf8').trim();
   }
 }

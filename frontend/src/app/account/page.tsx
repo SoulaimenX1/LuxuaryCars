@@ -20,6 +20,7 @@ import {
 
 import styles from './account.module.css';
 import { VehicleBrandLogo } from '@/components/vehicles/VehicleBrandLogo';
+import { EmailVerificationNotice } from '@/components/email-verification-notice';
 import { VehicleThumbnail } from '@/components/vehicles/VehicleThumbnail';
 import { accountRentalsUrl, accountReservationsUrl, loginUrl } from '@/lib/deep-links';
 
@@ -342,6 +343,8 @@ export default function AccountPage() {
         {/* ================================================= */}
         {/* DRIVING LICENCE REQUIRED ALERT                    */}
         {/* ================================================= */}
+
+        <EmailVerificationNotice />
 
         {licenceMissing && (
           <section className={styles.licenceBanner} role="alert">

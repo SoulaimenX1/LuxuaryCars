@@ -33,6 +33,7 @@ export type AuthenticatedUser = Pick<
     'id' | 'firstName' | 'lastName' | 'email' | 'role'
 > & {
     mfaVerified?: boolean;
+    emailVerified?: boolean;
     amr?: string[];
     scope?: string;
     sessionId?: string;
@@ -136,6 +137,7 @@ export class JwtAuthGuard implements CanActivate {
             lastName: user.lastName,
             email: user.email,
             role: user.role,
+            emailVerified: Boolean(user.emailVerifiedAt),
             mfaVerified: payload.mfa_verified ?? false,
             amr: payload.amr ?? [],
             scope: payload.scope ?? 'authenticated',

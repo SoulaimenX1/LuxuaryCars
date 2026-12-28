@@ -18,7 +18,7 @@ const customer = { id: 'u1', role: 'customer', status: 'active', emailVerifiedAt
 
 describe('GoogleAuthService', () => {
     const users = { findByEmail: vi.fn(), createCustomer: vi.fn() };
-    const auth = { openCustomerSession: vi.fn().mockResolvedValue({ accessToken: 'jwt' }) };
+    const auth = { openCustomerSession: vi.fn().mockResolvedValue({ accessToken: 'jwt' }), sendVerificationEmail: vi.fn() };
     const query = vi.fn();
     const dataSource = { transaction: (work: (m: unknown) => unknown) => work({ query }) };
     let env: Record<string, string>;
@@ -52,18 +52,20 @@ describe('GoogleAuthService', () => {
     it('signs an existing verified customer in without touching the account', async () => {
         google(good);
         users.findByEmail.mockResolvedValue(customer);
-        await expect(service.signIn(dto)).resolves.toEqual({ accessToken: 'jwt' });
+        await expect(service.signIn(dto)).resolves.toEqual({ accessToken: 'jwt', emailVerificationRequired: false });
+        expect(auth.sendVerificationEmail).not.toHaveBeenCalled();
         expect(users.findByEmail).toHaveBeenCalledWith('client@gmail.com');
         expect(query).not.toHaveBeenCalled();
     });
 
-    it('creates a verified customer on the first visit', async () => {
+    it('creates a customer on the first visit and sends the verification email', async () => {
         google(good);
         users.findByEmail.mockResolvedValue(null);
         users.createCustomer.mockResolvedValue({ ...customer, emailVerifiedAt: null });
-        await service.signIn(dto);
+        await expect(service.signIn(dto)).resolves.toMatchObject({ emailVerificationRequired: true });
         expect(users.createCustomer).toHaveBeenCalledWith(expect.objectContaining({ email: 'client@gmail.com', firstName: 'Test', lastName: 'Client' }));
-        expect(query.mock.calls[0][0]).toContain('email_verified_at = now()');
+        expect(auth.sendVerificationEmail).toHaveBeenCalledTimes(1);
+        expect(query).not.toHaveBeenCalled();
     });
 
     it('removes earlier access from an account nobody had verified', async () => {
@@ -72,6 +74,8 @@ describe('GoogleAuthService', () => {
         await service.signIn(dto);
         const sql = query.mock.calls.map(([text]) => String(text)).join('\n');
         for (const part of ['password_hash = $2', 'refresh_tokens', 'one_time_tokens', 'passkey_credentials']) expect(sql).toContain(part);
+        expect(sql).not.toContain('email_verified_at');
+        expect(auth.sendVerificationEmail).toHaveBeenCalledTimes(1);
     });
 
     it.each([

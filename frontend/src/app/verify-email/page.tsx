@@ -28,6 +28,7 @@ function VerifyEmailContent() {
   const [emailInput, setEmailInput] = useState(emailFromUrl);
   const [errorMessage, setErrorMessage] = useState('');
   const [countdown, setCountdown] = useState(4);
+  const [signedIn, setSignedIn] = useState(false);
 
   // Resend state
   const [resendLoading, setResendLoading] = useState(false);
@@ -80,6 +81,22 @@ function VerifyEmailContent() {
     [toast],
   );
 
+  // A signed-in customer goes straight to the driving licence form
+  useEffect(() => {
+    fetch('/api/auth/session', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => setSignedIn(data?.user?.role === 'customer'))
+      .catch(() => {});
+  }, []);
+
+  const nextUrl = signedIn
+    ? '/account/profile'
+    : `/login?${new URLSearchParams({
+        ...(emailInput ? { email: emailInput } : {}),
+        verified: '1',
+        redirect: '/account/profile',
+      })}`;
+
   // Automatic one-click confirmation on load when token is present
   useEffect(() => {
     if (tokenFromUrl && !verificationAttemptedRef.current) {
@@ -93,10 +110,7 @@ function VerifyEmailContent() {
     if (status !== 'success') return;
 
     if (countdown <= 0) {
-      const loginUrl = emailInput
-        ? `/login?email=${encodeURIComponent(emailInput)}&verified=1`
-        : '/login?verified=1';
-      router.push(loginUrl);
+      router.push(nextUrl);
       return;
     }
 
@@ -105,7 +119,7 @@ function VerifyEmailContent() {
     }, 1000);
 
     return () => clearTimeout(timer);
-  }, [status, countdown, router, emailInput]);
+  }, [status, countdown, router, nextUrl]);
 
   // Countdown timer for rate limiting
   useEffect(() => {
@@ -172,12 +186,7 @@ function VerifyEmailContent() {
     }
   }
 
-  const navigateToLogin = () => {
-    const loginUrl = emailInput
-      ? `/login?email=${encodeURIComponent(emailInput)}&verified=1`
-      : '/login?verified=1';
-    router.push(loginUrl);
-  };
+  const goNext = () => router.push(nextUrl);
 
   return (
     <main className={styles.page}>
@@ -246,15 +255,15 @@ function VerifyEmailContent() {
               </div>
 
               <span className={styles.countdownText}>
-                Redirecting you to sign in in {countdown} second{countdown !== 1 ? 's' : ''}…
+                {signedIn ? 'Opening your driving licence form' : 'Opening the sign-in page'} in {countdown} second{countdown !== 1 ? 's' : ''}…
               </span>
 
               <button
                 type="button"
-                onClick={navigateToLogin}
+                onClick={goNext}
                 className={styles.btnPrimary}
               >
-                Continue to Sign In Now →
+                {signedIn ? 'Add my driving licence' : 'Sign in and add my driving licence'} →
               </button>
 
               <Link href="/" className={styles.btnSecondary}>
@@ -282,10 +291,10 @@ function VerifyEmailContent() {
 
               <button
                 type="button"
-                onClick={navigateToLogin}
+                onClick={goNext}
                 className={styles.btnPrimary}
               >
-                Sign In to Your Account →
+                {signedIn ? 'Go to my profile' : 'Sign in to your account'} →
               </button>
 
               <Link href="/vehicles" className={styles.btnSecondary}>

@@ -67,15 +67,22 @@ export class GoogleAuthService {
             throw new ForbiddenException('Please use a verified Gmail address.');
         }
 
-        const user = (await this.users.findByEmail(email)) ?? (await this.createCustomer(email, claims));
+        const existing = await this.users.findByEmail(email);
+        const user = existing ?? (await this.createCustomer(email, claims));
 
         // Administrators and staff keep their password and second factor.
         if (user.role !== UserRole.CUSTOMER || user.status !== AccountStatus.ACTIVE) {
             throw new ForbiddenException('This account cannot sign in with Google.');
         }
-        if (!user.emailVerifiedAt) await this.claimUnverifiedAccount(user.id);
+        // The customer confirms the address with the link we send, as after a normal sign-up.
+        const emailVerificationRequired = !user.emailVerifiedAt;
+        if (emailVerificationRequired) {
+            if (existing) await this.removeEarlierAccess(user.id);
+            await this.auth.sendVerificationEmail(user);
+        }
 
-        return this.auth.openCustomerSession(user, ['google'], meta);
+        const session = await this.auth.openCustomerSession(user, ['google'], meta);
+        return { ...session, emailVerificationRequired };
     }
 
     private redirectUri(): string {
@@ -146,11 +153,11 @@ export class GoogleAuthService {
      * Anyone could have registered this address without owning it. Before the real
      * owner gets the account, every earlier way in is removed.
      */
-    private async claimUnverifiedAccount(userId: string) {
+    private async removeEarlierAccess(userId: string) {
         const passwordHash = await this.unusablePassword();
         await this.dataSource.transaction(async (manager) => {
             await manager.query(
-                `UPDATE users SET email_verified_at = now(), password_hash = $2, updated_at = now() WHERE id = $1::uuid`,
+                `UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1::uuid`,
                 [userId, passwordHash],
             );
             await manager.query(

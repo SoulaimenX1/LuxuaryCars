@@ -203,6 +203,31 @@ export class AuthService {
         };
     }
 
+    /** Sends a fresh verification link. A mail problem never blocks the sign-in. */
+    async sendVerificationEmail(
+        user: Pick<User, 'id' | 'email' | 'firstName' | 'lastName'>,
+    ): Promise<void> {
+        if (!this.dataSource) return;
+        try {
+            const issued = await issueOneTimeTokenQuery(
+                this.dataSource,
+                user.id,
+                'email_verification',
+                getEmailVerificationExpiresInSeconds(this.configService),
+            );
+            await this.emailOutbox?.safelyNotifyEmailVerification({
+                customerId: user.id,
+                recipientEmail: user.email,
+                customerName: `${user.firstName} ${user.lastName}`,
+                token: issued.rawToken,
+                tokenId: issued.tokenId,
+                expiresAt: issued.expiresAt,
+            });
+        } catch {
+            // The customer can ask for another link from the account pages.
+        }
+    }
+
     // ==========================================
     // 2. USER LOGIN (SHORT-LIVED JWT + REFRESH TOKEN)
     // ==========================================

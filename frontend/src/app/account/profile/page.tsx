@@ -7,7 +7,8 @@ import { useRouter } from 'next/navigation';
 import { useToast } from '@/components/toast';
 import { PasskeyManager } from '@/components/passkeys/PasskeyManager';
 import { readApiError as parseApiError } from '@/lib/error-messages';
-import { loginUrl } from '@/lib/deep-links';
+import { EmailVerificationNotice } from '@/components/email-verification-notice';
+import { loginUrl, sanitizeRedirectPath } from '@/lib/deep-links';
 import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
 
@@ -306,6 +307,13 @@ export default function CustomerProfilePage() {
                 : 'Customer profile created successfully.';
             setSuccess(message);
             toast.success(message, 'Customer profile');
+
+            // Venu d'une réservation : y retourner une fois le permis enregistré.
+            const next = sanitizeRedirectPath(
+                new URLSearchParams(window.location.search).get('next'),
+                'customer',
+            );
+            if (next) router.push(next);
         } catch {
             const message =
                 'Unable to save your profile. Please try again.';
@@ -352,6 +360,8 @@ export default function CustomerProfilePage() {
                 <h1>
                     Personal details &amp; driving licence
                 </h1>
+
+                <EmailVerificationNotice />
 
                 {/* ================================================= */}
                 {/* MESSAGES                                        */}

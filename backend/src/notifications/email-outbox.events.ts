@@ -1057,7 +1057,7 @@ export async function dispatchEmailVerificationEmail(
         heading: 'Verify Your Email Address',
         customerName,
         introMessage:
-            'Thank you for registering with LUXUAR. Please click the button below to verify your email address and activate your bespoke car rental access.',
+            'Thank you for registering with LUXUAR. Please click the button below to verify your email address. You can then add your driving licence and book your first car.',
         detailsTitle: 'SECURITY DETAILS',
         rows: [
             {
@@ -1090,7 +1090,7 @@ export async function dispatchEmailVerificationEmail(
             `Dear ${customerName},`,
             '',
             'Thank you for registering with LUXUAR.',
-            'Please verify your email address to activate your account by clicking the secure link below:',
+            'Please verify your email address with the secure link below. You can then add your driving licence:',
             '',
             verifyUrl,
             '',

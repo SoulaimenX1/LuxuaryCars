@@ -12,6 +12,7 @@ interface Session {
     expiresIn?: number;
     refreshExpiresIn?: number;
     user?: { role?: string };
+    emailVerificationRequired?: boolean;
 }
 
 /** Adresse relative : elle reste juste derrière un proxy ou dans Docker. */
@@ -49,7 +50,10 @@ export async function GET(request: Request) {
         }
 
         const role = session.user?.role;
-        const response = goTo(sanitizeRedirectPath(saved.redirect, role) || defaultDashboardForRole(role));
+        const next = sanitizeRedirectPath(saved.redirect, role);
+        // Nouveau client : il confirme son e-mail et saisit son permis avant de continuer.
+        const welcome = `/account/profile${next ? `?next=${encodeURIComponent(next)}` : ''}`;
+        const response = goTo(session.emailVerificationRequired ? welcome : next || defaultDashboardForRole(role));
         const options = {
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',

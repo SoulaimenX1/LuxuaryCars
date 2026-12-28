@@ -733,6 +733,33 @@ export class FinanceService {
     }
 
     async getFinanceOverview() {
-        return queryFinanceOverview(this.dataSource);
+        const [overview, heldDeposits] = await Promise.all([
+            queryFinanceOverview(this.dataSource),
+            // Finished rentals only: a running one is settled when the car comes back.
+            this.dataSource.query(
+                `SELECT r.id AS "reservationId",
+                        r.reservation_number AS "reservationNumber",
+                        r.status::text AS "reservationStatus",
+                        sd.amount,
+                        COALESCE(l.returned_at, r.return_at) AS "endedAt",
+                        CONCAT_WS(' ', u.first_name, u.last_name) AS "customerName",
+                        u.email AS "customerEmail",
+                        CONCAT_WS(' ', b.name, m.name) AS "vehicleName",
+                        (r.stripe_payment_intent_id IS NOT NULL
+                         AND r.stripe_payment_intent_id NOT LIKE 'manual%'
+                         AND COALESCE(r.manual_payment_method, '') NOT LIKE '%MANUAL%') AS "paidOnline"
+                 FROM security_deposits sd
+                 JOIN reservations r ON r.id = sd.reservation_id
+                 LEFT JOIN rentals l ON l.reservation_id = r.id
+                 JOIN users u ON u.id = r.customer_id
+                 JOIN vehicles v ON v.id = r.vehicle_id
+                 JOIN vehicle_models m ON m.id = v.model_id
+                 JOIN brands b ON b.id = m.brand_id
+                 WHERE sd.status = 'held'
+                   AND r.status IN ('completed', 'no_show', 'cancelled', 'cancelled_unpaid')
+                 ORDER BY COALESCE(l.returned_at, r.return_at)`,
+            ),
+        ]);
+        return { ...overview, heldDeposits };
     }
 }

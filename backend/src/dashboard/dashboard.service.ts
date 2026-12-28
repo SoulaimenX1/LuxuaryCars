@@ -1,3 +1,4 @@
+import { loadPlatformRules } from '../settings/platform-rules.js';
 
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
@@ -15,6 +16,11 @@ export interface DashboardSummary {
     reservations: StatusStatistics;
     customers: {
         total: number;
+    };
+    deposits: {
+        /** Cautions encore détenues au-delà du délai fixé dans les réglages. */
+        overdue: number;
+        holdDays: number;
     };
 }
 
@@ -87,11 +93,14 @@ export class DashboardService {
       FROM customer_profiles
     `;
 
-        // Exécuter les trois requêtes de lecture.
+        const { depositHoldDays } = await loadPlatformRules(this.dataSource);
+
+        // Exécuter les requêtes de lecture.
         const [
             vehicleRows,
             reservationRows,
             customerRows,
+            depositRows,
         ] = await Promise.all([
             this.dataSource.query(
                 vehiclesQuery,
@@ -103,6 +112,17 @@ export class DashboardService {
 
             this.dataSource.query(
                 customersQuery,
+            ) as Promise<TotalCountRow[]>,
+
+            this.dataSource.query(
+                `SELECT COUNT(*)::integer AS total
+                 FROM security_deposits sd
+                 LEFT JOIN rentals l ON l.id = sd.rental_id
+                 JOIN reservations r ON r.id = COALESCE(sd.reservation_id, l.reservation_id)
+                 WHERE sd.status = 'held'
+                   AND r.status IN ('completed', 'no_show', 'cancelled', 'cancelled_unpaid')
+                   AND COALESCE(l.returned_at, r.return_at) < now() - $1::int * interval '1 day'`,
+                [Math.round(depositHoldDays)],
             ) as Promise<TotalCountRow[]>,
         ]);
 
@@ -120,6 +140,11 @@ export class DashboardService {
                 total: Number(
                     customerRows[0]?.total ?? 0,
                 ),
+            },
+
+            deposits: {
+                overdue: Number(depositRows?.[0]?.total ?? 0),
+                holdDays: Math.round(depositHoldDays),
             },
         };
     }

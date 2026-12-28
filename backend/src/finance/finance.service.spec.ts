@@ -454,12 +454,12 @@ describe('FinanceService state changes', () => {
     expect(pdfStr).toContain('(Page 1 of 1)');
     expect(pdfStr).toContain('(COMMERCIAL RENTAL INVOICE)');
     expect(pdfStr).toContain('(INV-2026-000001)');
-    expect(pdfStr).toContain('EUR 4500.00');
-    expect(pdfStr).toContain('EUR 6000.00');
+    expect(pdfStr).toContain('EUR 4,500.00');
+    expect(pdfStr).toContain('EUR 6,000.00');
     expect(pdfStr).toContain('NOT RENTAL REVENUE');
     expect(pdfStr).toContain('Credit / Debit Card \\(Stripe\\)');
     expect(pdfStr).toContain('(PREMIUM CAR RENTAL)');
-    expect(pdfStr).toContain('LUXUAR AUTOMOTIVE ATELIER KFT. | Andrassy ut 12, 1061 Budapest');
+    expect(pdfStr).toContain('LUXUAR AUTOMOTIVE ATELIER KFT. | Andrássy út 12, 1061 Budapest');
   });
 
   it('generates a strict 2-page rental agreement document via document()', async () => {
@@ -646,7 +646,7 @@ describe('FinanceService state changes', () => {
       customerName: 'Alexander Vance',
       customerEmail: 'alex@atelier.hu',
       customerPhone: '+36 30 555 0198',
-      customerAddress: 'Andrassy ut 12, 1061 Budapest, HU',
+      customerAddress: 'Andrássy út 12, 1061 Budapest, HU',
       driverLicense: 'HU-9928410',
       pickupLocation: 'Budapest Flagship Showroom',
       dropoffLocation: 'Budapest Flagship Showroom',
@@ -710,7 +710,7 @@ describe('FinanceService state changes', () => {
     const rentalPdf = (await rentalService.paymentReceipt(baseRow.id)).toString('latin1');
     expect(rentalPdf).toContain('(RENTAL PAYMENT RECEIPT)');
     expect(rentalPdf).toContain('alex@atelier.hu');
-    expect(rentalPdf).toContain('(HELD: EUR 6000.00)');
+    expect(rentalPdf).toContain('(HELD: EUR 6,000.00)');
     expect(rentalPdf).toContain('(SETTLED & RECONCILED)');
 
     const queryDeposit = vi.fn(async (sql: string) => {
@@ -735,8 +735,8 @@ describe('FinanceService state changes', () => {
     ).toString('latin1');
     expect(depositPdf).toContain('(SECURITY DEPOSIT RECEIPT)');
     expect(depositPdf).toContain('(HELD IN ESCROW)');
-    expect(depositPdf).toContain('EUR 6000.00');
-    expect(depositPdf).toContain('EUR 540000.00');
+    expect(depositPdf).toContain('EUR 6,000.00');
+    expect(depositPdf).toContain('EUR 540,000.00');
     expect(depositPdf).toContain('EUR 0.00 \\(Exempt Escrow\\)');
   });
 });

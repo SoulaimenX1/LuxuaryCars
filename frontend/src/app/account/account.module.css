@@ -277,7 +277,7 @@
 .licenceTitle {
   font-family: var(--font-playfair), serif;
   font-size: 20px;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--ink);
   margin: 0 0 6px 0;
 }
@@ -289,31 +289,12 @@
 }
 
 .licenceCta {
+  composes: primary from '../../styles/lux-buttons.module.css';
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-height: 44px;
   padding: 10px 22px;
-  background-color: var(--champagne);
-  background-image: var(--gold-metal);
-  color: var(--on-accent);
-  border: 1px solid var(--champagne-line);
-  border-radius: var(--radius-button);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  text-decoration: none;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), var(--shadow-subtle);
-  transition: background var(--dur-2) var(--ease-lux), border-color var(--dur-2) var(--ease-lux), color var(--dur-2) var(--ease-lux), transform var(--dur-1) var(--ease-lux);
-}
-
-.licenceCta:hover {
-  background-color: var(--ink);
-  background-image: var(--obsidian-cta);
-  border-color: var(--noir);
-  color: var(--ivory);
-  transform: translateY(-1px);
 }
 
 /* ==============================================================
@@ -553,7 +534,7 @@
 .actionTitle {
   font-family: var(--font-playfair), serif;
   font-size: 20px;
-  font-weight: 600;
+  font-weight: 400;
   line-height: 1.25;
   letter-spacing: -0.01em;
   color: var(--ink);
@@ -635,7 +616,7 @@
 .memberFullName {
   font-family: var(--font-playfair), serif;
   font-size: 22px;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--ink);
   margin: 0;
   overflow-wrap: anywhere;
@@ -683,29 +664,14 @@
 }
 
 .profileButton {
+  composes: secondary from '../../styles/lux-buttons.module.css';
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   min-height: 44px;
   padding: 10px 20px;
-  background: transparent;
-  color: var(--text);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-button);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  text-decoration: none;
   width: fit-content;
-  transition: border-color var(--dur-2) var(--ease-lux), background var(--dur-2) var(--ease-lux), color var(--dur-2) var(--ease-lux);
-}
-
-.profileButton:hover {
-  background: var(--champagne-soft);
-  border-color: var(--champagne-line);
-  color: var(--gold-text);
 }
 
 /* Edit Form */
@@ -764,34 +730,12 @@
 }
 
 .saveButton {
+  composes: primary from '../../styles/lux-buttons.module.css';
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   padding: 12px 28px;
-  background: var(--ink);
-  color: var(--ivory);
-  border: 1px solid var(--ink);
-  border-radius: var(--radius-button);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: background var(--dur-2) var(--ease-lux), border-color var(--dur-2) var(--ease-lux), color var(--dur-2) var(--ease-lux), transform var(--dur-2) var(--ease-lux);
-}
-
-.saveButton:hover:not(:disabled) {
-  background: var(--champagne);
-  border-color: var(--champagne);
-  color: var(--on-accent);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.2);
-}
-
-.saveButton:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 .saveError {
@@ -875,7 +819,7 @@
 .hubCardTitle {
   font-family: var(--font-playfair), serif;
   font-size: 22px;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--ink);
   margin: 4px 0 0;
 }
@@ -968,7 +912,7 @@
 .hubSnippetTitle {
   font-family: var(--font-playfair), serif;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--ink);
   margin: 0 0 2px;
   white-space: nowrap;
@@ -1010,45 +954,22 @@
 }
 
 .hubCta {
+  composes: secondary from '../../styles/lux-buttons.module.css';
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   min-height: 44px;
   padding: 12px 18px;
-  background: var(--panel-elevated);
-  color: var(--text);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-button);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  text-decoration: none;
-  transition: border-color var(--dur-2) var(--ease-lux), background var(--dur-2) var(--ease-lux), color var(--dur-2) var(--ease-lux);
-}
-
-.hubCta:hover {
-  background: var(--champagne-soft);
-  border-color: var(--champagne-line);
-  color: var(--gold-text);
 }
 
 .primaryButton {
+  composes: primary from '../../styles/lux-buttons.module.css';
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   padding: 12px 28px;
-  background: var(--ink);
-  color: var(--ivory);
-  border: 1px solid var(--ink);
-  border-radius: var(--radius-button);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  text-decoration: none;
   margin-top: 20px;
 }
 

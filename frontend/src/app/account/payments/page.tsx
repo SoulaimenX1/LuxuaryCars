@@ -96,7 +96,7 @@ function formatDateTime(iso: string | undefined | null): string {
 }
 
 function formatTimeRemaining(deadlineIso: string | undefined | null, now: number): { formatted: string; isExpired: boolean } {
-  if (!deadlineIso) return { formatted: '24h limit', isExpired: false };
+  if (!deadlineIso) return { formatted: 'Limited time', isExpired: false };
   const deadline = new Date(deadlineIso).getTime();
   const diff = deadline - now;
   if (diff <= 0) return { formatted: 'Expired', isExpired: true };
@@ -300,7 +300,7 @@ function AccountPaymentsContent() {
 
         {canceledParam && (
           <div className={styles.noticeWarning}>
-            ⚠ <strong>Checkout canceled.</strong> Your payment was not finalized. You can resume and complete checkout anytime within the 24-hour payment window.
+            ⚠ <strong>Checkout canceled.</strong> Your payment was not finalized. You can resume and complete checkout anytime before the payment deadline.
           </div>
         )}
 

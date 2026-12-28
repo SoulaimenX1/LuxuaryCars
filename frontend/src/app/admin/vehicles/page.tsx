@@ -82,7 +82,6 @@ import {
     Maximize2,
     CheckCircle2,
     AlertCircle,
-    Archive,
     ArrowLeft,
     ArrowRight,
     Download,
@@ -93,8 +92,6 @@ import {
     ChevronDown,
     ChevronUp,
     Save,
-    Wrench,
-    PauseCircle,
 } from 'lucide-react';
 
 // ==========================================================
@@ -1003,21 +1000,6 @@ export default function AdminVehiclesPage() {
     // ========================================================
     // FILTRAGE DE LA FLOTTE
     // ========================================================
-
-    const fleetStatuses = useMemo(
-        () =>
-            Array.from(
-                new Set([
-                    'active',
-                    'maintenance',
-                    'inactive',
-                    ...data.vehicles.map(
-                        (vehicle) => vehicle.status,
-                    ),
-                ]),
-            ).sort(),
-        [data.vehicles],
-    );
 
     const hasFleetFilters =
         fleetSearch.trim() !== '' ||
@@ -3024,13 +3006,10 @@ export default function AdminVehiclesPage() {
                 <header className={styles.fleetHeader}>
                     <div className={styles.fleetHeaderTopRow}>
                         <div className={styles.fleetHeaderLeft}>
-                            <p className={styles.eyebrow}>
-                                <Link href="/admin">Dashboard</Link> · Fleet Operations
-                            </p>
 
                             <div className={styles.fleetHeaderTitleBlock}>
                                 <h1 className={styles.fleetHeaderTitle}>
-                                    Fleet
+                                    Cars
                                 </h1>
                             </div>
                         </div>
@@ -3075,7 +3054,7 @@ export default function AdminVehiclesPage() {
                                 }}
                             >
                                 <Plus size={16} />
-                                New Vehicle
+                                Add a car
                             </button>
                         </div>
                     </div>
@@ -3149,7 +3128,7 @@ export default function AdminVehiclesPage() {
                         }}
                     >
                         <Car size={15} />
-                        Fleet
+                        All cars
                         <span>{data.vehicles.length}</span>
                     </button>
 
@@ -3163,7 +3142,7 @@ export default function AdminVehiclesPage() {
                         }}
                     >
                         <Camera size={15} />
-                        Media
+                        Photos
                         {mediaDamStats.missingVehicles > 0 ? (
                             <span title={`${mediaDamStats.missingVehicles} vehicles missing cover photo`}>
                                 {mediaDamStats.totalPhotos}
@@ -3180,22 +3159,23 @@ export default function AdminVehiclesPage() {
                         onClick={() => setActiveTab('catalog')}
                     >
                         <Eye size={15} />
-                        Public Catalogue
+                        On the website
                         <span>{activeVehiclesCount}</span>
                     </button>
 
                     <button
                         type="button"
-                        className={activeTab === 'forms' ? styles.tabActive : undefined}
-                        aria-current={activeTab === 'forms' ? 'page' : undefined}
+                        className={activeTab === 'forms' && formsMode === 'taxonomy' ? styles.tabActive : undefined}
+                        aria-current={activeTab === 'forms' && formsMode === 'taxonomy' ? 'page' : undefined}
                         onClick={async () => {
                             if (!(await ensureVerified({ actionLabel: 'Open fleet creation & edit forms' }))) return;
                             setCatalogManageVehicleId(null);
+                            setFormsMode('taxonomy');
                             setActiveTab('forms');
                         }}
                     >
-                        <Edit3 size={15} />
-                        Forms &amp; Taxonomy
+                        <Layers size={15} />
+                        Brands &amp; models
                         <span>{data.models.length}</span>
                     </button>
                 </nav>
@@ -3205,87 +3185,6 @@ export default function AdminVehiclesPage() {
                 {/* ================================================= */}
 
                 <section className={tabClass('fleet')}>
-                    <div className={styles.fleetKpiGrid} aria-label="Fleet inventory summary" style={{ marginBottom: 18 }}>
-                        <button
-                            type="button"
-                            className={`${styles.fleetKpiCard} ${fleetStatus === 'all' ? styles.fleetKpiCardSelected : ''}`}
-                            onClick={() => {
-                                setFleetStatus('all');
-                                setFleetPage(1);
-                                setActiveTab('fleet');
-                            }}
-                        >
-                            <div className={styles.fleetKpiTop}>
-                                <span className={styles.fleetKpiLabel}>Total Vehicles</span>
-                                <span className={styles.fleetKpiIcon}><Car size={15} /></span>
-                            </div>
-                            <strong className={styles.fleetKpiValue}>{data.vehicles.length}</strong>
-                        </button>
-
-                        <button
-                            type="button"
-                            className={`${styles.fleetKpiCard} ${styles.fleetKpiCardActive} ${fleetStatus === 'active' ? styles.fleetKpiCardSelected : ''}`}
-                            onClick={() => {
-                                setFleetStatus('active');
-                                setFleetPage(1);
-                                setActiveTab('fleet');
-                            }}
-                        >
-                            <div className={styles.fleetKpiTop}>
-                                <span className={styles.fleetKpiLabel}>Active</span>
-                                <span className={`${styles.fleetKpiIcon} ${styles.fleetKpiIconActive}`}><CheckCircle2 size={15} /></span>
-                            </div>
-                            <strong className={styles.fleetKpiValue}>{activeVehiclesCount}</strong>
-                        </button>
-
-                        <button
-                            type="button"
-                            className={`${styles.fleetKpiCard} ${styles.fleetKpiCardMaintenance} ${fleetStatus === 'maintenance' ? styles.fleetKpiCardSelected : ''}`}
-                            onClick={() => {
-                                setFleetStatus('maintenance');
-                                setFleetPage(1);
-                                setActiveTab('fleet');
-                            }}
-                        >
-                            <div className={styles.fleetKpiTop}>
-                                <span className={styles.fleetKpiLabel}>Maintenance</span>
-                                <span className={`${styles.fleetKpiIcon} ${styles.fleetKpiIconMaintenance}`}><Wrench size={15} /></span>
-                            </div>
-                            <strong className={styles.fleetKpiValue}>{maintenanceVehiclesCount}</strong>
-                        </button>
-
-                        <button
-                            type="button"
-                            className={`${styles.fleetKpiCard} ${styles.fleetKpiCardInactive} ${fleetStatus === 'inactive' ? styles.fleetKpiCardSelected : ''}`}
-                            onClick={() => {
-                                setFleetStatus('inactive');
-                                setFleetPage(1);
-                                setActiveTab('fleet');
-                            }}
-                        >
-                            <div className={styles.fleetKpiTop}>
-                                <span className={styles.fleetKpiLabel}>Inactive</span>
-                                <span className={`${styles.fleetKpiIcon} ${styles.fleetKpiIconInactive}`}><PauseCircle size={15} /></span>
-                            </div>
-                            <strong className={styles.fleetKpiValue}>{inactiveVehiclesCount}</strong>
-                        </button>
-
-                        <button
-                            type="button"
-                            className={`${styles.fleetKpiCard} ${styles.fleetKpiCardRetired} ${fleetStatus === 'retired' ? styles.fleetKpiCardSelected : ''}`}
-                            onClick={() => {
-                                setFleetStatus('retired');
-                                setFleetPage(1);
-                                setActiveTab('fleet');
-                            }}
-                        >
-                            <div className={styles.fleetKpiTop}>
-                                <span className={styles.fleetKpiLabel}>Retired</span>
-                                <span className={`${styles.fleetKpiIcon} ${styles.fleetKpiIconRetired}`}><Archive size={15} /></span>
-                            </div>
-                            <strong className={styles.fleetKpiValue}>{retiredVehiclesCount}</strong>
-                        </button>
-                    </div>
 
                     {loading ? (
                         <div className={styles.loadingStack} aria-label="Loading fleet collection">
@@ -3396,10 +3295,13 @@ export default function AdminVehiclesPage() {
                                             setFleetPage(1);
                                         }}
                                         options={[
-                                            { value: 'all', label: 'All statuses' },
-                                            ...fleetStatuses.map((s) => ({ value: s, label: s.toUpperCase() })),
-                                            { value: 'active_rental', label: 'ON ACTIVE RENTAL' },
-                                            { value: 'missing_photos', label: 'MISSING PHOTOS' },
+                                            { value: 'all', label: `All statuses (${data.vehicles.length})` },
+                                            { value: 'active', label: `Ready to rent (${activeVehiclesCount})` },
+                                            { value: 'maintenance', label: `In maintenance (${maintenanceVehiclesCount})` },
+                                            { value: 'inactive', label: `Inactive (${inactiveVehiclesCount})` },
+                                            { value: 'retired', label: `Retired (${retiredVehiclesCount})` },
+                                            { value: 'active_rental', label: 'On the road' },
+                                            { value: 'missing_photos', label: 'Missing photos' },
                                         ]}
                                     />
 
@@ -3824,7 +3726,7 @@ export default function AdminVehiclesPage() {
                     <div className={styles.mediaHeader}>
                         <div className={styles.sectionHeader}>
                             <h2>
-                                Media
+                                Photos
                             </h2>
                         </div>
                     </div>
@@ -3907,7 +3809,7 @@ export default function AdminVehiclesPage() {
 
                                         <div className={styles.field}>
                                             <label htmlFor="media-scope">
-                                                Media
+                                                Photos
                                             </label>
 
                                             <AdminSelect
@@ -4677,55 +4579,10 @@ export default function AdminVehiclesPage() {
 
                     <div className={styles.sectionHeader}>
                         <h2>
-                            Forms &amp; <em>Taxonomy</em>
+                            {formsMode === 'create' ? 'Add a car' : formsMode === 'edit' ? 'Edit a car' : 'Brands & models'}
                         </h2>
                     </div>
 
-                    {/* Mode Switcher */}
-                    <div className={styles.formsModeSwitcher} role="tablist" aria-label="Forms Mode">
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={formsMode === 'create'}
-                            className={`${styles.formsModeBtn} ${formsMode === 'create' ? styles.formsModeBtnActive : ''}`}
-                            onClick={() => {
-                                setFormsMode('create');
-                                if (typeof window !== 'undefined' && window.location.hash) {
-                                    window.history.replaceState(null, '', window.location.pathname + window.location.search);
-                                }
-                            }}
-                        >
-                            <Plus size={15} /> Create New Vehicle
-                        </button>
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={formsMode === 'edit'}
-                            className={`${styles.formsModeBtn} ${formsMode === 'edit' ? styles.formsModeBtnActive : ''}`}
-                            onClick={() => {
-                                setFormsMode('edit');
-                                if (typeof window !== 'undefined' && window.location.hash) {
-                                    window.history.replaceState(null, '', window.location.pathname + window.location.search);
-                                }
-                            }}
-                        >
-                            <Edit3 size={15} /> Edit Vehicle
-                        </button>
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={formsMode === 'taxonomy'}
-                            className={`${styles.formsModeBtn} ${formsMode === 'taxonomy' ? styles.formsModeBtnActive : ''}`}
-                            onClick={() => {
-                                setFormsMode('taxonomy');
-                                if (typeof window !== 'undefined' && window.location.hash) {
-                                    window.history.replaceState(null, '', window.location.pathname + window.location.search);
-                                }
-                            }}
-                        >
-                            <Layers size={15} /> Taxonomy
-                        </button>
-                    </div>
 
                     {/* MODE 3: TAXONOMIE */}
                     {formsMode === 'taxonomy' && (

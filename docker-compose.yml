@@ -1,0 +1,196 @@
+# Whole stack: docker compose up --build
+# Every setting has a working default; copy .env.example to .env to change one.
+name: luxury-cars
+
+x-backend: &backend
+  image: luxury-cars-backend
+  build:
+    context: ./backend
+
+x-db-env: &db-env
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_USERNAME: ${DB_USERNAME:-luxury}
+  DB_DATABASE: ${DB_DATABASE:-luxury_car_rental}
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+services:
+  # --- One-shot jobs: they finish, then the services start -------------
+
+  # Generates every secret left empty in .env and keeps it in a volume.
+  secrets:
+    <<: *backend
+    user: root
+    network_mode: none
+    restart: "no"
+    healthcheck: { disable: true }
+    command: ["node", "docker/secrets.mjs", "--create"]
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD:-}
+      JWT_SECRET: ${JWT_SECRET:-}
+      EMAIL_OUTBOX_ENCRYPTION_KEY: ${EMAIL_OUTBOX_ENCRYPTION_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    volumes:
+      - secrets:/run/app-secrets
+
+  # Copies the repository photos into the volumes, without overwriting.
+  media:
+    image: luxury-cars-frontend
+    build: &frontend-build
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_SITE_URL: ${PUBLIC_URL:-http://localhost:${FRONTEND_PORT:-3000}}
+    user: root
+    network_mode: none
+    restart: "no"
+    healthcheck: { disable: true }
+    command:
+      - sh
+      - -c
+      - cp -rn public/vehicles/. /media/vehicles/ && cp -rn public/brands/. /media/brands/ && chown -R node:node /media
+    volumes:
+      - vehicle_photos:/media/vehicles
+      - brand_logos:/media/brands
+
+  # Migrations, first catalogue, first administrator.
+  setup:
+    <<: *backend
+    restart: "no"
+    healthcheck: { disable: true }
+    command: ["node", "docker/setup.mjs"]
+    environment:
+      <<: *db-env
+      SEED_CATALOG: ${SEED_CATALOG:-true}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@luxurycars.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    volumes:
+      - secrets:/run/app-secrets:ro
+    depends_on:
+      db: { condition: service_healthy }
+
+  # docker compose run --rm admin-password
+  admin-password:
+    <<: *backend
+    profiles: [tools]
+    network_mode: none
+    healthcheck: { disable: true }
+    command: ["node", "-p", "require('fs').readFileSync('/run/app-secrets/admin_password','utf8')"]
+    volumes:
+      - secrets:/run/app-secrets:ro
+
+  # docker compose run --rm admin-code
+  # One-time code asked at the first administrator sign-in (30 minutes).
+  admin-code:
+    <<: *backend
+    profiles: [tools]
+    healthcheck: { disable: true }
+    command:
+      - node
+      - docker/run.mjs
+      - scripts/issue-admin-enrollment.mjs
+      - --email
+      - ${ADMIN_EMAIL:-admin@luxurycars.local}
+      - --verified-by
+      - docker-operator
+      - --confirm-identity-verified
+    environment:
+      <<: *db-env
+    volumes:
+      - secrets:/run/app-secrets:ro
+    depends_on:
+      db: { condition: service_healthy }
+
+  # --- Services --------------------------------------------------------
+
+  db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USERNAME:-luxury}
+      POSTGRES_DB: ${DB_DATABASE:-luxury_car_rental}
+      POSTGRES_PASSWORD_FILE: /run/app-secrets/db_password
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - secrets:/run/app-secrets:ro
+    depends_on:
+      secrets: { condition: service_completed_successfully }
+    healthcheck:
+      # Over TCP: the temporary server of the first start only has a socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      start_period: 30s
+      retries: 12
+    logging: *logging
+
+  # Test mailbox: every e-mail of the site is readable at localhost:18025.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-18025}:8025"
+    logging: *logging
+
+  backend:
+    <<: *backend
+    restart: unless-stopped
+    init: true
+    environment:
+      <<: *db-env
+      NODE_ENV: production
+      PORT: "3001"
+      FRONTEND_URL: ${PUBLIC_URL:-http://localhost:${FRONTEND_PORT:-3000}}
+      WEBAUTHN_ORIGIN: ${PUBLIC_URL:-http://localhost:${FRONTEND_PORT:-3000}}
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
+      JWT_SECRET: ${JWT_SECRET:-}
+      EMAIL_OUTBOX_ENCRYPTION_KEY: ${EMAIL_OUTBOX_ENCRYPTION_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-Luxury Cars <no-reply@luxurycars.local>}
+      STRIPE_TEST_MODE: ${STRIPE_TEST_MODE:-true}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      VEHICLE_IMAGES_DIR: /media/vehicles
+      BRAND_LOGOS_DIR: /media/brands
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-3001}:3001"
+    volumes:
+      - secrets:/run/app-secrets:ro
+      - vehicle_photos:/media/vehicles
+      - brand_logos:/media/brands
+    depends_on:
+      db: { condition: service_healthy }
+      setup: { condition: service_completed_successfully }
+      media: { condition: service_completed_successfully }
+      mailpit: { condition: service_started }
+    logging: *logging
+
+  frontend:
+    image: luxury-cars-frontend
+    build: *frontend-build
+    restart: unless-stopped
+    init: true
+    environment:
+      API_URL: http://backend:3001
+      MEDIA_ROOT: /media
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    volumes:
+      - vehicle_photos:/media/vehicles:ro
+      - brand_logos:/media/brands:ro
+    depends_on:
+      backend: { condition: service_healthy }
+    logging: *logging
+
+volumes:
+  db_data:
+  secrets:
+  vehicle_photos:
+  brand_logos:

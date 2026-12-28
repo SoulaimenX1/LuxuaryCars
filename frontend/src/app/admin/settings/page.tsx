@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { RefreshCw, RotateCcw, Save } from 'lucide-react';
 import { AdminCheckbox, AdminSelect } from '@/components/admin-controls';
 import { useAdminStepUp } from '@/components/admin/AdminStepUpProvider';
@@ -38,13 +38,14 @@ interface PlatformSettings {
 }
 
 const CURRENCY_OPTIONS = [
-  { value: 'EUR', label: 'EUR (€) — Eurozone Base Settlement' },
-  { value: 'USD', label: 'USD ($) — US Dollar Settlement' },
-  { value: 'GBP', label: 'GBP (£) — British Pound Settlement' },
-  { value: 'CHF', label: 'CHF — Swiss Franc Settlement' },
+  { value: 'EUR', label: 'EUR (€) — Euro' },
+  { value: 'USD', label: 'USD ($) — US Dollar' },
+  { value: 'GBP', label: 'GBP (£) — British Pound' },
+  { value: 'HUF', label: 'HUF (Ft) — Hungarian Forint' },
 ];
 
 export default function AdminSettingsPage() {
+  const router = useRouter();
   const toast = useToast();
   const { adminSessionState } = useAdminStepUp();
   const [savedSettings, setSavedSettings] = useState<PlatformSettings | null>(null);
@@ -113,7 +114,7 @@ export default function AdminSettingsPage() {
         !Number.isFinite(settings.paymentHoldWindowHours) ||
           settings.paymentHoldWindowHours < 1 ||
           settings.paymentHoldWindowHours > 168,
-        'Payment hold window must be between 1 and 168 hours.',
+        'Hours to pay must be between 1 and 168 hours.',
       ],
       [
         !Number.isFinite(settings.vatRatePercentage) ||
@@ -125,7 +126,7 @@ export default function AdminSettingsPage() {
         !Number.isFinite(settings.depositHoldDays) ||
           settings.depositHoldDays < 1 ||
           settings.depositHoldDays > 60,
-        'Deposit hold days must be between 1 and 60 days.',
+        'Days to settle a deposit must be between 1 and 60 days.',
       ],
       [
         !Number.isFinite(settings.supercarMinAge) ||
@@ -147,7 +148,7 @@ export default function AdminSettingsPage() {
         !Number.isFinite(settings.minLicenceYears) ||
           settings.minLicenceYears < 1 ||
           settings.minLicenceYears > 15,
-        'Minimum licence tenure must be between 1 and 15 years.',
+        'Years of licence must be between 1 and 15 years.',
       ],
       [
         Boolean(settings.showroomOpensAt && settings.showroomClosesAt && settings.showroomClosesAt <= settings.showroomOpensAt),
@@ -190,9 +191,11 @@ export default function AdminSettingsPage() {
       const updated = (await res.json()) as PlatformSettings;
       setSavedSettings(updated);
       setSettings(updated);
+      // Refreshes the footer, contact details and default currency.
+      router.refresh();
       toast.success(
-        'Platform governance settings have been saved.',
-        'Settings updated',
+        'Your changes are now active on the website.',
+        'Settings saved',
       );
     } catch {
       toast.error(
@@ -208,13 +211,8 @@ export default function AdminSettingsPage() {
     <main className={adminStyles.executiveWorkspace}>
       <header className={adminStyles.executiveHeader}>
         <div className={adminStyles.headerTitleBlock}>
-          <div className={adminStyles.headerEyebrowRow}>
-            <span className={adminStyles.headerEyebrow}>
-              <Link href="/admin">DASHBOARD</Link> · SETTINGS
-            </span>
-          </div>
           <h1 className={adminStyles.executiveTitle}>
-            Settings &amp; <em>Governance</em>
+            Settings
           </h1>
         </div>
 
@@ -239,7 +237,7 @@ export default function AdminSettingsPage() {
       <section className={styles.configCard} aria-label="Platform policy settings">
         <div className={styles.configHeader}>
           <div>
-            <h2 className={styles.configTitle}>Agency Parameters</h2>
+            <h2 className={styles.configTitle}>Business rules</h2>
           </div>
           <AppBadge tone={adminSessionState === 'ADMIN_VERIFIED' ? 'success' : 'gold'} dot>
             {adminSessionState === 'ADMIN_VERIFIED' ? 'Verified' : 'Protected'}
@@ -269,7 +267,8 @@ export default function AdminSettingsPage() {
             )}
 
             <div className={styles.formGrid}>
-              <AppField label="Payment hold window (hours)" htmlFor="set-hold-hours">
+              <AppField label="Hours to pay after approval"
+                hint="After this, an unpaid reservation is cancelled. Applies to new approvals." htmlFor="set-hold-hours">
                 <input
                   id="set-hold-hours"
                   type="number"
@@ -281,7 +280,8 @@ export default function AdminSettingsPage() {
                 />
               </AppField>
 
-              <AppField label="Standard VAT rate (%)" htmlFor="set-vat">
+              <AppField label="VAT rate (%)"
+                hint="Prices already include VAT. Shown on quotes and new invoices." htmlFor="set-vat">
                 <input
                   id="set-vat"
                   type="number"
@@ -294,7 +294,8 @@ export default function AdminSettingsPage() {
                 />
               </AppField>
 
-              <AppField label="Deposit hold days" htmlFor="set-deposit-days">
+              <AppField label="Days to settle a deposit"
+                hint="After this, the dashboard reminds you to give it back." htmlFor="set-deposit-days">
                 <input
                   id="set-deposit-days"
                   type="number"
@@ -306,7 +307,8 @@ export default function AdminSettingsPage() {
                 />
               </AppField>
 
-              <AppField label="Supercar minimum age" htmlFor="set-supercar-age">
+              <AppField label="Minimum age for a Supercar"
+                hint="Younger drivers cannot book one." htmlFor="set-supercar-age">
                 <input
                   id="set-supercar-age"
                   type="number"
@@ -318,7 +320,8 @@ export default function AdminSettingsPage() {
                 />
               </AppField>
 
-              <AppField label="Hypercar minimum age" htmlFor="set-hypercar-age">
+              <AppField label="Minimum age for a Hypercar"
+                hint="Younger drivers cannot book one." htmlFor="set-hypercar-age">
                 <input
                   id="set-hypercar-age"
                   type="number"
@@ -330,7 +333,8 @@ export default function AdminSettingsPage() {
                 />
               </AppField>
 
-              <AppField label="Minimum licence tenure (years)" htmlFor="set-licence-years">
+              <AppField label="Years of licence required"
+                hint="Applies to every car." htmlFor="set-licence-years">
                 <input
                   id="set-licence-years"
                   type="number"
@@ -342,7 +346,8 @@ export default function AdminSettingsPage() {
                 />
               </AppField>
 
-              <AppField label="Showroom opens at" htmlFor="set-opens-at">
+              <AppField label="Showroom opens at"
+                hint="Changes the pick-up times customers can choose." htmlFor="set-opens-at">
                 <input
                   id="set-opens-at"
                   type="time"
@@ -354,7 +359,8 @@ export default function AdminSettingsPage() {
                 />
               </AppField>
 
-              <AppField label="Showroom closes at" htmlFor="set-closes-at">
+              <AppField label="Showroom closes at"
+                hint="Changes the return times customers can choose." htmlFor="set-closes-at">
                 <input
                   id="set-closes-at"
                   type="time"
@@ -366,10 +372,11 @@ export default function AdminSettingsPage() {
                 />
               </AppField>
 
-              <AppField label="Base settlement currency" htmlFor="set-base-currency">
+              <AppField label="Currency visitors see first"
+                hint="They can change it. You are always paid in euros." htmlFor="set-base-currency">
                 <AdminSelect
                   id="set-base-currency"
-                  ariaLabel="Base settlement currency"
+                  ariaLabel="Currency visitors see first"
                   value={settings.baseCurrency || 'EUR'}
                   options={CURRENCY_OPTIONS}
                   onChange={(next) =>
@@ -378,7 +385,8 @@ export default function AdminSettingsPage() {
                 />
               </AppField>
 
-              <AppField label="Concierge support email" htmlFor="set-support-email">
+              <AppField label="Contact email"
+                hint="Shown on the website." htmlFor="set-support-email">
                 <input
                   id="set-support-email"
                   type="email"
@@ -390,7 +398,8 @@ export default function AdminSettingsPage() {
                 />
               </AppField>
 
-              <AppField label="Concierge phone" htmlFor="set-support-phone">
+              <AppField label="Contact phone"
+                hint="Shown on the website." htmlFor="set-support-phone">
                 <input
                   id="set-support-phone"
                   type="text"
@@ -410,7 +419,7 @@ export default function AdminSettingsPage() {
                 onChange={(checked) =>
                   setSettings((s) => (s ? { ...s, strictLicenceVerification: checked } : s))
                 }
-                label="Require verified driving licence before reservation approval"
+                label="Ask me to check the driving licence before I approve a reservation"
               />
 
               <AdminCheckbox
@@ -419,7 +428,7 @@ export default function AdminSettingsPage() {
                 onChange={(checked) =>
                   setSettings((s) => (s ? { ...s, predictiveAnalyticsEnabled: checked } : s))
                 }
-                label="Enable predictive pricing intelligence"
+                label="Show price suggestions"
               />
             </div>
 

@@ -1,3 +1,8 @@
+import {
+    driverEligibilityProblem,
+    loadPlatformRules,
+    paymentDeadlineFrom,
+} from '../settings/platform-rules.js';
 
 import {
     BadRequestException,
@@ -291,7 +296,7 @@ export class ReservationsAdminService {
     // 3. APPROUVER / CONFIRMER UNE RÉSERVATION
     // ==========================================
     // Obsolete direct-confirmation path removed: admin approval strictly moves
-    // the reservation to AWAITING_PAYMENT with a 24-hour Stripe payment deadline.
+    // the reservation to AWAITING_PAYMENT with the payment deadline set in Settings.
     // Reservations can ONLY become CONFIRMED through verified Stripe payment.
     async confirmReservation(
         reservationNumber: string,
@@ -307,8 +312,10 @@ export class ReservationsAdminService {
     async approveReservation(
         reservationNumber: string,
         adminId: string,
+        licenceChecked = false,
     ): Promise<Reservation> {
         const number = reservationNumber.trim().toUpperCase();
+        const rules = await loadPlatformRules(this.dataSource);
 
         return this.dataSource.transaction(async (manager) => {
             const reservationRepository = manager.getRepository(Reservation);
@@ -367,8 +374,48 @@ export class ReservationsAdminService {
                 throw new ConflictException('Vehicle is not active');
             }
 
-            // 24 hours deadline
-            const deadline = new Date(Date.now() + 24 * 60 * 60 * 1000);
+            const categoryRows: { name: string }[] = await manager.query(
+                `SELECT c.name FROM vehicle_models m
+                 JOIN categories c ON c.id = m.category_id
+                 WHERE m.id = $1::uuid`,
+                [vehicle.modelId],
+            );
+            const eligibilityProblem = driverEligibilityProblem(
+                profile,
+                categoryRows?.[0]?.name,
+                reservation.pickupAt,
+                rules,
+            );
+            if (eligibilityProblem) {
+                throw new ConflictException(eligibilityProblem);
+            }
+
+            // Réglage « permis vérifié » : l'administrateur atteste l'avoir contrôlé.
+            if (rules.strictLicenceVerification) {
+                const verification: { verifiedAt: Date | null }[] = await manager.query(
+                    `SELECT license_verified_at AS "verifiedAt"
+                     FROM customer_profiles WHERE user_id = $1::uuid`,
+                    [reservation.customerId],
+                );
+                if (!verification?.[0]?.verifiedAt) {
+                    if (!licenceChecked) {
+                        throw new ConflictException({
+                            statusCode: 409,
+                            error: 'Conflict',
+                            code: 'LICENCE_CHECK_REQUIRED',
+                            message: `Check the customer's licence before approving: no. ${profile.licenseNumber} (${profile.licenseCountry}), issued ${profile.licenseIssuedOn}, valid until ${profile.licenseExpiresOn}.`,
+                        });
+                    }
+                    await manager.query(
+                        `UPDATE customer_profiles
+                         SET license_verified_at = now(), license_verified_by = $2::uuid
+                         WHERE user_id = $1::uuid`,
+                        [reservation.customerId, adminId],
+                    );
+                }
+            }
+
+            const deadline = paymentDeadlineFrom(rules);
 
             reservation.status = ReservationStatus.AWAITING_PAYMENT;
             reservation.decidedBy = adminId;

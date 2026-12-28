@@ -11,10 +11,16 @@ import {
 } from '@/lib/luxury-videos';
 
 import LuxeVideo from '@/components/luxe-video';
+import StageCar from '@/components/home/stage-cars';
+import { pickStageCars } from '@/lib/stage-cars';
 import HomeHighlights from '@/components/home/highlights';
 import FleetBrandsStrip from '@/components/home/fleet-brands-strip';
+import { VehicleThumbnail } from '@/components/vehicles/VehicleThumbnail';
 
 import styles from './home.module.css';
+
+// Voitures fixes des trois grandes scènes : haut, milieu et bas de page.
+const STAGE_MODELS = ['DB12', 'Phantom', 'Dawn'] as const;
 
 const categories = [
   { number: '01', title: 'Sports Cars', filter: 'Sports Car', fallbackNote: 'Precision handling' },
@@ -115,12 +121,20 @@ export default async function HomePage() {
     }
   }
 
-  const categoryStats = new Map<string, { count: number; minDailyPrice: number }>();
+  const [heroCar, experienceCar, editorialCar] = await pickStageCars(catalogVehicles, STAGE_MODELS);
+
+  const categoryStats = new Map<
+    string,
+    { count: number; minDailyPrice: number; showcase: VehicleItem }
+  >();
   for (const vehicle of catalogVehicles) {
     const rate = Number(vehicle.dailyPrice);
     const existing = categoryStats.get(vehicle.categoryName);
     if (existing) {
       existing.count += 1;
+      if (vehicle.imageUrl && rate > Number(existing.showcase.dailyPrice)) {
+        existing.showcase = vehicle;
+      }
       if (Number.isFinite(rate) && rate > 0 && rate < existing.minDailyPrice) {
         existing.minDailyPrice = rate;
       }
@@ -128,6 +142,7 @@ export default async function HomePage() {
       categoryStats.set(vehicle.categoryName, {
         count: 1,
         minDailyPrice: Number.isFinite(rate) && rate > 0 ? rate : 0,
+        showcase: vehicle,
       });
     }
   }
@@ -135,15 +150,26 @@ export default async function HomePage() {
   return (
     <main className={styles.page}>
       <section className={styles.hero}>
-        <div className={styles.heroMedia}>
-          <LuxeVideo
-            className={styles.heroVideo}
-            src={HERO_VIDEO.src}
-            poster={HERO_VIDEO.poster}
+        {heroCar ? (
+          <StageCar
+            car={heroCar}
+            className={styles.stageCars}
+            sizes="(max-width: 900px) 92vw, 54vw"
+            priority
           />
-        </div>
-        <div className={styles.heroImage} />
-        <div className={styles.heroOverlay} />
+        ) : (
+          <>
+            <div className={styles.heroMedia}>
+              <LuxeVideo
+                className={styles.heroVideo}
+                src={HERO_VIDEO.src}
+                poster={HERO_VIDEO.poster}
+                posterMobile={HERO_VIDEO.posterMobile}
+              />
+            </div>
+            <div className={styles.heroImage} />
+          </>
+        )}
 
         <div className={styles.heroInner}>
           <div className={styles.heroContent}>
@@ -237,6 +263,19 @@ export default async function HomePage() {
                     </span>
                   </div>
 
+                  <div className={styles.categoryMedia} aria-hidden="true">
+                    {stat && (
+                      <VehicleThumbnail
+                        imageUrl={stat.showcase.imageUrl}
+                        brandName={stat.showcase.brandName}
+                        modelName={stat.showcase.modelName}
+                        variant="card"
+                        fillContainer
+                        optimized
+                      />
+                    )}
+                  </div>
+
                   <div>
                     <h3>{category.title}</h3>
                     <p className={styles.categoryMeta}>
@@ -274,11 +313,19 @@ export default async function HomePage() {
         id="experience"
       >
         <div className={styles.experienceVisual}>
-          <LuxeVideo
-            className={styles.experienceVideo}
-            src={EXPERIENCE_VIDEO.src}
-            poster={EXPERIENCE_VIDEO.poster}
-          />
+          {experienceCar ? (
+            <StageCar
+              car={experienceCar}
+              className={styles.experienceCars}
+              sizes="(max-width: 900px) 92vw, 52vw"
+            />
+          ) : (
+            <LuxeVideo
+              className={styles.experienceVideo}
+              src={EXPERIENCE_VIDEO.src}
+              poster={EXPERIENCE_VIDEO.poster}
+            />
+          )}
         </div>
 
         <div className={styles.experienceContent}>
@@ -369,12 +416,23 @@ export default async function HomePage() {
       </section>
 
       <section className={styles.editorial}>
-        <LuxeVideo
-          className={styles.editorialVideo}
-          src={EDITORIAL_VIDEO.src}
-          poster={EDITORIAL_VIDEO.poster}
-        />
-        <div className={styles.editorialOverlay} />
+        {editorialCar ? (
+          <StageCar
+            car={editorialCar}
+            className={styles.stageCars}
+            sizes="(max-width: 900px) 92vw, 54vw"
+          />
+        ) : (
+          <>
+            <LuxeVideo
+              className={styles.editorialVideo}
+              src={EDITORIAL_VIDEO.src}
+              poster={EDITORIAL_VIDEO.poster}
+              posterMobile={EDITORIAL_VIDEO.posterMobile}
+            />
+            <div className={styles.editorialOverlay} />
+          </>
+        )}
 
         <div className={styles.editorialContent}>
           <p>
@@ -386,7 +444,7 @@ export default async function HomePage() {
           </p>
 
           <h2>
-            Some drives are
+            Some drives are{' '}
             <br />
             impossible to forget
           </h2>

@@ -618,7 +618,7 @@ export class EmailOutboxService implements OnModuleInit, OnModuleDestroy {
         reservation: Pick<
             Reservation,
             'id' | 'customerId' | 'reservationNumber' | 'decisionReason'
-        >,
+        > & Partial<Pick<Reservation, 'paymentDeadlineAt'>>,
     ): Promise<void> {
         return dispatchReservationEventEmail(
             this.getDispatcherDeps(),
@@ -632,7 +632,7 @@ export class EmailOutboxService implements OnModuleInit, OnModuleDestroy {
         reservation: Pick<
             Reservation,
             'id' | 'customerId' | 'reservationNumber' | 'decisionReason'
-        >,
+        > & Partial<Pick<Reservation, 'paymentDeadlineAt'>>,
     ): Promise<void> {
         try {
             await this.notifyReservationEvent(event, reservation);

@@ -2,6 +2,8 @@
 
 import { Price } from '@/components/currency-provider';
 import { VehicleIdentity } from '@/components/vehicles/VehicleIdentity';
+import { useSiteSettings } from '@/components/site-settings-provider';
+import { paymentWindow } from '@/lib/site-settings-types';
 import type { AvailabilityCheckResult, BookingQuote, VehicleItem } from '@/lib/booking';
 import styles from './booking.module.css';
 
@@ -40,7 +42,15 @@ export default function BookingReview({
   disabled: boolean;
   onConfirm: () => void;
 }) {
+  const settings = useSiteSettings();
   const available = availability?.available === true;
+  const category = (vehicle?.categoryName ?? '').toLowerCase();
+  const minAge =
+    category === 'hypercar'
+      ? settings.hypercarMinAge
+      : category === 'supercar'
+        ? settings.supercarMinAge
+        : null;
 
   return (
     <div>
@@ -103,6 +113,13 @@ export default function BookingReview({
           <span>Security deposit</span>
           <span>{quote ? <Price value={quote.depositAmount} /> : '—'}</span>
         </li>
+        <li>
+          <span>Driver</span>
+          <span>
+            {minAge ? `${minAge} or older · ` : ''}
+            licence held {settings.minLicenceYears}+ {settings.minLicenceYears === 1 ? 'year' : 'years'}
+          </span>
+        </li>
       </ul>
 
       {checking && <p className={styles.loading}>Verifying availability…</p>}
@@ -117,7 +134,7 @@ export default function BookingReview({
       </button>
 
       <p className={styles.terms} style={{ listStyle: 'none', paddingLeft: 0 }}>
-        Concierge review first · No charge today · 24h online settlement upon approval · Deposit refundable per terms.
+        Concierge review first · No charge today · {paymentWindow(settings)} to pay online once approved · Deposit refundable per terms.
       </p>
     </div>
   );

@@ -4,8 +4,8 @@
    LUXURY CARS — MAISON 2027 · DESIGN SYSTEM
    ------------------------------------------------------------------
    Deux matières : « Porcelaine » (ivoire chaud) et « Obsidienne ».
-   Principes : encre profonde, ivoire chaud, champagne en filigrane,
-   effets miroirs spéculaires (verre biseauté, reflets soyeux),
+   Principes : encre profonde, ivoire neutre, champagne en filigrane,
+   aplats mats, filets fins, titres légers, espace généreux,
    micro-animations fluides (mouvement cinématique),
    lisibilité et contrastes absolus (WCAG AAA) en clair et sombre.
 
@@ -88,9 +88,9 @@
   /* ---------- Porcelaine (thème clair) — Contrastes WCAG AA ---------- */
   --noir: #0c0c0e;          /* obsidienne */
   --noir-2: #050506;
-  --ivory: #F8F5EF;         /* fond ivoire chaud */
-  --ivory-2: #f4efe6;
-  --ivory-3: #ede4d6;
+  --ivory: #FAF8F4;         /* fond ivoire chaud */
+  --ivory-2: #F5F2EC;
+  --ivory-3: #EFEBE3;
   --white: #FFFFFF;         /* surface cartes pure */
   --white-2: #fdfcf9;
   --ink: #151412;           /* texte principal profond */
@@ -101,20 +101,20 @@
   --muted-3: #61584c;
   --muted-text: #4e483f;
   --ink-muted: #5a544b;
-  --gold-text: #7a571c;     /* bronze-or >= 5.0:1 sur blanc, ivoire et --ivory-3 */
+  --gold-text: #75592b;     /* bronze-or >= 5.0:1 sur blanc, ivoire et --ivory-3 */
 
-  --champagne: #c4a05e;
-  --champagne-2: #7a571c;
-  --champagne-3: #d9c49e;
+  --champagne: #bfa06a;
+  --champagne-2: #75592b;
+  --champagne-3: #dccaa8;
   --champagne-icon: #9e7d47;
-  --spec-divider: rgba(143, 110, 56, 0.16);
-  --champagne-soft: rgba(179, 146, 90, .09);
-  --champagne-line: rgba(133, 98, 36, .28);
+  --spec-divider: rgba(28, 25, 20, .09);
+  --champagne-soft: rgba(160, 130, 80, .07);
+  --champagne-line: rgba(117, 89, 43, .26);
   --on-accent: #0d0d0f;
 
-  --line: rgba(133, 98, 36, .22);
-  --line-soft: rgba(133, 98, 36, .14);
-  --line-strong: rgba(133, 98, 36, .38);
+  --line: rgba(28, 25, 20, .13);
+  --line-soft: rgba(28, 25, 20, .08);
+  --line-strong: rgba(28, 25, 20, .26);
 
   --danger: #9e362d;
   --danger-text: #8c2a22;
@@ -136,40 +136,40 @@
   --surface-glass: #fffdf9;
   --header-bg: #ffffff;
   --header-bg-soft: #ffffff;
-  --ivory-rgb: 248, 245, 239;
+  --ivory-rgb: 250, 248, 244;
   --surface-highlight: rgba(255, 255, 255, .92);
   --card-glow: rgba(165, 134, 84, .06);
 
   /* Effets miroir & biseau (clair) */
   --mirror-edge: linear-gradient(135deg, rgba(255, 255, 255, .85) 0%, rgba(255, 255, 255, .2) 30%, rgba(165, 134, 84, .3) 100%);
-  --mirror-glow: 0 0 28px -6px rgba(165, 134, 84, .18);
-  --surface-mirror: linear-gradient(155deg, rgba(255, 255, 255, .98) 0%, rgba(248, 245, 238, .94) 100%);
-  --specular-sheen: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .55) 50%, transparent 70%);
-  --gold-metal: linear-gradient(135deg, #dec089 0%, #c4a05e 48%, #a67f3f 100%);
-  --gold-metal-hover: linear-gradient(135deg, #ead1a1 0%, #d1af72 50%, #b58d4b 100%);
-  --obsidian-cta: linear-gradient(180deg, #222126 0%, #0f0f12 100%);
+  --mirror-glow: 0 0 0 0 transparent;
+  --surface-mirror: var(--white);
+  --specular-sheen: none;
+  --gold-metal: linear-gradient(180deg, #c9ac78 0%, #bfa06a 100%);
+  --gold-metal-hover: linear-gradient(180deg, #d6bc8d 0%, #cbaf7c 100%);
+  --obsidian-cta: linear-gradient(180deg, #1a1917 0%, #141311 100%);
 
   /* Défilement Haute Horlogerie (Clair) */
   --scroll-track: rgba(15, 15, 17, .03);
   --scroll-track-border: rgba(15, 15, 17, .08);
-  --scroll-thumb: linear-gradient(180deg, #c4a775 0%, #a07d42 50%, #7d5e2e 100%);
-  --scroll-thumb-hover: linear-gradient(180deg, #dfc699 0%, #b89352 50%, #916e34 100%);
+  --scroll-thumb: #b9ab92;
+  --scroll-thumb-hover: #8f7a55;
   --scroll-thumb-border: rgba(255, 255, 255, .75);
-  --scroll-thumb-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(0, 0, 0, .25), 0 1px 4px rgba(15, 15, 17, .2);
-  --scroll-thumb-glow: 0 0 14px rgba(165, 134, 84, .5);
-  --scroll-progress-gradient: linear-gradient(90deg, #7d5e2e 0%, #a07d42 35%, #c4a775 75%, #f4e8cc 98%, #ffffff 100%);
-  --scroll-progress-glow: 0 0 10px rgba(165, 134, 84, .6), 0 0 20px rgba(165, 134, 84, .3);
+  --scroll-thumb-shadow: none;
+  --scroll-thumb-glow: 0 0 0 0 transparent;
+  --scroll-progress-gradient: var(--champagne);
+  --scroll-progress-glow: none;
 
   --shadow: 0 30px 80px -40px rgba(15, 15, 17, .25);
-  --shadow-soft: 0 8px 30px -12px rgba(15, 15, 17, .12), 0 2px 8px rgba(15, 15, 17, .04);
-  --shadow-luxe: 0 40px 90px -30px rgba(168, 121, 55, .28), 0 12px 40px -16px rgba(15, 15, 17, .14);
-  --shadow-haute: 0 60px 120px -40px rgba(168, 121, 55, .36), 0 20px 60px -20px rgba(15, 15, 17, .18);
+  --shadow-soft: 0 1px 2px rgba(21, 20, 18, .03);
+  --shadow-luxe: 0 28px 60px -36px rgba(21, 20, 18, .28);
+  --shadow-haute: 0 36px 80px -44px rgba(21, 20, 18, .34);
   --button-shadow: none;
 
-  --radius-control: 4px;
-  --radius-badge: 4px;
-  --radius-panel: 6px;
-  --radius-overlay: 6px;
+  --radius-control: 2px;
+  --radius-badge: 2px;
+  --radius-panel: 2px;
+  --radius-overlay: 2px;
   --radius-card: var(--radius-panel);
   --radius-field: var(--radius-control);
   --radius-button: var(--radius-control);
@@ -182,15 +182,15 @@
   --font-display: var(--display);
   --radius-modal: var(--radius-panel);
   --panel-elevated: #fffefa;
-  --panel-border: rgba(15, 15, 17, .13);
+  --panel-border: rgba(28, 25, 20, .10);
   --panel-backdrop: rgba(12, 12, 14, .52);
 
   /* Filets et encres */
-  --gold-rule: linear-gradient(90deg, transparent 0%, var(--line-strong) 18%, var(--champagne-line) 50%, var(--line-strong) 82%, transparent 100%);
-  --gold-rule-strong: linear-gradient(90deg, transparent 0%, var(--champagne-line) 20%, var(--champagne) 50%, var(--champagne-line) 80%, transparent 100%);
+  --gold-rule: var(--line-strong);
+  --gold-rule-strong: var(--champagne-line);
   --gold-ink: linear-gradient(100deg, var(--champagne-2) 0%, var(--gold-text) 100%);
   --gold-ink-strong: linear-gradient(100deg, var(--gold-text) 0%, var(--champagne-2) 55%, var(--gold-text) 100%);
-  --sheen: linear-gradient(115deg, transparent 36%, rgba(255, 255, 255, .35) 50%, transparent 64%);
+  --sheen: none;
   --grain: none;
 
   /* Photographie */
@@ -262,11 +262,11 @@ html[data-theme="dark"] {
   color-scheme: dark;
   --noir: #070709;
   --noir-2: #030304;
-  --ivory: #111111;
-  --ivory-2: #151515;
-  --ivory-3: #1c1c1c;
-  --white: #191919;
-  --white-2: #212121;
+  --ivory: #0f0f10;
+  --ivory-2: #141415;
+  --ivory-3: #19191a;
+  --white: #161617;
+  --white-2: #1d1d1e;
   --ink: #F6F1E8;
   --ink-2: #eee7dc;
   --ink-3: #d1c9ba;
@@ -283,14 +283,14 @@ html[data-theme="dark"] {
   --champagne-2: #dcc296;
   --champagne-3: #edd9b5;
   --champagne-icon: #d8bc88;
-  --spec-divider: rgba(204, 177, 129, 0.16);
+  --spec-divider: rgba(246, 241, 232, .10);
   --champagne-soft: rgba(204, 177, 129, .08);
-  --champagne-line: rgba(204, 177, 129, .34);
+  --champagne-line: rgba(214, 190, 146, .28);
   --on-accent: #070709;
 
-  --line: rgba(198, 164, 108, .32);
-  --line-soft: rgba(198, 164, 108, .22);
-  --line-strong: rgba(198, 164, 108, .48);
+  --line: rgba(246, 241, 232, .14);
+  --line-soft: rgba(246, 241, 232, .09);
+  --line-strong: rgba(246, 241, 232, .28);
 
   --danger: #b9382e;
   --danger-text: #fca5a5;
@@ -312,41 +312,41 @@ html[data-theme="dark"] {
   --surface-glass: #16161a;
   --header-bg: rgba(10, 10, 12, .82);
   --header-bg-soft: rgba(10, 10, 12, .94);
-  --ivory-rgb: 17, 17, 17;
+  --ivory-rgb: 15, 15, 16;
   --surface-highlight: rgba(255, 255, 255, .045);
   --card-glow: rgba(204, 177, 129, .05);
 
   /* Effets miroir & biseau (sombre) */
   --mirror-edge: linear-gradient(135deg, rgba(255, 255, 255, .32) 0%, rgba(255, 255, 255, .05) 35%, rgba(204, 177, 129, .38) 100%);
-  --mirror-glow: 0 0 32px -4px rgba(204, 177, 129, .22);
-  --surface-mirror: linear-gradient(155deg, rgba(26, 26, 30, .96) 0%, rgba(15, 15, 18, .98) 100%);
-  --specular-sheen: linear-gradient(110deg, transparent 30%, rgba(237, 217, 181, .18) 50%, transparent 70%);
-  --gold-metal: linear-gradient(135deg, #ebd2a0 0%, #ccb181 52%, #b08d50 100%);
-  --gold-metal-hover: linear-gradient(135deg, #f5e2ba 0%, #dbc294 52%, #bf9c5e 100%);
+  --mirror-glow: 0 0 0 0 transparent;
+  --surface-mirror: var(--white);
+  --specular-sheen: none;
+  --gold-metal: linear-gradient(180deg, #d8c096 0%, #ccb181 100%);
+  --gold-metal-hover: linear-gradient(180deg, #e6d2ad 0%, #dcc498 100%);
   --obsidian-cta: linear-gradient(180deg, #27272e 0%, #151519 100%);
 
   /* Défilement Haute Horlogerie (Sombre) */
   --scroll-track: rgba(255, 255, 255, .02);
   --scroll-track-border: rgba(255, 255, 255, .06);
-  --scroll-thumb: linear-gradient(180deg, #edd6ad 0%, #c5a870 50%, #9b7946 100%);
-  --scroll-thumb-hover: linear-gradient(180deg, #f7e6c4 0%, #dcbe83 50%, #b18d53 100%);
+  --scroll-thumb: #4a453c;
+  --scroll-thumb-hover: #7d6f56;
   --scroll-thumb-border: rgba(255, 255, 255, .28);
-  --scroll-thumb-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -1px 0 rgba(0, 0, 0, .45), 0 2px 6px rgba(0, 0, 0, .5);
-  --scroll-thumb-glow: 0 0 16px rgba(226, 201, 155, .65);
-  --scroll-progress-gradient: linear-gradient(90deg, #7d5e2e 0%, #b3925a 55%, #dfc594 100%);
-  --scroll-progress-glow: 0 0 6px rgba(204, 177, 129, .26);
+  --scroll-thumb-shadow: none;
+  --scroll-thumb-glow: 0 0 0 0 transparent;
+  --scroll-progress-gradient: var(--champagne);
+  --scroll-progress-glow: none;
 
   --shadow: 0 50px 120px -60px rgba(0, 0, 0, .95);
-  --shadow-soft: 0 30px 80px -40px rgba(0, 0, 0, .85);
-  --shadow-luxe: 0 70px 160px -70px rgba(0, 0, 0, .98), 0 30px 90px -40px rgba(198, 164, 108, .32);
-  --shadow-haute: 0 90px 180px -80px rgba(0, 0, 0, 1), 0 40px 100px -50px rgba(198, 164, 108, .42);
+  --shadow-soft: 0 1px 2px rgba(0, 0, 0, .3);
+  --shadow-luxe: 0 30px 70px -36px rgba(0, 0, 0, .9);
+  --shadow-haute: 0 40px 90px -44px rgba(0, 0, 0, .95);
 
   --focus-ring: #dcc296;
-  --panel-elevated: #18181c;
-  --panel-border: rgba(253, 250, 243, .12);
+  --panel-elevated: #181819;
+  --panel-border: rgba(246, 241, 232, .10);
   --panel-backdrop: rgba(0, 0, 0, .7);
 
-  --sheen: linear-gradient(115deg, transparent 38%, rgba(237, 217, 181, .16) 50%, transparent 62%);
+  --sheen: none;
 
   --calendar-available-bg: #152c20;
   --calendar-available-ink: #b2e4c2;
@@ -374,11 +374,11 @@ html[data-theme="dark"] {
   --admin-font-accent: var(--font-newsreader, var(--serif));
   --font-plus-jakarta: var(--sans);
   --font-playfair: var(--serif);
-  --surface-2: #1f1f24;
+  --surface-2: #1f1f20;
   --surface-hover: rgba(206, 178, 126, 0.1);
-  --surface-field: #1c1c21;
-  --surface-card: #16161b;
-  --surface-modal: #16161b;
+  --surface-field: #1d1d1e;
+  --surface-card: #161617;
+  --surface-modal: #161617;
   --line-active: rgba(206, 178, 126, 0.55);
   --shadow-subtle: 0 2px 10px rgba(0, 0, 0, 0.45);
   --shadow-elevated: 0 24px 60px -10px rgba(0, 0, 0, 0.78);
@@ -491,7 +491,7 @@ html[data-theme="dark"] ::selection {
 
 h1, h2, h3 {
   font-family: var(--serif);
-  font-weight: 600;
+  font-weight: 400;
   line-height: var(--lh-tight);
   letter-spacing: -0.015em;
   text-wrap: balance;
@@ -503,7 +503,7 @@ h1, h2, h3 {
 
 h4, h5, h6 {
   font-family: var(--serif);
-  font-weight: 600;
+  font-weight: 400;
   line-height: var(--lh-snug);
   letter-spacing: -0.01em;
   font-variant-numeric: lining-nums;
@@ -512,21 +512,21 @@ h4, h5, h6 {
 
 h1 {
   font-size: var(--fs-h1);
-  font-weight: 600;
+  font-weight: 400;
   letter-spacing: -0.018em;
   line-height: 1.06;
 }
 
 h2 {
   font-size: var(--fs-h2);
-  font-weight: 600;
+  font-weight: 400;
   letter-spacing: -0.012em;
   line-height: 1.1;
 }
 
 h3 {
   font-size: var(--fs-h3);
-  font-weight: 600;
+  font-weight: 400;
   letter-spacing: -0.008em;
   line-height: 1.16;
 }

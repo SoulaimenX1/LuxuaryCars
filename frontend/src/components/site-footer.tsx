@@ -2,6 +2,9 @@ import Link from 'next/link';
 
 import type { SessionUser } from '@/lib/server-auth';
 import { SITE_CONTACT } from '@/lib/site-contact';
+import { openingHoursLabel, phoneHref } from '@/lib/site-settings-types';
+
+import { useSiteSettings } from './site-settings-provider';
 
 import styles from './site-chrome.module.css';
 
@@ -10,6 +13,7 @@ interface SiteFooterProps {
 }
 
 export default function SiteFooter({ user = null }: SiteFooterProps) {
+    const settings = useSiteSettings();
     const isAdmin = user?.role === 'admin';
     const isStaff = user?.role === 'staff';
     const isCustomer = user?.role === 'customer';
@@ -46,16 +50,16 @@ export default function SiteFooter({ user = null }: SiteFooterProps) {
                         </p>
 
                         <div className={styles.agencyContact}>
-                            <a href={`tel:${SITE_CONTACT.phoneHref}`} className={styles.contactItem}>
-                                <span className={styles.contactIcon}>☎</span> {SITE_CONTACT.phone}
+                            <a href={`tel:${phoneHref(settings.supportPhone)}`} className={styles.contactItem}>
+                                <span className={styles.contactIcon}>☎</span> {settings.supportPhone}
                             </a>
-                            <a href={`mailto:${SITE_CONTACT.email}`} className={styles.contactItem}>
-                                <span className={styles.contactIcon}>✉</span> {SITE_CONTACT.email}
+                            <a href={`mailto:${settings.supportEmail}`} className={styles.contactItem}>
+                                <span className={styles.contactIcon}>✉</span> {settings.supportEmail}
                             </a>
                         </div>
 
                         <span className={styles.agencyHours}>
-                            {SITE_CONTACT.hours}
+                            {openingHoursLabel(settings)}
                         </span>
                     </div>
 

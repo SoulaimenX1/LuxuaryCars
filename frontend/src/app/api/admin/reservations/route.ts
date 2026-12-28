@@ -2,6 +2,7 @@
 import { buildApiUrl } from '@/lib/api';
 import { resolveAccessToken } from '@/lib/server-auth';
 import { NextResponse } from 'next/server';
+import { requestOrigin } from '@/lib/request-origin';
 
 // ==========================================================
 // TYPES
@@ -156,7 +157,7 @@ export async function PATCH(request: Request) {
         try {
             if (
                 new URL(origin).origin !==
-                new URL(request.url).origin
+                requestOrigin(request)
             ) {
                 return NextResponse.json(
                     { message: 'Invalid request origin.' },
@@ -321,6 +322,7 @@ export async function PATCH(request: Request) {
         } else if (action === 'approve' || action === 'confirm') {
             endpoint = buildApiUrl(`/reservations/admin/by-number/${encodeURIComponent(reservationNumber)}/approve`);
             method = 'PATCH';
+            payload = { licenceChecked: body.licenceChecked === true };
         } else if (action === 'cancel_unpaid') {
             endpoint = buildApiUrl(`/reservations/admin/by-number/${encodeURIComponent(reservationNumber)}/cancel-unpaid`);
             method = 'PATCH';
@@ -393,7 +395,7 @@ export async function DELETE(request: Request) {
         try {
             if (
                 new URL(origin).origin !==
-                new URL(request.url).origin
+                requestOrigin(request)
             ) {
                 return NextResponse.json(
                     { message: 'Invalid request origin.' },

@@ -3,7 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { PlatformSetting } from './entities/platform-setting.entity.js';
-import { SettingsController } from './settings.controller.js';
+import { PublicSettingsController, SettingsController } from './settings.controller.js';
 import { SettingsService } from './settings.service.js';
 
 @Module({
@@ -13,7 +13,7 @@ import { SettingsService } from './settings.service.js';
         UsersModule,
     ],
     providers: [SettingsService],
-    controllers: [SettingsController],
+    controllers: [SettingsController, PublicSettingsController],
     exports: [SettingsService],
 })
 export class SettingsModule {}

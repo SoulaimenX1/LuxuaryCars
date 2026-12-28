@@ -1,6 +1,7 @@
 import { resolveAccessToken } from '@/lib/server-auth';
 import {NextResponse} from 'next/server';
 import {buildApiUrl} from '@/lib/api';
+import { requestOrigin } from '@/lib/request-origin';
 
 type Context = {params: Promise<{mediaId: string}>};
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -14,7 +15,7 @@ async function forward(request: Request, context: Context, method: 'DELETE' | 'P
     const origin = request.headers.get('origin');
     if (origin) {
         try {
-            if (new URL(origin).origin !== new URL(request.url).origin) {
+            if (new URL(origin).origin !== requestOrigin(request)) {
                 return NextResponse.json({message: 'Invalid request origin.'}, {status: 403});
             }
         } catch {

@@ -228,7 +228,7 @@ export class OperationsRiskMonitorService {
             entityReference: `${r.reservation_number} · ${vehicleLabel}`,
             entityType: 'reservation',
             entityId: r.id,
-            explanation: `Reservation ${r.reservation_number} has exceeded its 24-hour payment window by ${hoursLate} hour(s) with no settlement recorded.`,
+            explanation: `Reservation ${r.reservation_number} has exceeded its payment window by ${hoursLate} hour(s) with no settlement recorded.`,
             dbEvidence: `Status: awaiting_payment. Deadline: ${deadline.toISOString()} | Current: ${now.toISOString()} | Exposure: €${totalAmount.toLocaleString()}`,
             relevantDate: deadline.toISOString(),
             recommendedAction:

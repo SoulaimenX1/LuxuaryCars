@@ -1,12 +1,13 @@
 import { buildApiUrl } from '@/lib/api';
 import { resolveAccessToken } from '@/lib/server-auth';
 import { NextResponse } from 'next/server';
+import { requestOrigin } from '@/lib/request-origin';
 
 function hasInvalidOrigin(request: Request): boolean {
   const origin = request.headers.get('origin');
   if (!origin) return false;
   try {
-    return new URL(origin).host !== new URL(request.url).host;
+    return new URL(origin).host !== new URL(requestOrigin(request)).host;
   } catch {
     return true;
   }

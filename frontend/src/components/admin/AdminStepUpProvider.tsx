@@ -1024,7 +1024,6 @@ export function AdminElevationBadge() {
         status,
         adminSessionState,
         remainingSeconds,
-        promptStepUp,
         revokeElevation,
     } = useAdminStepUp();
 
@@ -1036,42 +1035,29 @@ export function AdminElevationBadge() {
           ? 'Security setup required — Read-only access'
           : 'Read-only access — Verify your identity to enable administrative changes.';
 
+    // Hors vérification, le bandeau sous la barre l'explique déjà avec son bouton.
+    if (!elevated) {
+        return null;
+    }
+
     return (
         <div className={styles.elevationControl}>
             <div
-                className={`${styles.statusPillBar} ${!elevated ? styles.statusPillLocked : ''}`}
+                className={styles.statusPillBar}
                 title={statusTitle}
             >
                 <ShieldCheck size={14} aria-hidden="true" className={styles.statusIcon} />
                 <span className={styles.statusText}>
-                    {elevated
-                        ? `Verified · ${formatted}`
-                        : adminSessionState === 'ADMIN_SECURITY_SETUP_REQUIRED'
-                          ? 'Setup Required · Read-Only'
-                          : 'Read-only access'}
+                    {`Verified · ${formatted}`}
                 </span>
             </div>
-            {elevated ? (
-                <button
-                    type="button"
-                    className={`${styles.pillActionBtn} ${styles.pillActionVerified}`}
-                    onClick={() => void revokeElevation()}
-                >
-                    Lock
-                </button>
-            ) : (
-                <button
-                    type="button"
-                    className={`${styles.pillActionBtn} ${styles.pillActionLocked}`}
-                    onClick={() =>
-                        void promptStepUp({
-                            actionLabel: 'Unlock administrative editing',
-                        })
-                    }
-                >
-                    Verify
-                </button>
-            )}
+            <button
+                type="button"
+                className={`${styles.pillActionBtn} ${styles.pillActionVerified}`}
+                onClick={() => void revokeElevation()}
+            >
+                Lock
+            </button>
         </div>
     );
 }
@@ -1094,13 +1080,13 @@ export function AdminReadOnlyBanner() {
             <div className={styles.bannerCopy}>
                 <strong>
                     {isSetup
-                        ? 'Security setup required · Read-only access'
-                        : 'Read-only access'}
+                        ? 'You can look around, but not change anything yet'
+                        : 'You are viewing only'}
                 </strong>
                 <span>
                     {isSetup
-                        ? 'Enroll Passkey or Recovery Code to unlock writes.'
-                        : 'Verify identity to unlock writes.'}
+                        ? 'Set up a passkey or recovery code to start making changes.'
+                        : 'Confirm it is you to make changes.'}
                 </span>
             </div>
             <div className={styles.bannerActions}>

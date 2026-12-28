@@ -82,11 +82,96 @@ export interface LuxuryDocumentOptions {
   isDemo?: boolean;
 }
 
-export interface DecodedPng {
+export interface DecodedImage {
   width: number;
   height: number;
-  rgbDeflated: Buffer;
-  alphaDeflated: Buffer;
+  /** Colour stream: predictor-coded RGB, or the original JPEG bytes. */
+  color: Buffer;
+  /** Transparency mask; null for JPEG files. */
+  alpha: Buffer | null;
+  /** Number of JPEG colour components (1 or 3); undefined for PNG files. */
+  jpegComponents?: number;
+}
+
+/** Compress samples with the PNG Paeth predictor: much smaller for photographs. */
+function deflatePredicted(data: Buffer, width: number, height: number, colors: number): Buffer {
+  const rowLen = width * colors;
+  const out = Buffer.alloc(height * (rowLen + 1));
+  for (let y = 0; y < height; y++) {
+    const src = y * rowLen;
+    const dst = y * (rowLen + 1);
+    out[dst] = 4;
+    for (let x = 0; x < rowLen; x++) {
+      const a = x >= colors ? data[src + x - colors] : 0;
+      const b = y ? data[src + x - rowLen] : 0;
+      const c = y && x >= colors ? data[src + x - rowLen - colors] : 0;
+      const pa = Math.abs(b - c);
+      const pb = Math.abs(a - c);
+      const pc = Math.abs(a + b - 2 * c);
+      const pred = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      out[dst + 1 + x] = (data[src + x] - pred) & 0xff;
+    }
+  }
+  return zlib.deflateSync(out, { level: 9 });
+}
+
+/** Average pixels down to maxWidth (alpha-weighted, so edges stay clean). */
+function downscale(rgb: Buffer, alpha: Buffer, width: number, height: number, maxWidth: number) {
+  const w = Math.min(width, maxWidth);
+  const h = Math.max(1, Math.round((height * w) / width));
+  const outRgb = Buffer.alloc(w * h * 3);
+  const outAlpha = Buffer.alloc(w * h);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.floor((y * height) / h);
+    const y1 = Math.max(y0 + 1, Math.floor(((y + 1) * height) / h));
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.floor((x * width) / w);
+      const x1 = Math.max(x0 + 1, Math.floor(((x + 1) * width) / w));
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let a = 0;
+      for (let sy = y0; sy < y1; sy++) {
+        for (let sx = x0; sx < x1; sx++) {
+          const i = sy * width + sx;
+          const w1 = alpha[i];
+          r += rgb[i * 3] * w1;
+          g += rgb[i * 3 + 1] * w1;
+          b += rgb[i * 3 + 2] * w1;
+          a += w1;
+        }
+      }
+      const o = y * w + x;
+      if (a > 0) {
+        outRgb[o * 3] = Math.round(r / a);
+        outRgb[o * 3 + 1] = Math.round(g / a);
+        outRgb[o * 3 + 2] = Math.round(b / a);
+        outAlpha[o] = Math.round(a / ((y1 - y0) * (x1 - x0)));
+      }
+    }
+  }
+  return { rgb: outRgb, alpha: outAlpha, width: w, height: h };
+}
+
+/** Baseline/progressive JPEG files can be embedded as they are. */
+function readJpeg(buf: Buffer): DecodedImage | null {
+  let o = 2;
+  while (o + 9 < buf.length && buf[o] === 0xff) {
+    const marker = buf[o + 1];
+    if (marker >= 0xc0 && marker <= 0xc2) {
+      const jpegComponents = buf[o + 9];
+      if (jpegComponents !== 1 && jpegComponents !== 3) return null;
+      return {
+        height: buf.readUInt16BE(o + 5),
+        width: buf.readUInt16BE(o + 7),
+        color: buf,
+        alpha: null,
+        jpegComponents,
+      };
+    }
+    o += 2 + buf.readUInt16BE(o + 2);
+  }
+  return null;
 }
 
 /**
@@ -94,10 +179,12 @@ export interface DecodedPng {
  * for native PDF /FlateDecode image embedding without external binaries.
  * Supports 8-bit non-interlaced RGBA (6), RGB (2), Indexed Palette (3),
  * Grayscale (0), and Grayscale+Alpha (4).
+ * Images are reduced to maxWidth, which keeps the documents light.
  */
-export function decodePngSafe(buf: Buffer): DecodedPng | null {
+export function decodeImageSafe(buf: Buffer, maxWidth: number): DecodedImage | null {
   try {
     if (!buf || buf.length < 24) return null;
+    if (buf[0] === 0xff && buf[1] === 0xd8) return readJpeg(buf);
     if (buf[0] !== 0x89 || buf[1] !== 0x50 || buf[2] !== 0x4e || buf[3] !== 0x47) {
       return null;
     }
@@ -221,35 +308,40 @@ export function decodePngSafe(buf: Buffer): DecodedPng | null {
       currRow = temp;
     }
 
+    const small = downscale(rgb, alpha, width, height, maxWidth);
     return {
-      width,
-      height,
-      rgbDeflated: zlib.deflateSync(rgb),
-      alphaDeflated: zlib.deflateSync(alpha),
+      width: small.width,
+      height: small.height,
+      color: deflatePredicted(small.rgb, small.width, small.height, 3),
+      alpha: deflatePredicted(small.alpha, small.width, small.height, 1),
     };
   } catch {
     return null;
   }
 }
 
-/** Normalize text to clean printable ASCII for Base-14 PDF fonts (before literal escaping). */
-export function sanitizeAscii(value: string | number | undefined | null): string {
+/**
+ * Normalize text for the WinAnsi-encoded Base-14 fonts. Western accents are kept
+ * (é, ö, ü...); other accented letters fall back to their base letter.
+ */
+export function sanitizeText(value: string | number | undefined | null): string {
   return String(value ?? '')
-    .normalize('NFKD')
+    .normalize('NFKC')
     .replace(/[\u2010-\u2015]/g, '-')
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201C\u201D]/g, '"')
     .replace(/\u20AC/g, 'EUR')
-    .replace(/\u00B7/g, '-')
     .replace(/\u2026/g, '...')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/[^\x20-\x7E\u00A1-\u00FF]/g, (ch) => {
+      const base = ch.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+      return /^[\x20-\x7E]+$/.test(base) ? base : ' ';
+    })
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 export function esc(value: string | number | undefined | null): string {
-  return sanitizeAscii(value).replace(/[()\\]/g, '\\$&');
+  return sanitizeText(value).replace(/[()\\]/g, '\\$&');
 }
 
 export function truncate(str: string | undefined | null, maxChars: number): string {
@@ -266,7 +358,7 @@ export function fmtMoney(amount: string | number | undefined | null): string {
       ? amount
       : parseFloat(String(amount).replace(/[^0-9.-]/g, ''));
   if (isNaN(num)) return '0.00';
-  return num.toFixed(2);
+  return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 export function cleanShowroom(loc: string | undefined | null): string {
@@ -312,36 +404,13 @@ export function fmtDateOnly(iso: string | undefined | null): string {
   }
 }
 
-export function renderNeutralBrandBadge(
-  p: string[],
-  x: number,
-  y: number,
-  boxW: number,
-  boxH: number,
-  decodedLogo: DecodedPng,
-  objectName = '/Im2',
-) {
-  p.push(
-    `0.97 0.96 0.94 rg ${x} ${y} ${boxW} ${boxH} re f`,
-    `0.78 0.65 0.42 RG 0.75 w ${x} ${y} ${boxW} ${boxH} re S`,
-  );
-  const pad = 3.5;
-  const maxW = boxW - pad * 2;
-  const maxH = boxH - pad * 2;
-  const ratio = Math.min(maxW / decodedLogo.width, maxH / decodedLogo.height);
-  const w = Math.max(1, Math.round(decodedLogo.width * ratio));
-  const h = Math.max(1, Math.round(decodedLogo.height * ratio));
-  const rx = Math.round(x + (boxW - w) / 2);
-  const ry = Math.round(y + (boxH - h) / 2);
-  p.push(`q ${w} 0 0 ${h} ${rx} ${ry} cm ${objectName} Do Q`);
-}
-
 /** Serialize one or two A4 page streams plus embedded PNG XObjects into a valid PDF 1.4 buffer. */
 export function composeLuxuryPdfBuffer(
   page1Commands: string[],
   page2Commands: string[] | null,
-  image: DecodedPng | null,
-  brandLogo: DecodedPng | null,
+  image: DecodedImage | null,
+  brandLogo: DecodedImage | null,
+  title = 'LUXUAR',
 ): Buffer {
   const p1Buf = Buffer.from(page1Commands.join('\n') + '\n', 'latin1');
   const p2Buf = page2Commands
@@ -352,42 +421,45 @@ export function composeLuxuryPdfBuffer(
   const objects: Buffer[] = [];
   const appendImageXObjects = (
     startObjNum: number,
-    img: DecodedPng | null,
-    logo: DecodedPng | null,
+    img: DecodedImage | null,
+    logo: DecodedImage | null,
   ): { xObjectDict: string; extraObjects: Buffer[] } => {
     const entries: string[] = [];
     const extraObjects: Buffer[] = [];
     let nextNum = startObjNum;
 
-    const pushPng = (name: string, decoded: DecodedPng) => {
-      const rgbObjNum = nextNum;
-      const alphaObjNum = nextNum + 1;
+    const stream = (dict: string, data: Buffer) =>
+      Buffer.concat([
+        Buffer.from(`<< /Type /XObject /Subtype /Image ${dict} /Length ${data.length} >>\nstream\n`, 'latin1'),
+        data,
+        Buffer.from('\nendstream\n', 'latin1'),
+      ]);
+
+    const pushImage = (name: string, decoded: DecodedImage) => {
+      const { width, height, jpegComponents } = decoded;
+      const size = `/Width ${width} /Height ${height} /BitsPerComponent 8`;
+      entries.push(`${name} ${nextNum} 0 R`);
+      if (jpegComponents || !decoded.alpha) {
+        nextNum += 1;
+        extraObjects.push(
+          stream(
+            `${size} /ColorSpace ${jpegComponents === 1 ? '/DeviceGray' : '/DeviceRGB'} /Filter /DCTDecode`,
+            decoded.color,
+          ),
+        );
+        return;
+      }
+      const flate = (colors: number) =>
+        `/Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors ${colors} /BitsPerComponent 8 /Columns ${width} >>`;
+      extraObjects.push(
+        stream(`${size} /ColorSpace /DeviceRGB ${flate(3)} /SMask ${nextNum + 1} 0 R`, decoded.color),
+      );
+      extraObjects.push(stream(`${size} /ColorSpace /DeviceGray ${flate(1)}`, decoded.alpha));
       nextNum += 2;
-      entries.push(`${name} ${rgbObjNum} 0 R`);
-      extraObjects.push(
-        Buffer.concat([
-          Buffer.from(
-            `<< /Type /XObject /Subtype /Image /Width ${decoded.width} /Height ${decoded.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /SMask ${alphaObjNum} 0 R /Length ${decoded.rgbDeflated.length} >>\nstream\n`,
-            'latin1',
-          ),
-          decoded.rgbDeflated,
-          Buffer.from('\nendstream\n', 'latin1'),
-        ]),
-      );
-      extraObjects.push(
-        Buffer.concat([
-          Buffer.from(
-            `<< /Type /XObject /Subtype /Image /Width ${decoded.width} /Height ${decoded.height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${decoded.alphaDeflated.length} >>\nstream\n`,
-            'latin1',
-          ),
-          decoded.alphaDeflated,
-          Buffer.from('\nendstream\n', 'latin1'),
-        ]),
-      );
     };
 
-    if (img) pushPng('/Im1', img);
-    if (logo) pushPng('/Im2', logo);
+    if (img) pushImage('/Im1', img);
+    if (logo) pushImage('/Im2', logo);
 
     const xObjectDict =
       entries.length > 0 ? ` /XObject << ${entries.join(' ')} >>` : '';
@@ -397,8 +469,8 @@ export function composeLuxuryPdfBuffer(
   if (isMultiPage && p2Buf) {
     const { xObjectDict, extraObjects } = appendImageXObjects(9, image, brandLogo);
     const extraFontStart = 9 + extraObjects.length;
-    const fontDict = `/Font << /F1 5 0 R /F2 6 0 R /F3 ${extraFontStart} 0 R /F4 ${extraFontStart + 1} 0 R /F5 ${extraFontStart + 2} 0 R >>`;
-    objects.push(Buffer.from('<< /Type /Catalog /Pages 2 0 R >>\n', 'latin1'));
+    const fontDict = `/Font << /F1 5 0 R /F2 6 0 R /F3 ${extraFontStart} 0 R /F4 ${extraFontStart + 1} 0 R >>`;
+    objects.push(Buffer.from('<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /DisplayDocTitle true >> >>\n', 'latin1'));
     objects.push(Buffer.from('<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>\n', 'latin1'));
     objects.push(
       Buffer.from(
@@ -412,8 +484,8 @@ export function composeLuxuryPdfBuffer(
         'latin1',
       ),
     );
-    objects.push(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\n', 'latin1'));
-    objects.push(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\n', 'latin1'));
+    objects.push(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\n', 'latin1'));
+    objects.push(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\n', 'latin1'));
     objects.push(
       Buffer.concat([
         Buffer.from(`<< /Length ${p1Buf.length} >>\nstream\n`, 'latin1'),
@@ -429,15 +501,14 @@ export function composeLuxuryPdfBuffer(
       ]),
     );
     objects.push(...extraObjects);
-    objects.push(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >>\n', 'latin1'));
-    objects.push(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>\n', 'latin1'));
-    objects.push(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>\n', 'latin1'));
+    objects.push(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>\n', 'latin1'));
+    objects.push(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding /WinAnsiEncoding >>\n', 'latin1'));
   } else {
     // Keep /Im1 at obj 7 and /Im2 at obj 9 (after 1-6) for deterministic XObject numbering.
     const { xObjectDict, extraObjects } = appendImageXObjects(7, image, brandLogo);
     const extraFontStart = 7 + extraObjects.length;
-    const fontDict = `/Font << /F1 4 0 R /F2 5 0 R /F3 ${extraFontStart} 0 R /F4 ${extraFontStart + 1} 0 R /F5 ${extraFontStart + 2} 0 R >>`;
-    objects.push(Buffer.from('<< /Type /Catalog /Pages 2 0 R >>\n', 'latin1'));
+    const fontDict = `/Font << /F1 4 0 R /F2 5 0 R /F3 ${extraFontStart} 0 R /F4 ${extraFontStart + 1} 0 R >>`;
+    objects.push(Buffer.from('<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /DisplayDocTitle true >> >>\n', 'latin1'));
     objects.push(Buffer.from('<< /Type /Pages /Kids [3 0 R] /Count 1 >>\n', 'latin1'));
     objects.push(
       Buffer.from(
@@ -445,8 +516,8 @@ export function composeLuxuryPdfBuffer(
         'latin1',
       ),
     );
-    objects.push(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\n', 'latin1'));
-    objects.push(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\n', 'latin1'));
+    objects.push(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\n', 'latin1'));
+    objects.push(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\n', 'latin1'));
     objects.push(
       Buffer.concat([
         Buffer.from(`<< /Length ${p1Buf.length} >>\nstream\n`, 'latin1'),
@@ -455,10 +526,11 @@ export function composeLuxuryPdfBuffer(
       ]),
     );
     objects.push(...extraObjects);
-    objects.push(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >>\n', 'latin1'));
-    objects.push(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>\n', 'latin1'));
-    objects.push(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>\n', 'latin1'));
+    objects.push(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>\n', 'latin1'));
+    objects.push(Buffer.from('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding /WinAnsiEncoding >>\n', 'latin1'));
   }
+
+  objects.push(Buffer.from(`<< /Title (${esc(title)}) /Author (LUXUAR) >>\n`, 'latin1'));
 
   const chunks: Buffer[] = [Buffer.from('%PDF-1.4\n', 'ascii')];
   const offsets: number[] = [0];
@@ -479,7 +551,7 @@ export function composeLuxuryPdfBuffer(
 
   chunks.push(
     Buffer.from(
-      `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`,
+      `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info ${objects.length} 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`,
       'ascii',
     ),
   );

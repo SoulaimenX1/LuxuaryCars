@@ -32,7 +32,14 @@ export interface VehicleThumbnailProps {
   sizes?: string;
   className?: string;
   imgClassName?: string;
+  /** Serve a resized WebP instead of the original file. */
+  optimized?: boolean;
   style?: CSSProperties;
+}
+
+/** Only local bitmap files go through the image optimizer. */
+export function canOptimizeImage(url: string): boolean {
+  return /^\/(?!\/)[^?]+\.(png|jpe?g|webp|avif)$/i.test(url);
 }
 
 function resolveSizeClass(
@@ -92,6 +99,7 @@ export function VehicleThumbnail({
   sizes,
   className,
   imgClassName,
+  optimized = false,
   style,
 }: VehicleThumbnailProps) {
   const resolvedAlt =
@@ -133,7 +141,7 @@ export function VehicleThumbnail({
           src={normalizedUrl}
           alt={resolvedAlt}
           fill
-          unoptimized
+          unoptimized={!optimized || !canOptimizeImage(normalizedUrl)}
           priority={priority}
           loading={priority ? undefined : 'lazy'}
           sizes={sizes ?? defaultSizesFor(variant)}

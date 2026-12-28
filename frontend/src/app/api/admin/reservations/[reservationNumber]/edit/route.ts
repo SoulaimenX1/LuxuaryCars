@@ -1,6 +1,7 @@
 import { buildApiUrl } from '@/lib/api';
 import { resolveAccessToken } from '@/lib/server-auth';
 import { NextResponse } from 'next/server';
+import { requestOrigin } from '@/lib/request-origin';
 
 type Context = { params: Promise<{ reservationNumber: string }> };
 
@@ -14,7 +15,7 @@ function originRejected(request: Request): boolean {
   if (fetchSite === 'cross-site') return true;
   if (origin) {
     try {
-      if (new URL(origin).origin !== new URL(request.url).origin) return true;
+      if (new URL(origin).origin !== requestOrigin(request)) return true;
     } catch {
       return true;
     }

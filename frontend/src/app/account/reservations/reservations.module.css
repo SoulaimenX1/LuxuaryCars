@@ -55,27 +55,12 @@
 }
 
 .paymentsCta {
+  composes: secondary from '../../../styles/lux-buttons.module.css';
   display: inline-flex;
   align-items: center;
   min-height: 40px;
   gap: 8px;
   padding: 8px 16px;
-  background: var(--white);
-  color: var(--gold-text);
-  border: 1px solid var(--champagne-line);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  border-radius: var(--radius-button);
-  text-decoration: none;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-
-.paymentsCta:hover {
-  background: var(--champagne-soft);
-  border-color: var(--champagne);
-  color: var(--ink);
 }
 
 .refreshButton {
@@ -522,7 +507,7 @@
 .vehicleBrand {
   font-family: var(--serif);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
   letter-spacing: 0.14em;
   color: var(--gold-text);
   text-transform: uppercase;
@@ -532,7 +517,7 @@
 .vehicleModel {
   font-family: var(--serif);
   font-size: 22px;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--ink);
   margin: 0;
   line-height: 1.2;
@@ -905,32 +890,12 @@
 }
 
 .payNowCta {
+  composes: primary from '../../../styles/lux-buttons.module.css';
   display: inline-flex;
   align-items: center;
   min-height: 42px;
   gap: 8px;
   padding: 10px 20px;
-  background-color: var(--champagne);
-  background-image: var(--gold-metal);
-  color: var(--on-accent);
-  border: 1px solid var(--champagne);
-  box-shadow:
-    0 8px 20px rgba(20, 17, 13, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  text-decoration: none;
-  border-radius: var(--radius-button);
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-}
-
-.payNowCta:hover {
-  background-color: var(--ink);
-  background-image: none;
-  color: var(--ivory);
-  border-color: var(--ink);
 }
 
 /* ==============================================================
@@ -955,79 +920,29 @@
 }
 
 .primaryAction {
+  composes: primary from '../../../styles/lux-buttons.module.css';
   display: inline-flex;
   align-items: center;
   min-height: 42px;
   gap: 8px;
   padding: 10px 20px;
-  background-color: var(--champagne);
-  background-image: var(--gold-metal);
-  color: var(--on-accent);
-  border: 1px solid var(--champagne);
-  box-shadow:
-    0 8px 20px rgba(20, 17, 13, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  border-radius: var(--radius-button);
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-decoration: none;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-}
-
-.primaryAction:hover {
-  background-color: var(--ink);
-  background-image: none;
-  color: var(--ivory);
-  border-color: var(--ink);
 }
 
 .secondaryAction {
+  composes: secondary from '../../../styles/lux-buttons.module.css';
   display: inline-flex;
   align-items: center;
   min-height: 42px;
   gap: 6px;
   padding: 9px 16px;
-  background: transparent;
-  color: var(--ink);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-button);
-  font-size: 12.5px;
-  font-weight: 500;
-  text-decoration: none;
-  cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
-}
-
-.secondaryAction:hover {
-  background: var(--champagne-soft);
-  border-color: var(--champagne);
-  color: var(--gold-text);
 }
 
 .cancelAction {
+  composes: danger from '../../../styles/lux-buttons.module.css';
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 9px 16px;
-  background: transparent;
-  color: var(--danger-text);
-  border: 1px solid var(--danger-line);
-  border-radius: var(--radius-button);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color var(--dur-1) var(--ease-lux), border-color var(--dur-1) var(--ease-lux), color var(--dur-1) var(--ease-lux);
-}
-
-.cancelAction:hover:not(:disabled) {
-  background: var(--danger-bg);
-  border-color: var(--danger);
-}
-
-.cancelAction:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 /* ==============================================================
@@ -1279,7 +1194,7 @@
 .emptyTitle {
   font-family: var(--font-playfair), serif;
   font-size: 26px;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--ink);
   margin: 0 0 10px 0;
 }
@@ -1293,27 +1208,12 @@
 }
 
 .emptyCta {
+  composes: primary from '../../../styles/lux-buttons.module.css';
   display: inline-flex;
   align-items: center;
   min-height: 44px;
   gap: 10px;
   padding: 12px 28px;
-  background: var(--champagne);
-  color: var(--on-accent);
-  border: 1px solid var(--champagne);
-  border-radius: var(--radius-button);
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  text-decoration: none;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-}
-
-.emptyCta:hover {
-  background: var(--ink);
-  color: var(--ivory);
-  border-color: var(--ink);
 }
 
 /* Skeletons */

@@ -2,6 +2,7 @@ import { resolveAccessToken } from '@/lib/server-auth';
 import { resolveVehicleInterval } from '@/lib/recent-booking-dates';
 import { NextResponse } from 'next/server';
 import { buildApiUrl } from '@/lib/api';
+import { requestOrigin } from '@/lib/request-origin';
 
 // Proxy avec liste blanche : jamais d'URL choisie librement par le navigateur.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -18,7 +19,7 @@ async function proxy(request:Request, ctx:Ctx, method:'GET'|'POST') {
   if(!allowed(segments,method)) return NextResponse.json({message:'Not found'}, {status:404});
   if(method==='POST') {
     const origin=request.headers.get('origin');
-    if(origin) { try {if(new URL(origin).host!==new URL(request.url).host) return NextResponse.json({message:'Origin rejected'}, {status:403});} catch{return NextResponse.json({message:'Invalid origin'}, {status:403});} }
+    if(origin) { try {if(new URL(origin).host!==new URL(requestOrigin(request)).host) return NextResponse.json({message:'Origin rejected'}, {status:403});} catch{return NextResponse.json({message:'Invalid origin'}, {status:403});} }
   }
   const path=segments.join('/');
   const publicRoute=path==='options'||path==='locations'||path==='quote'||path.startsWith('reviews/')||path.startsWith('editorial-reviews/');

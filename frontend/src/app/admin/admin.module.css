@@ -39,40 +39,6 @@
   max-width: 620px;
 }
 
-.headerEyebrowRow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.headerEyebrow {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  color: var(--gold-text);
-  font-family: var(--admin-font-ui, var(--font-manrope), sans-serif);
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: .16em;
-  text-transform: uppercase;
-}
-
-.headerEyebrow a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  min-width: 44px;
-  margin-block: -12px;
-  color: inherit;
-  text-decoration: none;
-}
-
-.headerEyebrow a:hover {
-  color: var(--ink);
-  text-decoration: underline;
-}
-
 .headerSeparator {
   width: 4px;
   height: 4px;
@@ -685,7 +651,7 @@
 
 .chartSummaryFooter {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   padding-top: 14px;
   border-top: 1px solid var(--line-soft);
@@ -728,6 +694,7 @@
 
 /* Status Lifecycle Distribution Bar */
 .distributionBarContainer {
+  margin-top: 14px;
   height: 10px;
   border-radius: var(--radius-control);
   background: var(--line-soft);
@@ -804,7 +771,7 @@
 
 .conversionFooter {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 1fr;
   gap: 10px;
   padding-top: 14px;
   border-top: 1px solid var(--line-soft);
@@ -834,9 +801,6 @@
   font-variant-numeric: tabular-nums lining-nums;
   color: var(--ink);
 }
-
-.successIcon { color: var(--success-text); flex-shrink: 0; }
-.warningIcon { color: var(--admin-warning-ink); flex-shrink: 0; }
 .neutralIcon { color: var(--gold-text); flex-shrink: 0; }
 
 /* ==============================================================
@@ -1145,13 +1109,6 @@
   color: var(--muted);
   font-size: 13px;
   text-align: center;
-}
-
-.emptyLink {
-  color: var(--gold-text);
-  font-size: 12px;
-  font-weight: 600;
-  text-decoration: none;
 }
 
 /* Operational Highlights Cards */

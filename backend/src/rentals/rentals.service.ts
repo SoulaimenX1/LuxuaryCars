@@ -16,6 +16,7 @@ import { recordVehicleLocation } from '../vehicle-movements/vehicle-location.js'
 import { resolveServicePointDestination } from '../vehicle-movements/service-point-destination.js';
 import {noShowDeadlineExpression} from '../reservations/no-show-deadline.js';
 import {checkInCodeMatches} from './check-in-code.js';
+import { extractQueryRows } from '../auth/mfa/admin-step-up.service.js';
 import { EmailOutboxService } from '../notifications/email-outbox.service.js';
 import {
   deletePrivatePhoto,
@@ -610,7 +611,7 @@ export class RentalsService {
       }
 
       if (!checkInCodeMatches(dto.code, reservation.codeHash)) {
-        const failures: {failed_attempts: number}[] = await manager.query(`
+        const failures = extractQueryRows<{failed_attempts: number}>(await manager.query(`
           UPDATE reservation_checkin_credentials
           SET failed_attempts = LEAST(failed_attempts + 1, 5),
               revoked_at = CASE
@@ -619,7 +620,7 @@ export class RentalsService {
               END
           WHERE reservation_id = $1::uuid
           RETURNING failed_attempts
-        `, [reservation.id]);
+        `, [reservation.id]));
         return {
           invalidCode: true as const,
           failedAttempts: failures[0]?.failed_attempts ?? 0,
@@ -640,7 +641,7 @@ export class RentalsService {
         throw new ConflictException('This vehicle already has an active rental');
       }
 
-      const consumed: {reservationId: string}[] = await manager.query(`
+      const consumed = extractQueryRows<{reservationId: string}>(await manager.query(`
         UPDATE reservation_checkin_credentials
         SET consumed_at = now()
         WHERE reservation_id = $1::uuid
@@ -651,7 +652,7 @@ export class RentalsService {
           AND expires_at > now()
           AND failed_attempts < 5
         RETURNING reservation_id AS "reservationId"
-      `, [reservation.id, reservation.customerId, reservation.assignedAgencyId]);
+      `, [reservation.id, reservation.customerId, reservation.assignedAgencyId]));
       if (!consumed.length) {
         throw new ConflictException('Check-in credential is no longer valid');
       }

@@ -1,0 +1,119 @@
+/* ==============================================================
+   BOUTONS MAISON — une seule signature pour tout le site client.
+   Les modules de page gardent la mise en page (taille, marges) et
+   reprennent l'apparence avec `composes`.
+   Le filet intérieur est un outline : il ne décale jamais le texte.
+   ============================================================== */
+
+.primary,
+.secondary,
+.danger {
+  border-radius: 2px;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  background-size: 0% 100%;
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.035em;
+  text-decoration: none;
+  cursor: pointer;
+  outline: 1px solid transparent;
+  outline-offset: -5px;
+  transition:
+    background-size 0.4s var(--ease-lux),
+    color 0.12s linear 0.05s,
+    border-color 0.3s var(--ease-lux),
+    outline-color 0.3s var(--ease-lux),
+    outline-offset 0.45s var(--ease-lux);
+}
+
+/* Noir profond, filet d'or ; l'or remplit le bouton au survol */
+.primary {
+  border: 1px solid var(--noir);
+  background-color: var(--noir);
+  background-image: linear-gradient(100deg, #d9c190 0%, #c5a670 55%, #dcc79c 100%);
+  color: #faf5eb;
+  outline-color: rgba(201, 172, 120, 0.6);
+}
+
+.primary:hover:not(:disabled) {
+  border-color: #c5a670;
+  background-size: 100% 100%;
+  color: #0d0d0f;
+  outline-color: rgba(13, 13, 15, 0.38);
+  outline-offset: -4px;
+}
+
+:global(html[data-theme="dark"]) .primary {
+  border-color: #cdb07c;
+  background-color: #cdb07c;
+  background-image: linear-gradient(100deg, #f6efe0 0%, #fffaf0 100%);
+  color: #0d0d0f;
+  outline-color: rgba(13, 13, 15, 0.38);
+}
+
+/* Transparent ; un voile d'or et le filet apparaissent au survol, texte toujours lisible */
+.secondary {
+  border: 1px solid var(--line-strong);
+  background-color: transparent;
+  background-image: linear-gradient(100deg, rgba(201, 172, 120, 0.34), rgba(201, 172, 120, 0.16));
+  color: var(--ink);
+}
+
+.secondary:hover:not(:disabled) {
+  border-color: #b08d52;
+  background-size: 100% 100%;
+  outline-color: rgba(176, 141, 82, 0.6);
+}
+
+.danger {
+  border: 1px solid var(--danger-line);
+  background-color: transparent;
+  background-image: linear-gradient(var(--danger-bg), var(--danger-bg));
+  color: var(--danger-text);
+}
+
+.danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background-size: 100% 100%;
+  outline-color: var(--danger-line);
+}
+
+.primary:active:not(:disabled),
+.secondary:active:not(:disabled),
+.danger:active:not(:disabled) {
+  outline-offset: -6px;
+}
+
+.secondary:disabled,
+.danger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* En attente : contour seul, jamais un bloc gris */
+.primary:disabled,
+:global(html[data-theme="dark"]) .primary:disabled {
+  border-color: var(--line-strong);
+  background: none;
+  color: var(--muted-text);
+  opacity: 1;
+  outline-color: transparent;
+  cursor: not-allowed;
+}
+
+.primary:focus-visible,
+.secondary:focus-visible,
+.danger:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primary,
+  .secondary,
+  .danger {
+    transition: none;
+  }
+}

@@ -1,0 +1,55 @@
+/* Voiture détourée : elle occupe toujours sa propre zone. */
+.stage {
+  display: flex;
+  flex-direction: column;
+}
+
+.cars {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/* L'ombre suit la silhouette : juste pour toutes les voitures. */
+.car {
+  object-fit: contain;
+  object-position: center bottom;
+  filter: drop-shadow(0 20px 16px rgba(52, 42, 26, 0.3));
+}
+
+:global(html[data-theme="dark"]) .car {
+  filter: drop-shadow(0 20px 18px rgba(0, 0, 0, 0.75));
+}
+
+.caption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 40px;
+}
+
+.caption a {
+  padding: 10px 4px;
+  color: var(--stage-ink);
+  font-family: var(--serif);
+  font-size: 19px;
+  font-style: italic;
+  font-variant-numeric: lining-nums;
+}
+
+.caption a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 6px;
+}
+
+@media (max-width: 900px) {
+  .caption {
+    margin-top: 16px;
+  }
+
+  .caption a {
+    font-size: 17px;
+  }
+}

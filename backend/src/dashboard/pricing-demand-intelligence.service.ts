@@ -1,3 +1,4 @@
+import { includedVatCents, loadPlatformRules } from '../settings/platform-rules.js';
 import {
   BadRequestException,
   Injectable,
@@ -257,11 +258,12 @@ export class PricingDemandIntelligenceService {
     let currentGrossTotal = currentPrice * rentalDays;
     let simulatedGrossTotal = simulatedPrice * rentalDays;
     let dynamicPricingActive = false;
+    const { vatRatePercentage } = await loadPlatformRules(this.dataSource);
     let breakdownDetails = {
       baseDailyRate: simulatedPrice,
       effectiveDailyRate: simulatedPrice,
       durationDiscountAmount: 0,
-      taxesAmount: Math.round(simulatedGrossTotal * 0.2),
+      taxesAmount: includedVatCents(simulatedGrossTotal, vatRatePercentage),
       adjustments: [] as Array<{ code: string; label: string; percentage: number; amount: number }>,
     };
 
@@ -353,7 +355,9 @@ export class PricingDemandIntelligenceService {
           baseDailyRate: simulatedPrice,
           effectiveDailyRate: Math.round(simCalc.effectiveDailyPriceCents / 100),
           durationDiscountAmount: Math.round(simCalc.durationDiscountCents / 100),
-          taxesAmount: Math.round(Number(simCalc.breakdown?.taxes?.amount) || simulatedGrossTotal * 0.2),
+          taxesAmount: Math.round(
+            Number(simCalc.breakdown?.taxes?.amount ?? includedVatCents(simulatedGrossTotal, vatRatePercentage)),
+          ),
           adjustments: (simCalc.breakdown?.adjustments || []).map((a) => ({
             code: a.code,
             label: a.label,
@@ -601,11 +605,10 @@ export class PricingDemandIntelligenceService {
     try {
       await this.dataSource.query(
         `INSERT INTO audit_logs (actor_id, action, entity_type, entity_id, old_values, new_values)
-         VALUES ($1, 'SMART_PRICING_RECOMMENDATION_DISMISSED', 'pricing_recommendation', $2, NULL, $3::jsonb)`,
+         VALUES ($1, 'SMART_PRICING_RECOMMENDATION_DISMISSED', 'pricing_recommendation', NULL, NULL, $2::jsonb)`,
         [
           actorId ?? null,
-          recommendationId,
-          JSON.stringify({ reason: dto.reason || 'Dismissed by administrator', dismissedAt: nowIso }),
+          JSON.stringify({ recommendationId, reason: dto.reason || 'Dismissed by administrator', dismissedAt: nowIso }),
         ],
       );
     } catch (err) {
@@ -652,13 +655,13 @@ export class PricingDemandIntelligenceService {
     try {
       const auditRes = await this.dataSource.query(
         `INSERT INTO audit_logs (actor_id, action, entity_type, entity_id, old_values, new_values)
-         VALUES ($1, 'SMART_PRICING_RULE_ROLLED_BACK', 'pricing_rule', $2, $3::jsonb, $4::jsonb)
+         VALUES ($1, 'SMART_PRICING_RULE_ROLLED_BACK', 'pricing_rule', NULL, $2::jsonb, $3::jsonb)
          RETURNING id`,
         [
           actorId ?? null,
-          rule.ruleId,
           JSON.stringify({ dailyPrice: rule.approvedDailyPrice }),
           JSON.stringify({
+            ruleId: rule.ruleId,
             restoredDailyPrice: rule.originalDailyPrice,
             rollbackReason: rule.rollbackReason,
             rolledBackAt: nowIso,

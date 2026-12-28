@@ -452,6 +452,7 @@
 
 /* Buttons */
 .payButton {
+  composes: primary from '../../../styles/lux-buttons.module.css';
   display: flex;
   align-items: center;
   justify-content: center;
@@ -459,80 +460,27 @@
   width: 100%;
   min-height: 48px;
   padding: 14px 24px;
-  background-color: var(--champagne);
-  background-image: var(--gold-metal);
-  color: var(--on-accent);
-  box-shadow:
-    0 8px 20px rgba(20, 17, 13, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  font-size: 13.5px;
-  font-weight: 700;
-  letter-spacing: 1px;
-  text-transform: uppercase;
   text-align: center;
-  text-decoration: none;
-  border: 1px solid var(--champagne);
-  border-radius: var(--radius-button);
-  cursor: pointer;
-  transition: background var(--dur-1) var(--ease-lux), border-color var(--dur-1) var(--ease-lux), color var(--dur-1) var(--ease-lux);
-}
-
-.payButton:hover:not(:disabled) {
-  background-color: var(--ink);
-  background-image: none;
-  border-color: var(--ink);
-  color: var(--ivory);
-}
-
-.payButton:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 .testPayButton {
+  composes: secondary from '../../../styles/lux-buttons.module.css';
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   width: 100%;
   padding: 12px 20px;
-  background: transparent;
-  color: var(--gold-text);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  border: 1px solid var(--champagne-line);
-  border-radius: var(--radius-button);
-  cursor: pointer;
-  transition: background-color var(--dur-1) var(--ease-lux), border-color var(--dur-1) var(--ease-lux), color var(--dur-1) var(--ease-lux);
-}
-
-.testPayButton:hover:not(:disabled) {
-  background: var(--champagne-soft);
 }
 
 .cancelButton {
+  composes: danger from '../../../styles/lux-buttons.module.css';
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
   min-height: 44px;
   padding: 12px;
-  background: transparent;
-  color: var(--danger-text);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
-  border: 1px solid var(--danger-line);
-  border-radius: var(--radius-button);
-  cursor: pointer;
-  transition: background var(--dur-1) var(--ease-lux);
-}
-
-.cancelButton:hover {
-  background: var(--danger-bg);
 }
 
 /* Vehicle preview card */

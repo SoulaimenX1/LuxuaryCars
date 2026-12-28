@@ -1,3 +1,4 @@
+import { driverEligibilityProblem, loadPlatformRules } from '../settings/platform-rules.js';
 import { PremiumService } from '../premium/premium.service.js';
 import { AvailabilityService } from '../availability/availability.service.js';
 import {
@@ -219,6 +220,24 @@ export class ReservationsService {
             throw new BadRequestException(
                 'Driving license expires before the return date',
             );
+        }
+
+        // Règles « âge minimum » et « ancienneté du permis » des réglages.
+        const categoryRows: { name: string }[] = await this.dataSource.query(
+            `SELECT c.name FROM vehicles v
+             JOIN vehicle_models m ON m.id = v.model_id
+             JOIN categories c ON c.id = m.category_id
+             WHERE v.id = $1::uuid`,
+            [dto.vehicleId],
+        );
+        const eligibilityProblem = driverEligibilityProblem(
+            profile,
+            categoryRows?.[0]?.name,
+            pickupAt,
+            await loadPlatformRules(this.dataSource),
+        );
+        if (eligibilityProblem) {
+            throw new BadRequestException(eligibilityProblem);
         }
 
         if (

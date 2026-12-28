@@ -1,6 +1,7 @@
 import { buildApiUrl } from '@/lib/api';
 import { resolveAccessToken } from '@/lib/server-auth';
 import { NextResponse } from 'next/server';
+import { requestOrigin } from '@/lib/request-origin';
 
 // ==========================================================
 // API NEXT.JS - ADMIN VEHICLE MANAGEMENT
@@ -72,7 +73,7 @@ function hasInvalidOrigin(request: Request): boolean {
     try {
         return (
             new URL(origin).origin !==
-            new URL(request.url).origin
+            requestOrigin(request)
         );
     } catch {
         return true;

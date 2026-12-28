@@ -1,6 +1,7 @@
 import { resolveAccessToken } from '@/lib/server-auth';
 import { NextResponse } from 'next/server';
 import { buildApiUrl } from '@/lib/api';
+import { requestOrigin } from '@/lib/request-origin';
 
 type Context = { params: Promise<{ blockId: string }> };
 
@@ -12,7 +13,7 @@ function trusted(request: Request): boolean {
   if (request.headers.get('sec-fetch-site') === 'cross-site') return false;
   const origin = request.headers.get('origin');
   if (!origin) return true;
-  try { return new URL(origin).origin === new URL(request.url).origin; }
+  try { return new URL(origin).origin === requestOrigin(request); }
   catch { return false; }
 }
 

@@ -102,7 +102,7 @@ function formatDateTime(iso: string | undefined | null): string {
 }
 
 function formatTimeRemaining(deadlineIso: string | undefined | null, now: number): { formatted: string; isExpired: boolean } {
-  if (!deadlineIso) return { formatted: '24h limit', isExpired: false };
+  if (!deadlineIso) return { formatted: 'Limited time', isExpired: false };
   const deadline = new Date(deadlineIso).getTime();
   const diff = deadline - now;
   if (diff <= 0) return { formatted: 'Expired', isExpired: true };
@@ -402,7 +402,7 @@ export default function ReservationPaymentDetailPage() {
 
         {canceledParam && (
           <div className={styles.bannerWarning}>
-            ⚠ <strong>Checkout canceled.</strong> You can initiate payment whenever you are ready before the 24h deadline expires.
+            ⚠ <strong>Checkout canceled.</strong> You can initiate payment whenever you are ready before the payment deadline.
           </div>
         )}
 
@@ -845,7 +845,7 @@ export default function ReservationPaymentDetailPage() {
               {isAwaiting && (
                 <div className={styles.countdownBox}>
                   <div>
-                    <span className={styles.countdownLabel}>24h Payment Window</span>
+                    <span className={styles.countdownLabel}>Payment Window</span>
                     <div className={styles.countdownSub}>
                       Auto-cancellation if unpaid
                     </div>

@@ -8,6 +8,7 @@ import type {
     FinishMaintenanceDto,
     StartMaintenanceDto,
 } from './dto/maintenance.dto.js';
+import { extractQueryRows } from '../auth/mfa/admin-step-up.service.js';
 import { VehicleStatus } from './entities/vehicle.entity.js';
 import {
     buildLocalPhotoLookup,
@@ -140,6 +141,36 @@ async function findAffectedReservations(
     }));
 }
 
+/**
+ * A preparation can only be released while its rental is 'returned'. Once the
+ * rental is closed, a leftover preparation row can never be released, so it
+ * must not keep the vehicle blocked.
+ */
+const PREPARATION_STILL_OPEN = `NOT EXISTS (
+                    SELECT 1 FROM rentals l
+                     WHERE l.reservation_id = p.reservation_id
+                       AND l.status = 'closed'
+                )`;
+
+/**
+ * Check that optional tables exist BEFORE querying them. Inside a transaction,
+ * a query on a missing table aborts the whole transaction in PostgreSQL, even
+ * when the error is caught, so try/catch alone is not enough.
+ */
+async function tablesExist(
+    executor: QueryExecutor,
+    tables: string[],
+): Promise<boolean> {
+    const rows = extractQueryRows<{ present: boolean }>(
+        await executor.query(
+            `SELECT bool_and(to_regclass('public.' || t) IS NOT NULL) AS present
+               FROM unnest($1::text[]) AS t`,
+            [tables],
+        ),
+    );
+    return rows[0]?.present === true;
+}
+
 async function detectOtherActiveBlocks(
     executor: QueryExecutor,
     vehicleId: string,
@@ -174,12 +205,14 @@ async function detectOtherActiveBlocks(
         blocks.push('active_rental_in_progress');
     }
 
-    try {
+    // Optional table from patch 027; ignore if absent.
+    if (await tablesExist(executor, ['vehicle_preparations'])) {
         const prepRows = (await executor.query(
-            `SELECT id
-               FROM vehicle_preparations
-              WHERE vehicle_id = $1
-                AND status NOT IN ('ready_for_service', 'cancelled')
+            `SELECT p.id
+               FROM vehicle_preparations p
+              WHERE p.vehicle_id = $1
+                AND p.status NOT IN ('ready_for_service', 'cancelled')
+                AND ${PREPARATION_STILL_OPEN}
               LIMIT 1`,
             [vehicleId],
         )) as Array<{ id: string }>;
@@ -187,11 +220,10 @@ async function detectOtherActiveBlocks(
         if (prepRows.length > 0) {
             blocks.push('active_return_preparation');
         }
-    } catch {
-        // Optional table from patch 027; ignore if absent.
     }
 
-    try {
+    // Optional incidents tables; ignore if absent.
+    if (await tablesExist(executor, ['incidents', 'incident_vehicle_actions'])) {
         const incidentRows = (await executor.query(
             `SELECT i.id
                FROM incidents i
@@ -206,8 +238,6 @@ async function detectOtherActiveBlocks(
         if (incidentRows.length > 0) {
             blocks.push('active_incident_handover_block');
         }
-    } catch {
-        // Optional incidents tables; ignore if absent.
     }
 
     return blocks;
@@ -223,9 +253,10 @@ export async function getFleetMaintenanceOverview(
     let prepVehicleIds = new Set<string>();
     try {
         const prepRows = (await manager.query(
-            `SELECT DISTINCT vehicle_id AS "vehicleId"
-               FROM vehicle_preparations
-              WHERE status NOT IN ('ready_for_service', 'cancelled')`,
+            `SELECT DISTINCT p.vehicle_id AS "vehicleId"
+               FROM vehicle_preparations p
+              WHERE p.status NOT IN ('ready_for_service', 'cancelled')
+                AND ${PREPARATION_STILL_OPEN}`,
         )) as Array<{ vehicleId: string }>;
         prepVehicleIds = new Set(prepRows.map((r) => r.vehicleId));
     } catch {
@@ -233,7 +264,8 @@ export async function getFleetMaintenanceOverview(
     }
 
     let incidentBlockVehicleIds = new Set<string>();
-    try {
+    // Optional incidents tables; ignore if absent.
+    if (await tablesExist(manager, ['incidents', 'incident_vehicle_actions'])) {
         const incidentRows = (await manager.query(
             `SELECT DISTINCT i.vehicle_id AS "vehicleId"
                FROM incidents i
@@ -242,8 +274,6 @@ export async function getFleetMaintenanceOverview(
                 AND iva.action = 'block_handover'`,
         )) as Array<{ vehicleId: string }>;
         incidentBlockVehicleIds = new Set(incidentRows.map((r) => r.vehicleId));
-    } catch {
-        // Optional incidents tables; ignore if absent in isolated schemas.
     }
 
     const activeVehicleRows = (await manager.query(
@@ -895,7 +925,20 @@ export async function finishVehicleMaintenance(
             );
         }
 
-        const closedLogs = (await txManager.query(
+        // UPDATE ... RETURNING yields [rows, count] with TypeORM.
+        const closedLogs = extractQueryRows<{
+            id: string;
+            vehicleId: string;
+            reason: string;
+            notes?: string | null;
+            completionNotes?: string | null;
+            startedAt: Date | string;
+            startedBy: string | null;
+            endedAt: Date | string;
+            endedBy: string | null;
+            repairsConfirmed: boolean;
+            safetyChecksConfirmed: boolean;
+        }>(await txManager.query(
             `UPDATE vehicle_maintenance_logs
                 SET ended_at = now(),
                     ended_by = $2,
@@ -916,19 +959,7 @@ export async function finishVehicleMaintenance(
                       repairs_confirmed AS "repairsConfirmed",
                       safety_checks_confirmed AS "safetyChecksConfirmed"`,
             [vehicleId, adminId, completionNotes],
-        )) as Array<{
-            id: string;
-            vehicleId: string;
-            reason: string;
-            notes?: string | null;
-            completionNotes?: string | null;
-            startedAt: Date | string;
-            startedBy: string | null;
-            endedAt: Date | string;
-            endedBy: string | null;
-            repairsConfirmed: boolean;
-            safetyChecksConfirmed: boolean;
-        }>;
+        ));
 
         if (closedLogs.length === 0) {
             throw new ConflictException(

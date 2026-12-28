@@ -363,11 +363,19 @@ export async function deleteCancelledReservation(
         }
 
         try {
+            // A delivery quote is only a price estimate: detach it so it does not
+            // block the deletion. Rolled back if any other record is linked.
+            await manager.query(
+                `UPDATE delivery_quotes
+                    SET accepted_reservation_id = NULL, status = 'superseded'
+                  WHERE accepted_reservation_id = $1::uuid`,
+                [reservation.id],
+            );
             await repository.remove(reservation);
         } catch (error) {
             if (isForeignKeyViolation(error)) {
                 throw new ConflictException(
-                    'This reservation is linked to a rental contract and cannot be deleted.',
+                    'This reservation has a linked contract, payment or deposit and cannot be deleted. Archive it instead.',
                 );
             }
 

@@ -189,6 +189,73 @@ export class SettingsService implements OnModuleInit {
         };
     }
 
+    /**
+     * Opening hours live on the showroom itself: the booking calendar reads them
+     * there, so the settings page shows and edits that same value.
+     */
+    async getEffectiveSettings(): Promise<PlatformSettingsValues> {
+        return this.withShowroomHours(await this.getSettings());
+    }
+
+    /** Values any visitor may read. */
+    async getPublicSettings() {
+        const s = await this.getEffectiveSettings();
+        return {
+            paymentHoldWindowHours: s.paymentHoldWindowHours,
+            supercarMinAge: s.supercarMinAge,
+            hypercarMinAge: s.hypercarMinAge,
+            minLicenceYears: s.minLicenceYears,
+            showroomOpensAt: s.showroomOpensAt,
+            showroomClosesAt: s.showroomClosesAt,
+            supportPhone: s.supportPhone,
+            supportEmail: s.supportEmail,
+            displayCurrency: s.baseCurrency,
+        };
+    }
+
+    private showroomCode(): string {
+        return process.env.DEFAULT_RENTAL_AGENCY_CODE || 'BUD-SHOWROOM';
+    }
+
+    private async withShowroomHours(settings: PlatformSettingsValues): Promise<PlatformSettingsValues> {
+        const rows: { opensAt: string; closesAt: string }[] = await this.db.query(
+            `SELECT to_char(opens_at, 'HH24:MI') AS "opensAt",
+                    to_char(closes_at, 'HH24:MI') AS "closesAt"
+             FROM rental_locations WHERE code = $1`,
+            [this.showroomCode()],
+        );
+        const hours = rows?.[0];
+        return hours
+            ? { ...settings, showroomOpensAt: hours.opensAt, showroomClosesAt: hours.closesAt }
+            : settings;
+    }
+
+    async updateEffectiveSettings(
+        input: Partial<PlatformSettingsValues>,
+        actorId?: string,
+    ): Promise<PlatformSettingsValues> {
+        const current = await this.getEffectiveSettings();
+        const opensAt = (input.showroomOpensAt ?? current.showroomOpensAt).trim();
+        const closesAt = (input.showroomClosesAt ?? current.showroomClosesAt).trim();
+        if (closesAt <= opensAt) {
+            throw new BadRequestException('Showroom closing time must be later than opening time.');
+        }
+        const hypercarAge = Number(input.hypercarMinAge ?? current.hypercarMinAge);
+        const supercarAge = Number(input.supercarMinAge ?? current.supercarMinAge);
+        if (hypercarAge < supercarAge) {
+            throw new BadRequestException('Hypercar minimum age cannot be lower than Supercar minimum age.');
+        }
+        // Validates every field before anything is written.
+        const saved = await this.updateSettings(input, actorId);
+        if (opensAt !== current.showroomOpensAt || closesAt !== current.showroomClosesAt) {
+            await this.db.query(
+                `UPDATE rental_locations SET opens_at = $2::time, closes_at = $3::time WHERE code = $1`,
+                [this.showroomCode(), opensAt, closesAt],
+            );
+        }
+        return this.withShowroomHours(saved);
+    }
+
     async updateSettings(
         input: Partial<PlatformSettingsValues>,
         actorId?: string,
@@ -277,8 +344,8 @@ export class SettingsService implements OnModuleInit {
 
         if (input.baseCurrency !== undefined) {
             const curr = input.baseCurrency.trim().toUpperCase();
-            if (!['EUR', 'USD', 'GBP', 'CHF', 'AED'].includes(curr)) {
-                throw new BadRequestException('Base currency must be one of EUR, USD, GBP, CHF, AED.');
+            if (!['EUR', 'USD', 'GBP', 'HUF'].includes(curr)) {
+                throw new BadRequestException('Base currency must be one of EUR, USD, GBP, HUF.');
             }
             updates.push({ key: 'base_currency', value: curr });
         }

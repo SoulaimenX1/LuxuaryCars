@@ -1,6 +1,7 @@
 import { resolveAccessToken } from '@/lib/server-auth';
 import { NextResponse } from 'next/server';
 import { buildApiUrl } from '@/lib/api';
+import { requestOrigin } from '@/lib/request-origin';
 
 // Proxy for the existing admin-only backend operation
 // POST /finance/stripe/admin/auto-activate (JwtAuthGuard + RolesGuard, ADMIN).
@@ -12,7 +13,7 @@ function isTrustedRequest(request: Request): boolean {
   const origin = request.headers.get('origin');
   if (!origin) return true;
   try {
-    return new URL(origin).origin === new URL(request.url).origin;
+    return new URL(origin).origin === requestOrigin(request);
   } catch {
     return false;
   }

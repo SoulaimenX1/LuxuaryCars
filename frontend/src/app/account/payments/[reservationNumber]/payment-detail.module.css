@@ -376,96 +376,31 @@
 }
 
 .quickFillBtn {
-  font-family: var(--sans);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  background-color: var(--champagne);
-  background-image: var(--gold-metal);
-  color: var(--on-accent);
-  border: 1px solid var(--champagne);
-  box-shadow:
-    0 8px 20px rgba(20, 17, 13, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  border-radius: var(--radius-button);
+  composes: secondary from '../../../../styles/lux-buttons.module.css';
   min-height: 40px;
   padding: 8px 14px;
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-}
-
-.quickFillBtn:hover {
-  background-color: var(--ink);
-  background-image: none;
-  color: var(--ivory);
-  border-color: var(--ink);
 }
 
 .payButton {
-  font-family: var(--sans);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  background-color: var(--champagne);
-  background-image: var(--gold-metal);
-  color: var(--on-accent);
-  border: 1px solid var(--champagne);
-  box-shadow:
-    0 8px 20px rgba(20, 17, 13, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  border-radius: var(--radius-button);
+  composes: primary from '../../../../styles/lux-buttons.module.css';
   min-height: 48px;
   padding: 14px 24px;
-  cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
   margin-top: 8px;
-  text-decoration: none;
-}
-
-.payButton:hover:not(:disabled) {
-  background-color: var(--ink);
-  background-image: none;
-  color: var(--ivory);
-  border-color: var(--ink);
-}
-
-.payButton:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 .secondaryAction {
-  font-family: var(--sans);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--gold-text);
+  composes: secondary from '../../../../styles/lux-buttons.module.css';
   text-align: center;
-  background: transparent;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-button);
   min-height: 42px;
   padding: 10px 16px;
-  cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  text-decoration: none;
-  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
   margin-top: 6px;
-}
-
-.secondaryAction:hover {
-  border-color: var(--champagne);
-  color: var(--ink);
-  background: var(--champagne-soft);
 }
 
 /* ==============================================================
@@ -864,28 +799,12 @@
 }
 
 .receiptButton {
+  composes: secondary from '../../../../styles/lux-buttons.module.css';
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--sans);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--gold-text);
-  border: 1px solid var(--champagne-line);
-  background: var(--white);
-  border-radius: var(--radius-button);
   min-height: 40px;
   padding: 7px 14px;
-  text-decoration: none;
-  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
-}
-
-.receiptButton:hover {
-  border-color: var(--champagne);
-  background: var(--champagne-soft);
-  color: var(--ink);
 }
 
 @media (max-width: 960px) {

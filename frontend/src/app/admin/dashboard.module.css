@@ -1,0 +1,284 @@
+/* ==============================================================
+   TABLEAU DE BORD — ce qu'il faut faire d'abord, les chiffres ensuite
+   ============================================================== */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  color: var(--ink);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+
+.head h1 {
+  font-family: var(--serif);
+  font-size: clamp(30px, 3.2vw, 42px);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.head p {
+  margin-top: 8px;
+  color: var(--muted-text);
+  font-size: 15px;
+}
+
+.sectionTitle {
+  margin-bottom: 14px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.notice {
+  padding: 12px 16px;
+  border-radius: var(--radius-card);
+  background: var(--admin-warning-bg);
+  color: var(--admin-warning-ink);
+  font-size: 14px;
+}
+
+/* ---------- À faire ---------- */
+
+.tasks {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--white);
+  list-style: none;
+}
+
+.tasks li + li {
+  border-top: 1px solid var(--line);
+}
+
+.task {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  min-height: 76px;
+  padding: 14px 22px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color 0.2s ease;
+}
+
+.task:hover {
+  background: var(--ivory);
+}
+
+.taskCount {
+  font-family: var(--serif);
+  font-size: 34px;
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: lining-nums;
+}
+
+.taskUrgent .taskCount {
+  color: var(--admin-danger-ink);
+}
+
+.taskText strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.taskText span {
+  color: var(--muted-text);
+  font-size: 14px;
+}
+
+.taskAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-button);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.taskUrgent .taskAction {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ivory);
+}
+
+.allDone {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 24px;
+  border: 1px solid var(--success-line);
+  border-radius: var(--radius-card);
+  background: var(--success-bg);
+  color: var(--success-text);
+  font-size: 16px;
+}
+
+/* ---------- Chiffres ---------- */
+
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--white);
+}
+
+.number {
+  padding: 20px 22px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color 0.2s ease;
+}
+
+.number + .number {
+  border-left: 1px solid var(--line);
+}
+
+.number:hover {
+  background: var(--ivory);
+}
+
+.number > span {
+  display: block;
+  color: var(--muted-text);
+  font-size: 14px;
+}
+
+.number strong {
+  display: block;
+  margin: 6px 0 4px;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.number .numberNote {
+  font-size: 13px;
+}
+
+/* ---------- Raccourcis ---------- */
+
+/* ---------- Détails repliables ---------- */
+
+.more {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--white);
+}
+
+.more summary {
+  padding: 18px 22px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.moreBody {
+  display: grid;
+  gap: 14px;
+  padding: 0 22px 22px;
+}
+
+.insight {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.insight small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted-text);
+  font-size: 13.5px;
+}
+
+.insight b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .numbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .number:nth-child(3) {
+    border-left: 0;
+  }
+
+  .number:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 560px) {
+  .page {
+    gap: 26px;
+  }
+
+  .task {
+    grid-template-columns: 34px minmax(0, 1fr) 20px;
+    gap: 12px;
+    padding: 14px;
+  }
+
+  .taskCount {
+    font-size: 28px;
+  }
+
+  /* La ligne entière est cliquable : la flèche suffit. */
+  .taskAction,
+  .taskUrgent .taskAction {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+  }
+
+  .taskAction span {
+    display: none;
+  }
+
+  .number {
+    padding: 16px 14px;
+  }
+
+  .number strong {
+    font-size: 23px;
+  }
+}
+
+.head + .numbers,
+.head + .notice {
+  margin-top: 14px;
+}
+
+.head .sectionTitle {
+  margin-bottom: 0;
+}

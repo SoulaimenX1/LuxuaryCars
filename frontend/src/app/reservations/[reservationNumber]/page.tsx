@@ -1,5 +1,7 @@
 'use client';
 
+import { useSiteSettings } from '@/components/site-settings-provider';
+import { paymentWindow } from '@/lib/site-settings-types';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -51,6 +53,7 @@ interface ReservationData {
 }
 
 export default function ReservationDetailPage() {
+  const settings = useSiteSettings();
   const params = useParams<{ reservationNumber: string }>();
   const router = useRouter();
   const toast = useToast();
@@ -99,7 +102,7 @@ export default function ReservationDetailPage() {
     return () => clearTimeout(timer);
   }, [loadData]);
 
-  // 24-hour countdown timer for awaiting_payment
+  // Countdown timer for awaiting_payment
   const paymentDeadline = reservation?.paymentDeadlineAt;
   const reservationStatus = reservation?.status;
 
@@ -250,7 +253,7 @@ export default function ReservationDetailPage() {
               <div className={styles.stepCircle}>{stepIndex > 3 ? '✓' : '3'}</div>
               <span className={styles.stepTitle}>3. Stripe Payment</span>
             </div>
-            <span className={styles.stepSub}>24h window · Escrow deposit</span>
+            <span className={styles.stepSub}>Rental and deposit</span>
           </div>
 
           <div className={`${styles.stepItem} ${stepIndex >= 4 ? (stepIndex === 4 ? styles.stepActive : styles.stepDone) : ''}`}>
@@ -281,7 +284,7 @@ export default function ReservationDetailPage() {
                   Awaiting Review
                 </span>
                 <p className={styles.statusDesc}>
-                  Your reservation request has been received and is currently being reviewed by the LUXURY CARS Concierge. Once approved, you will receive an invitation to settle your payment within a 24-hour payment window.
+                  Your reservation request has been received and is currently being reviewed by the LUXURY CARS Concierge. Once approved, you will receive an invitation to settle your payment within {paymentWindow(settings)}.
                 </p>
                 <div className={styles.actionRow}>
                   <button
@@ -304,7 +307,7 @@ export default function ReservationDetailPage() {
                   </span>
                   {timeLeft && !timeLeft.expired && (
                     <span className={styles.statusDeadline}>
-                      24h Payment Window
+                      Payment Window
                     </span>
                   )}
                 </div>
@@ -415,7 +418,7 @@ export default function ReservationDetailPage() {
                   Payment Expired
                 </span>
                 <p className={styles.statusDesc}>
-                  The 24-hour payment window for this reservation elapsed without a verified Stripe payment. In accordance with LUXURY CARS reservation terms, the vehicle hold has been released.
+                  The payment window for this reservation elapsed without a verified Stripe payment. In accordance with LUXURY CARS reservation terms, the vehicle hold has been released.
                 </p>
                 <Link href="/vehicles" className={styles.payButton}>
                   Browse Available Fleet
@@ -435,6 +438,15 @@ export default function ReservationDetailPage() {
                 <Link href="/vehicles" className={styles.payButton}>
                   Browse Available Fleet
                 </Link>
+              </div>
+            )}
+
+            {reservation.customerNotes && (
+              <div>
+                <h2 className={styles.panelTitle}>Your comment</h2>
+                <p className={styles.statusDesc} style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>
+                  {reservation.customerNotes}
+                </p>
               </div>
             )}
 

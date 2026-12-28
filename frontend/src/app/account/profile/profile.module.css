@@ -226,38 +226,10 @@
 }
 
 .submitButton {
+  composes: primary from '../../../styles/lux-buttons.module.css';
   align-self: flex-start;
   min-height: 48px;
   padding: 0 28px;
-  border: 1px solid var(--champagne);
-  border-radius: var(--radius-button);
-  background-color: var(--champagne);
-  background-image: var(--gold-metal);
-  color: var(--on-accent);
-  box-shadow:
-    0 8px 20px rgba(20, 17, 13, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition:
-    background 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease;
-}
-
-.submitButton:hover:not(:disabled) {
-  background-color: var(--ink);
-  background-image: none;
-  border-color: var(--ink);
-  color: var(--ivory);
-}
-
-.submitButton:disabled {
-  opacity: 0.6;
-  cursor: wait;
 }
 
 .actions {
@@ -268,33 +240,10 @@
 }
 
 .cancelButton {
+  composes: secondary from '../../../styles/lux-buttons.module.css';
   align-self: flex-start;
   min-height: 48px;
   padding: 0 28px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-button);
-  background: transparent;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition:
-    border-color 0.2s ease,
-    background 0.2s ease,
-    color 0.2s ease;
-}
-
-.cancelButton:hover:not(:disabled) {
-  border-color: var(--champagne-line);
-  background: var(--champagne-soft);
-  color: var(--gold-text);
-}
-
-.cancelButton:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 /* ==============================================================
@@ -341,7 +290,7 @@
 /* MAISON — Profil client et permis, confort de lecture. */
 .intro h1, .card h2, .sectionLabel { font-family: var(--serif); font-weight: 400; }
 .card { border-radius: var(--radius-card); box-shadow: var(--shadow-soft); }
-.field input, .field select, .submitButton, .cancelButton { border-radius: var(--radius-field); }
+.field input, .field select { border-radius: var(--radius-field); }
 
 /* ==============================================================
    COUTURE 2026 — PROFIL CLIENT
@@ -394,9 +343,4 @@
 
 .licenceInfo {
   border-radius: 0 var(--radius-control) var(--radius-control) 0;
-}
-
-.submitButton,
-.cancelButton {
-  border-radius: var(--radius-button);
 }

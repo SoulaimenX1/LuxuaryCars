@@ -45,7 +45,7 @@
   align-items: center;
   justify-content: center;
   font-family: var(--serif, serif);
-  font-weight: 700;
+  font-weight: 400;
   font-size: 1.25rem;
 }
 
@@ -219,7 +219,7 @@
 .title {
   font-family: var(--serif, serif);
   font-size: 1.9rem;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--ink);
   margin: 0 0 0.85rem;
   line-height: 1.25;
@@ -260,61 +260,26 @@
 
 /* Primary Button */
 .btnPrimary {
+  composes: primary from '../../styles/lux-buttons.module.css';
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 100%;
   min-height: 46px;
   padding: 0.9rem 1.5rem;
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  background: var(--champagne);
-  color: var(--on-accent, #141210);
-  border: 1px solid var(--champagne);
-  border-radius: var(--radius-control);
-  cursor: pointer;
-  text-decoration: none;
-  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
   box-sizing: border-box;
 }
 
-.btnPrimary:hover:not(:disabled) {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--ivory);
-}
-
-.btnPrimary:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
 .btnSecondary {
+  composes: secondary from '../../styles/lux-buttons.module.css';
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 100%;
   min-height: 44px;
   padding: 0.8rem 1.5rem;
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  background: transparent;
-  color: var(--ink);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-control);
-  cursor: pointer;
-  text-decoration: none;
-  transition: background 0.2s ease, border-color 0.2s ease;
   margin-top: 0.75rem;
   box-sizing: border-box;
-}
-
-.btnSecondary:hover:not(:disabled) {
-  background: var(--ivory-2);
-  border-color: var(--ink);
 }
 
 /* Input Fields */

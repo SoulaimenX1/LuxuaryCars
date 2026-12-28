@@ -1,0 +1,16 @@
+# The images are built from ./backend and ./frontend, which have their own
+# .dockerignore. This one covers any build started from the repository root.
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/backups
+**/*.log
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.github
+docs
+*.bat

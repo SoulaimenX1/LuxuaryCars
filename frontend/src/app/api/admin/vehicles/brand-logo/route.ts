@@ -1,6 +1,7 @@
 import { resolveAccessToken } from '@/lib/server-auth';
 import { NextResponse } from 'next/server';
 import { buildApiUrl } from '@/lib/api';
+import { requestOrigin } from '@/lib/request-origin';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ALLOWED_LOGO_TYPES = ['image/png', 'image/webp', 'image/svg+xml', 'image/svg'];
@@ -10,7 +11,7 @@ function hasInvalidOrigin(request: Request): boolean {
     const origin = request.headers.get('origin');
     if (!origin) return false;
     try {
-        return new URL(origin).origin !== new URL(request.url).origin;
+        return new URL(origin).origin !== requestOrigin(request);
     } catch {
         return true;
     }

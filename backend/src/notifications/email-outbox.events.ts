@@ -1,3 +1,4 @@
+import { paymentWindowLabel } from '../settings/platform-rules.js';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
 import { DataSource } from 'typeorm';
@@ -50,7 +51,7 @@ export async function dispatchReservationEventEmail(
     reservation: Pick<
         Reservation,
         'id' | 'customerId' | 'reservationNumber' | 'decisionReason'
-    >,
+    > & Partial<Pick<Reservation, 'paymentDeadlineAt'>>,
 ): Promise<void> {
     await deps.ensureSchema();
     const details = await loadReservationDetails(deps.db, reservation.id);
@@ -91,6 +92,7 @@ export async function dispatchReservationEventEmail(
     );
 
     if (event === 'awaiting_payment') {
+        const payWindow = paymentWindowLabel(reservation.paymentDeadlineAt);
         const htmlMessage = renderLuxuarEmailHtml({
             kicker: 'RESERVATION UPDATE',
             heading: 'Your reservation has been approved.',
@@ -108,7 +110,7 @@ export async function dispatchReservationEventEmail(
                 { label: 'Status', value: 'Awaiting Payment', isStatus: true },
             ],
             postMessage:
-                'PAYMENT DEADLINE: You have exactly 24 hours to complete your secure payment. Once verified by Stripe, your reservation will immediately transition to CONFIRMED.',
+                'PAYMENT DEADLINE: You have ' + payWindow + ' to complete your secure payment. Once verified by Stripe, your reservation will immediately transition to CONFIRMED.',
             ctaButton: {
                 label: 'COMPLETE SECURE PAYMENT →',
                 url: paymentUrl,
@@ -136,7 +138,7 @@ export async function dispatchReservationEventEmail(
                 `• Refundable Security Deposit: ${depositFormatted}`,
                 `• Grand Total Payable: ${grandTotal}`,
                 '',
-                'PAYMENT DEADLINE: You have exactly 24 hours to complete your secure payment.',
+                `PAYMENT DEADLINE: You have ${payWindow} to complete your secure payment.`,
                 'Please click the secure button below to complete checkout via Stripe:',
                 paymentUrl,
                 '',

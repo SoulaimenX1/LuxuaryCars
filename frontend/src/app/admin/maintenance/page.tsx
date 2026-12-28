@@ -1373,10 +1373,7 @@ export default function AdminMaintenancePage() {
                 <header className={styles.header}>
                     <div className={styles.headerTop}>
                         <div className={styles.headerTitleGroup}>
-                            <span className={styles.eyebrow}>
-                                <Link href="/admin">Dashboard</Link> · Fleet Operations
-                            </span>
-                            <h1 className={styles.title}>Fleet <em>Maintenance</em></h1>
+                            <h1 className={styles.title}>Maintenance</h1>
                         </div>
 
                         <div className={styles.headerActions}>
@@ -1413,42 +1410,6 @@ export default function AdminMaintenancePage() {
                         </div>
                     </div>
 
-                    <div className={styles.statsGrid}>
-                        <div className={styles.statCard}>
-                            <span className={styles.statLabel}>IN MAINTENANCE</span>
-                            <strong className={`${styles.statValue} ${styles.statValueAccent}`}>
-                                {overview.stats.inMaintenance}
-                            </strong>
-                        </div>
-
-                        <button
-                            type="button"
-                            className={styles.statCard}
-                            onClick={() => {
-                                if (hasNeedsReview) handleTabChange('review');
-                            }}
-                            disabled={!hasNeedsReview}
-                        >
-                            <span className={styles.statLabel}>NEEDS REVIEW</span>
-                            <strong className={styles.statValue}>
-                                {(overview.needsReviewVehicles ?? []).length}
-                            </strong>
-                        </button>
-
-                        <div className={styles.statCard}>
-                            <span className={styles.statLabel}>AFFECTED RESERVATIONS</span>
-                            <strong className={styles.statValue}>
-                                {overview.stats.affectedReservations}
-                            </strong>
-                        </div>
-
-                        <div className={styles.statCard}>
-                            <span className={styles.statLabel}>COMPLETED</span>
-                            <strong className={styles.statValue}>
-                                {overview.stats.completed}
-                            </strong>
-                        </div>
-                    </div>
                 </header>
 
                 {/* ================================================= */}
@@ -1648,14 +1609,6 @@ export default function AdminMaintenancePage() {
                                 <p className={styles.emptyTitle}>
                                     No active maintenance.
                                 </p>
-                                <button
-                                    type="button"
-                                    className={styles.primaryActionBtn}
-                                    onClick={() => openStartModal()}
-                                >
-                                    <Plus size={15} />
-                                    Add Maintenance
-                                </button>
                             </div>
                         ) : filteredActiveVehicles.length === 0 ? (
                             <div className={styles.emptyBox}>

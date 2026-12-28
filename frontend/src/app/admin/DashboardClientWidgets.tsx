@@ -79,7 +79,7 @@ export function DashboardHeaderControls({
 
   return (
     <div className={styles.dashboardControlGroup}>
-      <div className={styles.periodSegmented} role="group" aria-label="Telemetry window">
+      <div className={styles.periodSegmented} role="group" aria-label="Period">
         {([7, 30, 90] as const).map((days) => (
           <button
             key={days}
@@ -88,7 +88,7 @@ export function DashboardHeaderControls({
             onClick={() => selectWindow(days)}
             disabled={isPending}
           >
-            {days}D
+            {days} days
           </button>
         ))}
       </div>
@@ -98,7 +98,7 @@ export function DashboardHeaderControls({
         className={styles.headerActionBtn}
         onClick={() => startTransition(() => router.refresh())}
         disabled={isPending}
-        title="Reload live executive telemetry"
+        title="Reload the numbers"
       >
         <RefreshCw size={13} aria-hidden="true" />
         <span>{isPending ? 'Refreshing…' : 'Refresh'}</span>
@@ -109,10 +109,10 @@ export function DashboardHeaderControls({
         className={styles.headerActionBtn}
         onClick={handleExportCsv}
         disabled={upcomingReservations.length === 0}
-        title="Export upcoming bookings roster to CSV"
+        title="Download upcoming reservations as a spreadsheet"
       >
         <Download size={13} aria-hidden="true" />
-        <span>Export CSV</span>
+        <span>Download list</span>
       </button>
     </div>
   );

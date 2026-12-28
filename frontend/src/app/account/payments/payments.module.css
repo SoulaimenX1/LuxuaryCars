@@ -436,38 +436,12 @@
 }
 
 .payButton {
-  background-color: var(--champagne);
-  background-image: var(--gold-metal);
-  color: var(--on-accent);
+  composes: primary from '../../../styles/lux-buttons.module.css';
   min-height: 44px;
   padding: 11px 24px;
-  border-radius: var(--radius-button);
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  text-decoration: none;
-  border: 1px solid var(--champagne);
-  box-shadow:
-    0 8px 20px rgba(20, 17, 13, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-}
-
-.payButton:hover {
-  background-color: var(--ink);
-  background-image: none;
-  color: var(--ivory);
-  border-color: var(--ink);
-}
-
-.payButton:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
 }
 
 /* Transaction & Deposit History Section */
@@ -550,26 +524,12 @@
 }
 
 .receiptBtn {
-  background: var(--white);
-  border: 1px solid var(--champagne-line);
-  color: var(--gold-text);
+  composes: secondary from '../../../styles/lux-buttons.module.css';
   min-height: 40px;
   padding: 7px 14px;
-  border-radius: var(--radius-button);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.4px;
-  text-decoration: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
-}
-
-.receiptBtn:hover {
-  border-color: var(--champagne);
-  background: var(--champagne-soft);
-  color: var(--ink);
 }
 
 .emptyState {

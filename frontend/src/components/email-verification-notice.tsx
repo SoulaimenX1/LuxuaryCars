@@ -4,29 +4,50 @@ import { useEffect, useState } from 'react';
 
 import styles from './email-verification-notice.module.css';
 
-/** Asks a signed-in customer to confirm their email. Hidden once it is done. */
+const CHECK_EVERY_MS = 2000;
+
+/** Asks a signed-in customer to confirm their email, and shows it as soon as it is done. */
 export function EmailVerificationNotice() {
     const [email, setEmail] = useState('');
+    const [verified, setVerified] = useState(false);
     const [sending, setSending] = useState(false);
     const [message, setMessage] = useState('');
 
     useEffect(() => {
         let active = true;
+        let waiting = false;
+        let timer: number | undefined;
+
+        // The link may be opened on a phone: keep looking until the email is verified.
         async function check() {
+            window.clearTimeout(timer);
             try {
                 const response = await fetch('/api/auth/session', { cache: 'no-store' });
                 const { user } = (await response.json()) as { user?: { email?: string; emailVerified?: boolean } | null };
-                if (active) setEmail(user?.emailVerified === false ? (user.email ?? '') : '');
+                if (!active) return;
+                if (user?.emailVerified === false) {
+                    waiting = true;
+                    setEmail(user.email ?? '');
+                } else if (user?.emailVerified && waiting) {
+                    waiting = false;
+                    setVerified(true);
+                }
             } catch {
                 // Non-blocking: the booking page checks the email again.
             }
+            window.clearTimeout(timer);
+            if (active && waiting && !document.hidden) timer = window.setTimeout(check, CHECK_EVERY_MS);
         }
+        const onVisible = () => {
+            if (!document.hidden) void check();
+        };
+
         void check();
-        // The link usually opens in another tab: look again when this one comes back.
-        window.addEventListener('focus', check);
+        document.addEventListener('visibilitychange', onVisible);
         return () => {
             active = false;
-            window.removeEventListener('focus', check);
+            window.clearTimeout(timer);
+            document.removeEventListener('visibilitychange', onVisible);
         };
     }, []);
 
@@ -54,6 +75,14 @@ export function EmailVerificationNotice() {
     }
 
     if (!email) return null;
+
+    if (verified) {
+        return (
+            <section className={styles.notice} role="status">
+                <strong>Your email is verified ✓</strong>
+            </section>
+        );
+    }
 
     return (
         <section className={styles.notice} aria-label="Email verification">

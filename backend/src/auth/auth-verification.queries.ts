@@ -442,6 +442,7 @@ export async function confirmEmailVerificationQuery(
 
         return {
             verified: true,
+            userId: record.userId,
             emailVerifiedAt: updated[0]?.emailVerifiedAt ?? new Date(),
         };
     });

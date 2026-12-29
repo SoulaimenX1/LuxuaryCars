@@ -1,8 +1,10 @@
 import { paymentWindowLabel } from '../settings/platform-rules.js';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import type { Reservation } from '../reservations/entities/reservation.entity.js';
 import { EmailOutboxService } from './email-outbox.service.js';
+import { checkLicence } from './licence-check.js';
 
 type NoticeCategory = 'reservations' | 'rentals' | 'payments' | 'security' | 'fleet' | 'general';
 type NoticePriority = 'info' | 'success' | 'warning' | 'critical';
@@ -327,16 +329,60 @@ export class InboxService implements OnModuleInit, OnModuleDestroy {
       [vehicleId,title,message,`fleet:new:${vehicleId}`]);
   }
 
-  // Confirmation d'une mise à jour de permis : aucun examen administratif nécessaire.
-  async licenseUpdated(userId: string): Promise<void> {
-    await this.insert(userId, 'security', 'success', 'Driving licence updated',
-      'Your driving licence information has been saved.', '/account/profile',
-      `licence:updated:${Date.now()}`, null);
+  // Permis enregistré : contrôle automatique, puis avis au client et aux
+  // administrateurs. Renvoie les remarques du contrôle.
+  async licenseUpdated(userId: string): Promise<string[]> {
+    const [profile]: {
+      name: string; number: string; country: string;
+      dateOfBirth: string; issuedOn: string; expiresOn: string;
+    }[] = await this.db.query(
+      `SELECT TRIM(CONCAT(u.first_name, ' ', u.last_name)) AS name,
+              p.license_number AS number, p.license_country AS country,
+              p.date_of_birth::text AS "dateOfBirth",
+              p.license_issued_on::text AS "issuedOn",
+              p.license_expires_on::text AS "expiresOn"
+       FROM customer_profiles p JOIN users u ON u.id = p.user_id
+       WHERE p.user_id = $1::uuid`, [userId]);
+    if (!profile) return [];
+
+    const settings: { key: string; value: string }[] = await this.db.query(
+      `SELECT key, value FROM platform_settings
+       WHERE key IN ('supercar_min_age', 'hypercar_min_age', 'min_licence_years')`);
+    const rule = (key: string, fallback: number) => {
+      const value = Number.parseInt(settings.find((row) => row.key === key)?.value ?? '', 10);
+      return Number.isFinite(value) ? value : fallback;
+    };
+    const notes = checkLicence(profile, {
+      supercarMinAge: rule('supercar_min_age', 25),
+      hypercarMinAge: rule('hypercar_min_age', 28),
+      minLicenceYears: rule('min_licence_years', 2),
+    });
+
+    await this.insert(userId, 'security', notes.length ? 'warning' : 'success', 'Driving licence saved',
+      notes.length ? `Your driving licence is saved. ${notes.join(' ')}` : 'Your driving licence is saved. You can now book a car.',
+      '/account/profile', `licence:updated:${Date.now()}`, null);
+
+    // Même permis, même clé : changer seulement l'adresse ne dérange pas l'équipe.
+    const { number, country, dateOfBirth, issuedOn, expiresOn } = profile;
+    const version = createHash('sha256')
+      .update([number, country, dateOfBirth, issuedOn, expiresOn].join('|')).digest('hex').slice(0, 16);
+    const admins: { id: string }[] = await this.db.query(
+      `SELECT id FROM users WHERE role = 'admin' AND status = 'active'`);
+    for (const admin of admins) {
+      await this.insert(admin.id, 'security', notes.length ? 'warning' : 'info',
+        notes.length ? 'Driving licence to check' : 'New driving licence',
+        `${profile.name} added a driving licence (${country}, ending ${number.slice(-4)}, valid until ${expiresOn}). ${notes.length ? notes.join(' ') : 'Automatic check: no problem found.'}`,
+        `/admin/customers?customerId=${userId}&tab=licence`, `licence:${userId}:${version}:admin`, null);
+    }
+    return notes;
   }
 
-  async safelyLicenseUpdated(userId: string): Promise<void> {
-    try { await this.licenseUpdated(userId); }
-    catch (error) { this.logger.warn(`Licence notice unavailable: ${String(error)}`); }
+  async safelyLicenseUpdated(userId: string): Promise<string[]> {
+    try { return await this.licenseUpdated(userId); }
+    catch (error) {
+      this.logger.warn(`Licence notice unavailable: ${String(error)}`);
+      return [];
+    }
   }
 
   // Rappel « permis manquant » : avertit un client connecté qui n'a pas

@@ -1,9 +1,12 @@
 import { InboxService } from '../notifications/inbox.service.js';
 
+import { AuthService } from '../auth/auth.service.js';
+
 import {
     Body,
     Controller,
     Get,
+    Headers,
     Patch,
     Post,
     Req,
@@ -53,7 +56,26 @@ export class CustomerProfilesController {
         private readonly customerProfilesService:
             CustomerProfilesService,
         private readonly inbox: InboxService,
+        private readonly auth: AuthService,
     ) { }
+
+    // ==========================================
+    // 0. PERMIS SAISI DEPUIS LE LIEN DE L'E-MAIL
+    // ==========================================
+
+    // Sans connexion : le lien vérifié prouve l'identité. Il permet seulement
+    // d'ajouter un premier permis, jamais de lire ou de changer un profil.
+    @Post('email-link')
+    async createProfileFromEmail(
+        @Headers('authorization') authorization: string | undefined,
+        @Body() dto: CreateCustomerProfileDto,
+    ) {
+        const userId = await this.auth.customerFromLicenceToken(
+            authorization?.replace(/^Bearer /, '') ?? '',
+        );
+        await this.customerProfilesService.createProfile(userId, dto);
+        return { saved: true, notes: await this.inbox.safelyLicenseUpdated(userId) };
+    }
 
     // ==========================================
     // 1. COMPLÉTER SON PROFIL CLIENT

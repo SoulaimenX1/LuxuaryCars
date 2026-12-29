@@ -1057,7 +1057,7 @@ export async function dispatchEmailVerificationEmail(
         heading: 'Verify Your Email Address',
         customerName,
         introMessage:
-            'Thank you for registering with LUXUAR. Please click the button below to verify your email address. You can then add your driving licence and book your first car.',
+            'Thank you for registering with LUXUAR. Please click the button below to verify your email address and enter your driving licence on the same page. No sign-in needed.',
         detailsTitle: 'SECURITY DETAILS',
         rows: [
             {
@@ -1074,7 +1074,7 @@ export async function dispatchEmailVerificationEmail(
         postMessage:
             'If you did not request this account registration, please disregard this email. Your email address will not be activated without verification.',
         ctaButton: {
-            label: 'VERIFY EMAIL',
+            label: 'VERIFY AND ADD MY LICENCE',
             url: verifyUrl,
         },
         signoff: 'Kind regards, The LUXUAR Team',
@@ -1090,7 +1090,7 @@ export async function dispatchEmailVerificationEmail(
             `Dear ${customerName},`,
             '',
             'Thank you for registering with LUXUAR.',
-            'Please verify your email address with the secure link below. You can then add your driving licence:',
+            'Please verify your email address with the secure link below, then enter your driving licence on the same page:',
             '',
             verifyUrl,
             '',

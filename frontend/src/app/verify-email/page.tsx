@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useToast } from '@/components/toast';
+import { LicenceForm } from './licence-form';
 import styles from './verify-email.module.css';
 
 type VerificationState =
@@ -29,6 +30,7 @@ function VerifyEmailContent() {
   const [errorMessage, setErrorMessage] = useState('');
   const [countdown, setCountdown] = useState(4);
   const [signedIn, setSignedIn] = useState(false);
+  const [licenceToken, setLicenceToken] = useState('');
 
   // Resend state
   const [resendLoading, setResendLoading] = useState(false);
@@ -70,6 +72,7 @@ function VerifyEmailContent() {
           setStatus('already_verified');
           toast.success('Your email address has already been verified.', 'Account Verified');
         } else {
+          setLicenceToken(typeof data.licenceToken === 'string' ? data.licenceToken : '');
           setStatus('success');
           toast.success('Your email address has been verified successfully.', 'Email Verified');
         }
@@ -107,7 +110,7 @@ function VerifyEmailContent() {
 
   // Success state auto-redirect countdown
   useEffect(() => {
-    if (status !== 'success') return;
+    if (status !== 'success' || licenceToken) return;
 
     if (countdown <= 0) {
       router.push(nextUrl);
@@ -119,7 +122,7 @@ function VerifyEmailContent() {
     }, 1000);
 
     return () => clearTimeout(timer);
-  }, [status, countdown, router, nextUrl]);
+  }, [status, licenceToken, countdown, router, nextUrl]);
 
   // Countdown timer for rate limiting
   useEffect(() => {
@@ -177,7 +180,7 @@ function VerifyEmailContent() {
         return;
       }
 
-      setResendSuccess('A new verification email has been sent. Please check your inbox and click "VERIFY MY EMAIL".');
+      setResendSuccess('A new verification email has been sent. Please check your inbox and click the button inside.');
       toast.success('Verification email sent.', 'Check Inbox');
     } catch {
       setResendError('Unable to connect to verification service. Please try again.');
@@ -238,7 +241,9 @@ function VerifyEmailContent() {
           )}
 
           {/* 2. SUCCESS STATE */}
-          {status === 'success' && (
+          {status === 'success' && licenceToken && <LicenceForm token={licenceToken} />}
+
+          {status === 'success' && !licenceToken && (
             <div>
               <div className={`${styles.badgeIcon} ${styles.badgeSuccess}`}>
                 ✓

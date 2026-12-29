@@ -732,15 +732,64 @@ export class AuthService {
         dto: ConfirmEmailVerificationDto,
         authContext?: OptionalAuthContext,
     ) {
-        return confirmEmailVerificationQuery(
-            {
-                dataSource: this.dataSource,
-                usersService: this.usersService,
-                jwtService: this.jwtService,
-            },
-            dto,
-            authContext,
-        );
+        const { userId, ...result } = {
+            userId: undefined as string | undefined,
+            ...(await confirmEmailVerificationQuery(
+                {
+                    dataSource: this.dataSource,
+                    usersService: this.usersService,
+                    jwtService: this.jwtService,
+                },
+                dto,
+                authContext,
+            )),
+        };
+        const licenceToken = userId ? await this.issueLicenceToken(userId) : null;
+        return licenceToken ? { ...result, licenceToken } : result;
+    }
+
+    /**
+     * Lets the owner of the verified address add a first driving licence without
+     * signing in. It has its own signing key, so it can never open a session.
+     */
+    private async issueLicenceToken(userId: string): Promise<string | null> {
+        const secret = this.licenceTokenSecret();
+        if (!secret) return null;
+        try {
+            const user = await this.usersService.findById(userId);
+            if (user?.role !== UserRole.CUSTOMER) return null;
+            const profiles: unknown[] = await this.dataSource!.query(
+                `SELECT 1 FROM customer_profiles WHERE user_id = $1::uuid`,
+                [userId],
+            );
+            if (profiles.length > 0) return null;
+            return await this.jwtService.signAsync({ sub: userId }, { secret, expiresIn: 1800 });
+        } catch {
+            return null; // The customer can still sign in and add the licence there.
+        }
+    }
+
+    /** Customer allowed by the e-mail link, or 401. */
+    async customerFromLicenceToken(token: string): Promise<string> {
+        const secret = this.licenceTokenSecret();
+        const payload = secret
+            ? await this.jwtService.verifyAsync<{ sub?: string }>(token, { secret }).catch(() => null)
+            : null;
+        const user = payload?.sub ? await this.usersService.findById(payload.sub) : null;
+        if (
+            !user ||
+            user.role !== UserRole.CUSTOMER ||
+            user.status !== AccountStatus.ACTIVE ||
+            !user.emailVerifiedAt
+        ) {
+            throw new UnauthorizedException('This link has expired. Please sign in to add your driving licence.');
+        }
+        return user.id;
+    }
+
+    private licenceTokenSecret(): string | null {
+        const secret = this.configService?.get<string>('JWT_SECRET');
+        return secret ? `${secret}:driving-licence` : null;
     }
 
     // ==========================================

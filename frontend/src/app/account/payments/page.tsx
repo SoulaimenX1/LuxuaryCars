@@ -216,29 +216,10 @@ function AccountPaymentsContent() {
     return () => window.clearTimeout(frame);
   }, [matchedDeepLinkNumber]);
 
-  // Initiate Stripe Checkout
-  async function handlePayNow(reservationNumber: string) {
+  // The payment page offers every method open right now (card or agency).
+  function handlePayNow(reservationNumber: string) {
     setPayingNum(reservationNumber);
-    setError('');
-    try {
-      const response = await fetch(
-        `/api/reservations/by-number/${encodeURIComponent(reservationNumber)}/checkout`,
-        { method: 'POST' }
-      );
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data?.message || 'Unable to start Stripe Checkout.');
-      }
-      if (data?.paymentUrl) {
-        window.location.assign(data.paymentUrl);
-      } else {
-        throw new Error('No payment URL returned from Stripe session.');
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Checkout initiation failed';
-      setError(msg);
-      setPayingNum(null);
-    }
+    router.push(`/account/payments/${encodeURIComponent(reservationNumber)}`);
   }
 
   // Filtered summaries
@@ -294,7 +275,7 @@ function AccountPaymentsContent() {
         {/* Success / Canceled Notifications */}
         {successParam && (
           <div className={styles.noticeSuccess}>
-            ✓ <strong>Payment verified!</strong> Your Stripe transaction has been processed and your reservation is confirmed.
+            ✓ <strong>Payment verified!</strong> Your payment has been received and your reservation is confirmed.
           </div>
         )}
 
@@ -543,9 +524,9 @@ function AccountPaymentsContent() {
                               type="button"
                               className={styles.payButton}
                               disabled={payingNum === r.reservationNumber}
-                              onClick={() => void handlePayNow(r.reservationNumber)}
+                              onClick={() => handlePayNow(r.reservationNumber)}
                             >
-                              {payingNum === r.reservationNumber ? 'Redirecting to Stripe...' : 'Pay with Stripe Checkout →'}
+                              {payingNum === r.reservationNumber ? 'Opening…' : 'Complete payment →'}
                             </button>
                           ) : (
                             <span className={styles.expiredText}>

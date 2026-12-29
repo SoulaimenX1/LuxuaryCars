@@ -308,6 +308,7 @@ export default function ReservationPaymentDetailPage() {
 
   const { reservation: r, payments } = summary;
   const isAwaiting = r.status === 'awaiting_payment';
+  const vehicleNote = r.status === 'confirmed' ? ' Your vehicle is reserved and awaiting handover.' : '';
   const isConfirmed = r.status === 'confirmed' || r.status === 'active_rental' || r.status === 'completed';
   const countdown = isAwaiting ? formatTimeRemaining(r.paymentDeadlineAt, now) : null;
   const totalDue = Number(r.totalAmount) + Number(r.depositAmount);
@@ -421,7 +422,7 @@ export default function ReservationPaymentDetailPage() {
                 </h3>
                 <p className={styles.calloutBody}>
                   {r.manualPaymentMethod
-                    ? `Settled via Agency Payment (${r.agencyPaymentAgencyName || 'Physical Agency'}). Your vehicle is reserved and awaiting handover.`
+                    ? `Settled via Agency Payment (${r.agencyPaymentAgencyName || 'Physical Agency'}).${vehicleNote}`
                     : 'Your online card payment and refundable security deposit have been verified. Your vehicle is reserved.'}
                 </p>
 

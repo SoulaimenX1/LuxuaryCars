@@ -788,7 +788,7 @@ export default function AdminReservationsPage() {
       }
       if (!response.ok) throw new Error(await errorMessage(response));
       await refresh(true);
-      const outcome = `Reservation ${reservation.reservationNumber} has been approved. Stripe payment window generated.`;
+      const outcome = `Reservation ${reservation.reservationNumber} has been approved. The customer can now pay.`;
       setSuccess(outcome);
       toast.success(outcome, 'Reservation approved');
     } catch (caught) {

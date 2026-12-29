@@ -251,7 +251,7 @@ export default function ReservationDetailPage() {
           <div className={`${styles.stepItem} ${stepIndex >= 3 ? (stepIndex === 3 ? styles.stepActive : styles.stepDone) : ''}`}>
             <div className={styles.stepHeader}>
               <div className={styles.stepCircle}>{stepIndex > 3 ? '✓' : '3'}</div>
-              <span className={styles.stepTitle}>3. Stripe Payment</span>
+              <span className={styles.stepTitle}>3. Payment</span>
             </div>
             <span className={styles.stepSub}>Rental and deposit</span>
           </div>
@@ -334,7 +334,7 @@ export default function ReservationDetailPage() {
                     href={`/account/payments/${encodeURIComponent(reservation.reservationNumber)}`}
                     className={styles.payButton}
                   >
-                    Proceed to Secure Payment Portal (Stripe) →
+                    Complete payment →
                   </Link>
                 </div>
               </div>
@@ -346,7 +346,7 @@ export default function ReservationDetailPage() {
                   Confirmed &amp; Paid
                 </span>
                 <p className={styles.statusDesc}>
-                  Your payment has been verified by Stripe. Your luxury vehicle is reserved for you, and your rental will start automatically at the scheduled start time.
+                  Your payment has been received. Your luxury vehicle is reserved for you, and your rental will start automatically at the scheduled start time.
                 </p>
                 {reservation.stripePaymentIntentId && (
                   <div className={`${styles.stripeMeta} ${styles.monoWrap}`}>
@@ -418,7 +418,7 @@ export default function ReservationDetailPage() {
                   Payment Expired
                 </span>
                 <p className={styles.statusDesc}>
-                  The payment window for this reservation elapsed without a verified Stripe payment. In accordance with LUXURY CARS reservation terms, the vehicle hold has been released.
+                  The payment window for this reservation elapsed without a verified payment. In accordance with LUXURY CARS reservation terms, the vehicle hold has been released.
                 </p>
                 <Link href="/vehicles" className={styles.payButton}>
                   Browse Available Fleet

@@ -124,7 +124,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         persistent,
         revision: 0,
       };
-      return [...current, record].slice(-MAX_VISIBLE);
+      // A success replaces the errors that were shown before the retry.
+      const kept = tone === 'success' ? current.filter((item) => item.tone !== 'error') : current;
+      return [...kept, record].slice(-MAX_VISIBLE);
     });
 
     return matchedId ?? candidateId;

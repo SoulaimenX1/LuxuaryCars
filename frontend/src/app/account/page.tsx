@@ -148,6 +148,17 @@ export default function AccountPage() {
           setUser(data);
           }
 
+        // The session does not carry the phone number: read it from the profile.
+        try {
+          const contactResponse = await fetch('/api/profile', { cache: 'no-store' });
+          if (contactResponse.ok) {
+            const contact = (await contactResponse.json()) as { phone?: string | null };
+            if (active && contact.phone) setUser({ ...data, phone: contact.phone });
+          }
+        } catch {
+          // Non-blocking
+        }
+
         // Verify licence profile
         try {
           const profileResponse = await fetch('/api/customer-profile', {
@@ -172,13 +183,12 @@ export default function AccountPage() {
             if (active && Array.isArray(list)) {
               setReservationsCount(list.length);
               const items = list as QuickReservation[];
-              const firstActive = items.find(
-                (r) =>
-                  r.status === 'confirmed' ||
-                  r.status === 'awaiting_payment' ||
-                  r.status === 'pending' ||
-                  r.status === 'active_rental',
-              );
+              // The next car to collect comes first.
+              const firstActive = items
+                .filter((r) =>
+                  ['confirmed', 'awaiting_payment', 'pending', 'active_rental'].includes(r.status),
+                )
+                .sort((a, b) => Date.parse(a.pickupAt) - Date.parse(b.pickupAt))[0];
               setUpcomingReservation(firstActive || items[0] || null);
             }
           }
@@ -279,7 +289,7 @@ export default function AccountPage() {
     {
       href: '/account/payments',
       title: 'Payments & Deposits',
-      description: 'Stripe & escrow receipts',
+      description: 'Payments & receipts',
       icon: CreditCard,
       badge: null,
     },

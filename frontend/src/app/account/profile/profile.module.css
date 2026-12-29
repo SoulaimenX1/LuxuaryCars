@@ -204,7 +204,8 @@
   text-transform: uppercase;
 }
 
-.field input {
+.field input,
+.field select {
   min-height: 48px;
   padding: 0 16px;
   border: 1px solid var(--line-strong);
@@ -219,7 +220,8 @@
   color: var(--muted);
 }
 
-.field input:focus {
+.field input:focus,
+.field select:focus {
   outline: none;
   border-color: var(--champagne);
   box-shadow: 0 0 0 3px var(--champagne-soft);

@@ -322,6 +322,54 @@ export async function requestEmailVerificationQuery(
 }
 
 /** Confirm a customer email verification token under transactional row locks. */
+/** Marks the email as verified when the typed code matches one of the newest live links. */
+export async function confirmEmailCodeQuery(
+    dataSource: DataSource,
+    userId: string,
+    matches: (tokenHash: string) => boolean,
+): Promise<boolean> {
+    return dataSource.transaction(async (manager) => {
+        const users: { emailVerifiedAt: Date | null }[] = await manager.query(
+            `SELECT email_verified_at AS "emailVerifiedAt"
+             FROM users
+             WHERE id = $1::uuid AND status = 'active'
+             FOR UPDATE`,
+            [userId],
+        );
+        if (!users[0]) return false;
+        if (users[0].emailVerifiedAt) return true;
+
+        const tokens: { tokenHash: string }[] = await manager.query(
+            `SELECT token_hash AS "tokenHash"
+             FROM one_time_tokens
+             WHERE user_id = $1::uuid
+               AND type = 'email_verification'
+               AND used_at IS NULL
+               AND expires_at > now()
+             ORDER BY created_at DESC
+             LIMIT 3`,
+            [userId],
+        );
+        if (!tokens.some(({ tokenHash }) => matches(tokenHash))) return false;
+
+        await manager.query(
+            `UPDATE one_time_tokens
+             SET used_at = now()
+             WHERE user_id = $1::uuid
+               AND type = 'email_verification'
+               AND used_at IS NULL`,
+            [userId],
+        );
+        await manager.query(
+            `UPDATE users
+             SET email_verified_at = now(), updated_at = now()
+             WHERE id = $1::uuid`,
+            [userId],
+        );
+        return true;
+    });
+}
+
 export async function confirmEmailVerificationQuery(
     deps: Pick<AuthVerificationDeps, 'dataSource' | 'jwtService' | 'usersService'>,
     dto: ConfirmEmailVerificationDto,

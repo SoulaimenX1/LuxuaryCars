@@ -1,5 +1,8 @@
 import {
     ConflictException,
+    BadRequestException,
+    HttpException,
+    HttpStatus,
     Inject,
     Injectable,
     Optional,
@@ -42,6 +45,7 @@ import {
 } from './mfa/admin-step-up.service.js';
 
 import {
+    confirmEmailCodeQuery,
     confirmEmailVerificationQuery,
     confirmPasswordResetQuery,
     extractMfaAmr,
@@ -58,6 +62,7 @@ import {
     type AuthRequestMetadata,
     type OptionalAuthContext,
 } from './auth-verification.queries.js';
+import { CodeAttempts, isEmailCode } from './email-code.js';
 
 export {
     extractMfaAmr,
@@ -72,6 +77,8 @@ export {
 
 @Injectable()
 export class AuthService {
+    private readonly codeAttempts = new CodeAttempts();
+
     constructor(
         private readonly usersService: UsersService,
         private readonly jwtService: JwtService,
@@ -752,6 +759,31 @@ export class AuthService {
      * Lets the owner of the verified address add a first driving licence without
      * signing in. It has its own signing key, so it can never open a session.
      */
+    /** Confirms the email with the 6 digits typed in an open, signed-in page. */
+    async confirmEmailCode(userId: string, code: string) {
+        const secret = this.configService?.get<string>('JWT_SECRET');
+        if (!this.dataSource || !secret) {
+            throw new BadRequestException('Email verification service unavailable');
+        }
+        if (this.codeAttempts.blocked(userId)) {
+            throw new HttpException(
+                'Too many wrong codes. Please use the button in the email, or try again in an hour.',
+                HttpStatus.TOO_MANY_REQUESTS,
+            );
+        }
+        this.codeAttempts.add(userId);
+        const verified = await confirmEmailCodeQuery(this.dataSource, userId, (tokenHash) =>
+            isEmailCode(code, tokenHash, secret),
+        );
+        if (!verified) {
+            throw new BadRequestException(
+                'This code is wrong or has expired. Use the newest email, or ask for a new one.',
+            );
+        }
+        this.codeAttempts.clear(userId);
+        return { verified: true };
+    }
+
     private async issueLicenceToken(userId: string): Promise<string | null> {
         const secret = this.licenceTokenSecret();
         if (!secret) return null;

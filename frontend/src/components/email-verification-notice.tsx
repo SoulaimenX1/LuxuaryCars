@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+
+import { readApiError } from '@/lib/error-messages';
 
 import styles from './email-verification-notice.module.css';
 
@@ -10,6 +12,7 @@ const CHECK_EVERY_MS = 2000;
 export function EmailVerificationNotice() {
     const [email, setEmail] = useState('');
     const [verified, setVerified] = useState(false);
+    const [checking, setChecking] = useState(false);
     const [sending, setSending] = useState(false);
     const [message, setMessage] = useState('');
 
@@ -51,6 +54,26 @@ export function EmailVerificationNotice() {
         };
     }, []);
 
+    async function confirmCode(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        const code = new FormData(event.currentTarget).get('code');
+        setChecking(true);
+        setMessage('');
+        try {
+            const response = await fetch('/api/auth/verify-email/code', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code }),
+            });
+            if (response.ok) setVerified(true);
+            else setMessage((await readApiError(response, 'The code could not be checked. Please try again.')).message);
+        } catch {
+            setMessage('The code could not be checked. Please try again.');
+        } finally {
+            setChecking(false);
+        }
+    }
+
     async function resend() {
         setSending(true);
         setMessage('');
@@ -89,13 +112,32 @@ export function EmailVerificationNotice() {
             <div>
                 <strong>Verify your email</strong>
                 <p>
-                    We sent a link to {email}. It is valid for 5 minutes. Check your spam folder too.
+                    Enter the 6-digit code we sent to {email}. It is valid for 5 minutes. Check your spam folder too.
                 </p>
                 <p role="status">{message}</p>
             </div>
-            <button type="button" onClick={resend} disabled={sending}>
-                {sending ? 'Sending…' : 'Send the email again'}
-            </button>
+            <form className={styles.form} onSubmit={confirmCode}>
+                <label htmlFor="email-code">Code from the email</label>
+                <div>
+                    <input
+                        id="email-code"
+                        name="code"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        pattern="\s*[0-9]{3}\s*[0-9]{3}\s*"
+                        title="6 digits"
+                        maxLength={9}
+                        placeholder="000 000"
+                        required
+                    />
+                    <button type="submit" className={styles.confirm} disabled={checking}>
+                        {checking ? 'Checking…' : 'Verify'}
+                    </button>
+                </div>
+                <button type="button" className={styles.resend} onClick={resend} disabled={sending}>
+                    {sending ? 'Sending…' : 'Send the email again'}
+                </button>
+            </form>
         </section>
     );
 }

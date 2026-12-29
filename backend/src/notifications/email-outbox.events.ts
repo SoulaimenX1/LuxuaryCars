@@ -1,3 +1,5 @@
+import { hashAuthToken } from '../auth/auth-verification.queries.js';
+import { emailCode } from '../auth/email-code.js';
 import { paymentWindowLabel } from '../settings/platform-rules.js';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
@@ -1029,6 +1031,13 @@ export async function dispatchInvoiceIssuedEmail(
     await deps.processOutboxBatch();
 }
 
+/** The 6 digits of this email. Undefined when the secret is not configured. */
+function verificationCode(deps: OutboxDispatcherDeps, token: string): string | undefined {
+    const secret = deps.configService?.get<string>('JWT_SECRET') ?? process.env.JWT_SECRET;
+    const code = secret && emailCode(hashAuthToken(token), secret);
+    return code ? `${code.slice(0, 3)} ${code.slice(3)}` : undefined;
+}
+
 export async function dispatchEmailVerificationEmail(
     deps: OutboxDispatcherDeps,
     input: {
@@ -1051,15 +1060,17 @@ export async function dispatchEmailVerificationEmail(
         ...(input.recipientEmail ? { email: input.recipientEmail } : {}),
     });
     const verifyUrl = `${frontendBaseUrl}/verify-email?${queryParams.toString()}`;
+    const code = verificationCode(deps, input.token);
 
     const htmlMessage = renderLuxuarEmailHtml({
         kicker: 'SECURITY & VERIFICATION',
         heading: 'Verify Your Email Address',
         customerName,
         introMessage:
-            'Thank you for registering with LUXUAR. Please click the button below to verify your email address and enter your driving licence on the same page. No sign-in needed.',
+            'Thank you for registering with LUXUAR. Type the code below in the page you have open, or click the button to verify your email address and add your driving licence.',
         detailsTitle: 'SECURITY DETAILS',
         rows: [
+            ...(code ? [{ label: 'Your code', value: code, isStatus: true }] : []),
             {
                 label: 'Registered Email',
                 value: input.recipientEmail || 'Registered Client',
@@ -1094,6 +1105,7 @@ export async function dispatchEmailVerificationEmail(
             '',
             verifyUrl,
             '',
+            ...(code ? [`Or type this code in the page you have open: ${code}`, ''] : []),
             'Or manually verify using your one-time verification token:',
             `Verification token: ${input.token}`,
             '',

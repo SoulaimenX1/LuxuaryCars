@@ -47,6 +47,7 @@ import {
 } from './dto/password-reset.dto.js';
 
 import {
+    ConfirmEmailCodeDto,
     ConfirmEmailVerificationDto,
     RequestEmailVerificationDto,
 } from './dto/email-verification.dto.js';
@@ -211,6 +212,17 @@ export class AuthController {
             dto,
             this.extractOptionalAuthContext(req),
         );
+    }
+
+    @Post('verify-email/code')
+    @HttpCode(HttpStatus.OK)
+    @UseGuards(AuthRateLimitGuard, JwtAuthGuard)
+    @AuthRateLimit('verify-email-confirm')
+    confirmEmailCode(
+        @Body() dto: ConfirmEmailCodeDto,
+        @Req() request: { user: AuthenticatedUser },
+    ) {
+        return this.authService.confirmEmailCode(request.user.id, dto.code);
     }
 
     // ==========================================

@@ -7,10 +7,11 @@ import { useRouter } from 'next/navigation';
 import { useToast } from '@/components/toast';
 import { PasskeyManager } from '@/components/passkeys/PasskeyManager';
 import { readApiError as parseApiError } from '@/lib/error-messages';
+import { listCountries } from '@/lib/countries';
 import { EmailVerificationNotice } from '@/components/email-verification-notice';
 import { loginUrl, sanitizeRedirectPath } from '@/lib/deep-links';
 import type { FormEvent } from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 
 import styles from './profile.module.css';
 
@@ -94,6 +95,7 @@ export default function CustomerProfilePage() {
 
     // États de sauvegarde.
     const [submitting, setSubmitting] = useState(false);
+    const countries = useMemo(() => listCountries(), []);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
 
@@ -428,7 +430,7 @@ export default function CustomerProfilePage() {
 
                         <article className={styles.card}>
                             <span className={styles.cardLabel}>
-                                DRIVING LICENCE
+                                DRIVING LICENCE · SAVED ✓
                             </span>
 
                             <div className={styles.details}>
@@ -569,22 +571,22 @@ export default function CustomerProfilePage() {
 
                                 <div className={styles.field}>
                                     <label htmlFor="country">
-                                        Country code
+                                        Country
                                     </label>
 
-                                    <input
+                                    <select
                                         id="country"
-                                        type="text"
                                         required
-                                        minLength={2}
-                                        maxLength={2}
-                                        pattern="[A-Za-z]{2}"
-                                        placeholder="HU"
                                         value={form.country}
                                         onChange={(event) =>
                                             updateField('country', event.target.value)
                                         }
-                                    />
+                                    >
+                                        <option value="" disabled>Choose a country</option>
+                                        {countries.map(([code, name]) => (
+                                            <option key={code} value={code}>{name}</option>
+                                        ))}
+                                    </select>
                                 </div>
 
                             </div>
@@ -594,7 +596,7 @@ export default function CustomerProfilePage() {
 
                         <section className={styles.formSection}>
                             <span className={styles.sectionLabel}>
-                                DRIVING LICENCE
+                                {editing ? 'DRIVING LICENCE' : 'ADD YOUR DRIVING LICENCE'}
                             </span>
 
                             <div className={styles.formGrid}>
@@ -621,19 +623,19 @@ export default function CustomerProfilePage() {
                                         Licence country
                                     </label>
 
-                                    <input
+                                    <select
                                         id="licenseCountry"
-                                        type="text"
                                         required
-                                        minLength={2}
-                                        maxLength={2}
-                                        pattern="[A-Za-z]{2}"
-                                        placeholder="HU"
                                         value={form.licenseCountry}
                                         onChange={(event) =>
                                             updateField('licenseCountry', event.target.value)
                                         }
-                                    />
+                                    >
+                                        <option value="" disabled>Choose a country</option>
+                                        {countries.map(([code, name]) => (
+                                            <option key={code} value={code}>{name}</option>
+                                        ))}
+                                    </select>
                                 </div>
 
                                 <div className={styles.field}>
@@ -683,7 +685,7 @@ export default function CustomerProfilePage() {
                                     ? 'Saving profile...'
                                     : profile
                                         ? 'Save changes'
-                                        : 'Save customer profile'}
+                                        : 'Save my driving licence'}
                             </button>
 
                             {editing && (

@@ -3,22 +3,10 @@
 import Link from 'next/link';
 import { useMemo, useState, type FormEvent } from 'react';
 
+import { listCountries } from '@/lib/countries';
 import { readApiError } from '@/lib/error-messages';
 
 import styles from './verify-email.module.css';
-
-/** Every country with its name, sorted. Codes without a name are not countries. */
-function listCountries(): [string, string][] {
-  const names = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
-  const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
-  const notCountries = new Set(['EU', 'EZ', 'UN', 'XA', 'XB', 'ZZ', 'QO']);
-  return letters
-    .flatMap((a) => letters.map((b) => a + b))
-    .filter((code) => !notCountries.has(code) && Intl.getCanonicalLocales(`und-${code}`)[0] === `und-${code}`)
-    .map((code): [string, string] => [code, names.of(code) ?? ''])
-    .filter(([, name]) => name)
-    .sort((x, y) => x[1].localeCompare(y[1]));
-}
 
 const FIELDS = [
   { name: 'dateOfBirth', label: 'Date of birth' },

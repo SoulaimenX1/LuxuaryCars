@@ -3,6 +3,7 @@ import {
     IsNotEmpty,
     IsOptional,
     IsString,
+    Matches,
     MaxLength,
     MinLength,
 } from 'class-validator';
@@ -16,6 +17,13 @@ export class RequestEmailVerificationDto {
             : value,
     )
     email!: string;
+}
+
+export class ConfirmEmailCodeDto {
+    @IsString()
+    @Transform(({ value }) => (typeof value === 'string' ? value.replace(/\s/g, '') : value))
+    @Matches(/^\d{6}$/, { message: 'Enter the 6 digits from the email.' })
+    code!: string;
 }
 
 export class ConfirmEmailVerificationDto {

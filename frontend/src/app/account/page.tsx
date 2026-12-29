@@ -353,14 +353,14 @@ export default function AccountPage() {
                 <AlertTriangle size={14} style={{ display: 'inline', marginRight: 6 }} />
                 Driving Licence Required
               </span>
-              <h2 className={styles.licenceTitle}>Driving Credentials Required</h2>
+              <h2 className={styles.licenceTitle}>Add your driving licence</h2>
               <p className={styles.licenceDesc}>
-                Add your driving licence to unlock bookings.
+                It takes one minute. You need it to book a car.
               </p>
             </div>
 
             <Link href="/account/profile" className={styles.licenceCta}>
-              Register Licence Details <ArrowRight size={14} />
+              Add my driving licence <ArrowRight size={14} />
             </Link>
           </section>
         )}

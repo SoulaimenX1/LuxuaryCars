@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { buildApiUrl } from '@/lib/api';
+import { buildBffForwardedHeaders } from '@/lib/bff-headers';
 import { fetchBackendWithAutoRefresh } from '@/lib/server-auth';
 
 interface StepUpRequestBody {
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
             buildApiUrl(endpoint),
             {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: buildBffForwardedHeaders(request),
                 body: JSON.stringify(payload),
             },
         );

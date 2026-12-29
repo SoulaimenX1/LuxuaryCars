@@ -14,7 +14,6 @@ import { UsersService } from '../../users/users.service.js';
 import {
     AccountStatus,
     User,
-    UserRole,
 } from '../../users/entities/user.entity.js';
 import { AdminStepUpService } from '../mfa/admin-step-up.service.js';
 
@@ -116,10 +115,9 @@ export class JwtAuthGuard implements CanActivate {
             );
         }
 
-        const isPrivileged =
-            user.role === UserRole.ADMIN || user.role === UserRole.STAFF;
-
-        if (isPrivileged && payload.sid && this.adminStepUpService) {
+        // Signing out or changing the password ends the session at once,
+        // for customers as well as for the team.
+        if (payload.sid && this.adminStepUpService) {
             const active = await this.adminStepUpService.isSessionActive(
                 user.id,
                 payload.sid,

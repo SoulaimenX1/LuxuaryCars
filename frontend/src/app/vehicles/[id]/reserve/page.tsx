@@ -411,15 +411,16 @@ export default function ReservePage() {
 
     fetch('/api/auth/session', { cache: 'no-store', signal: controller.signal })
       .then((res) => (res.ok ? res.json() : { user: null }))
-      .then((session: { user?: unknown }) => {
+      .then((session: { user?: { firstName?: string; lastName?: string } | null }) => {
         if (!active) return;
         if (!session?.user) {
           setAuthRequired(true);
           return null;
         }
+        const fullName = [session.user.firstName, session.user.lastName].filter(Boolean).join(' ');
         return fetchCustomerLicence(controller.signal).then(({ profile, missing }) => {
           if (!active) return;
-          setLicence(profile);
+          setLicence(profile && { ...profile, fullName });
           setLicenceMissing(missing);
         });
       })

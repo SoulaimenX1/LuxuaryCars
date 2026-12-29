@@ -33,7 +33,7 @@ describe('PasskeysService & PasskeyStorageService (Hardened Fail-Closed)', () =>
         email: 'customer@luxuar.hu',
         firstName: 'John',
         lastName: 'Doe',
-        role: UserRole.CUSTOMER,
+        role: UserRole.STAFF,
         status: AccountStatus.ACTIVE,
     };
 
@@ -321,6 +321,51 @@ describe('PasskeysService & PasskeyStorageService (Hardened Fail-Closed)', () =>
 
             expect(session.accessToken).toBe('jwt.signed.token');
             expect(session.user.id).toBe(mockUser.id);
+        });
+
+        it('refuses customers, who sign in with their password or Google', async () => {
+            const ch = 'auth-customer-ch';
+            await storage.saveChallenge(ch, 'authentication', mockUser.id);
+
+            await storage.saveCredential({
+                userId: mockUser.id,
+                credentialId: 'customer-cred-id',
+                publicKey: new Uint8Array([4, 5]),
+                counter: 0, // initial zero
+                deviceType: 'multiDevice',
+                backedUp: true,
+                deviceName: 'iCloud Passkey',
+            });
+
+            const clientDataJSON = Buffer.from(
+                JSON.stringify({
+                    type: 'webauthn.get',
+                    challenge: ch,
+                    origin: 'http://localhost:3000',
+                }),
+            ).toString('base64url');
+
+            mockVerifyAuthenticationResponse.mockResolvedValueOnce({
+                verified: true,
+                authenticationInfo: {
+                    newCounter: 0, // synced passkeys stay at 0
+                    userVerified: true,
+                },
+            });
+
+            mockUsersService.findById.mockResolvedValueOnce({
+                ...mockUser,
+                role: UserRole.CUSTOMER,
+            });
+
+            await expect(
+                service.verifyAuthentication({
+                    response: {
+                        id: 'customer-cred-id',
+                        response: { clientDataJSON },
+                    },
+                }),
+            ).rejects.toThrow('sign in with your email and password');
         });
 
         it('rejects counter rollback on authenticators with non-zero counters', async () => {

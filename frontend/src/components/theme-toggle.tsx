@@ -8,7 +8,7 @@ import styles from './theme-toggle.module.css';
 // BASCULE CLAIR / SOMBRE
 // ==========================================================
 //
-// Le thème est stocké dans localStorage sous « luxury-theme »
+// Le thème est stocké dans localStorage sous « luxury-theme-choice »
 // et appliqué via l'attribut data-theme sur <html>.
 // Le script du layout l'applique avant le premier rendu.
 //
@@ -20,7 +20,7 @@ import styles from './theme-toggle.module.css';
 
 type Theme = 'light' | 'dark';
 
-const STORAGE_KEY = 'luxury-theme';
+const STORAGE_KEY = 'luxury-theme-choice';
 
 // Événement émis localement lorsque le thème change, afin de
 // prévenir les abonnés (y compris d'autres instances).

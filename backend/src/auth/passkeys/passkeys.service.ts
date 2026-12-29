@@ -16,7 +16,7 @@ import {
     type AuthenticationResponseJSON,
     type RegistrationResponseJSON,
 } from '@simplewebauthn/server';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import {
     formatMfaUserAgent,
@@ -254,7 +254,14 @@ export class PasskeysService {
         let userId: string | null = null;
 
         if (dto.email && dto.email.trim()) {
-            const user = await this.usersService.findByEmail(dto.email.trim().toLowerCase());
+            const email = dto.email.trim().toLowerCase();
+            // Same answer whether or not the account has a passkey, so that
+            // nobody can find out which addresses belong to the team.
+            const decoy = createHmac('sha256', process.env.JWT_SECRET ?? '')
+                .update(`passkey:${email}`)
+                .digest('base64url');
+            allowCredentials = [{ id: decoy, transports: ['internal'] }];
+            const user = await this.usersService.findByEmail(email);
             if (user) {
                 userId = user.id;
                 const userCreds = await this.storage.listCredentialsByUser(user.id);
@@ -517,6 +524,13 @@ export class PasskeysService {
         const { user, credential } = await this.verifyWebAuthnAssertionCore(dto, {
             meta,
         });
+
+        // Customers sign in with their email and password, or with Google.
+        if (user.role === 'customer') {
+            throw new UnauthorizedException(
+                'Please sign in with your email and password, or with Google.',
+            );
+        }
 
         const sessionId =
             this.adminStepUpService?.generateSessionId() ?? randomUUID();

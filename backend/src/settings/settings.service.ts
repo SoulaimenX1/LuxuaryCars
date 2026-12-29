@@ -111,8 +111,10 @@ export class SettingsService implements OnModuleInit {
         if (this.schemaEnsured) return;
 
         try {
+            // The application role may not create tables: only when it is missing.
             await this.db.query(`
-                CREATE TABLE IF NOT EXISTS platform_settings (
+                DO $$ BEGIN IF to_regclass('public.platform_settings') IS NULL THEN
+                CREATE TABLE platform_settings (
                     key varchar(100) PRIMARY KEY,
                     value text NOT NULL,
                     category varchar(50) NOT NULL DEFAULT 'general',
@@ -120,6 +122,7 @@ export class SettingsService implements OnModuleInit {
                     updated_by uuid REFERENCES users (id) ON DELETE SET NULL,
                     updated_at timestamptz NOT NULL DEFAULT now()
                 );
+                END IF; END $$;
             `);
 
             // Seed default settings if table is empty

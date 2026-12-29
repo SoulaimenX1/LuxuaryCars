@@ -3,13 +3,15 @@
 import {
     FormEvent,
     useState,
+    useCallback,
+    useEffect,
 } from 'react';
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { startAuthentication } from '@simplewebauthn/browser';
+import { EmailVerificationNotice } from '@/components/email-verification-notice';
+import { pageToReturnTo } from '@/lib/last-page';
 import { notifyAuthChanged } from '@/components/site-chrome';
-import { useToast } from '@/components/toast';
 import { GoogleSignInButton } from '@/components/google-sign-in-button';
 import { AppAlert, AppPasswordInput } from '@/components/ui';
 import { extractErrorMessage } from '@/lib/error-messages';
@@ -17,13 +19,18 @@ import { defaultDashboardForRole, sanitizeRedirectPath } from '@/lib/deep-links'
 import styles from '../auth.module.css';
 
 function resolvePostLoginTarget(role?: string | null): string {
-    if (typeof window !== 'undefined') {
-        const params = new URLSearchParams(window.location.search);
-        const raw = params.get('redirect') || params.get('returnUrl');
-        const safe = sanitizeRedirectPath(raw, role);
-        if (safe) return safe;
+    return pageToReturnTo(role) ?? defaultDashboardForRole(role);
+}
+
+/** The signed-in customer, if any, and whether their email is confirmed. */
+async function readCustomer(): Promise<{ emailVerified?: boolean } | null> {
+    try {
+        const response = await fetch('/api/auth/session', { cache: 'no-store' });
+        const { user } = (await response.json()) as { user?: { role?: string; emailVerified?: boolean } | null };
+        return user?.role === 'customer' ? user : null;
+    } catch {
+        return null;
     }
-    return defaultDashboardForRole(role);
 }
 
 // ==========================================================
@@ -57,7 +64,6 @@ export default function LoginPage() {
     const router =
         useRouter();
 
-    const toast = useToast();
 
     // --------------------------------------------------------
     // CHAMPS DU FORMULAIRE
@@ -87,60 +93,35 @@ export default function LoginPage() {
         setError,
     ] = useState('');
 
-    const [
-        passkeyLoading,
-        setPasskeyLoading,
-    ] = useState(false);
+    // Signed in, but the email still has to be confirmed.
+    const [awaitingEmail, setAwaitingEmail] = useState(false);
 
-    async function handlePasskeyLogin() {
-        setError('');
-        setPasskeyLoading(true);
-        try {
-            const optRes = await fetch('/api/auth/passkeys/authenticate/options', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email: email.trim() || undefined }),
-            });
-            if (!optRes.ok) {
-                const err = await optRes.json();
-                throw new Error(err.message || 'Unable to initialize passkey sign-in.');
-            }
-            const options = await optRes.json();
+    const goBack = useCallback(() => {
+        router.replace(resolvePostLoginTarget('customer'));
+        router.refresh();
+    }, [router]);
 
-            const assertionResponse = await startAuthentication({ optionsJSON: options });
+    // Already signed in, for example just after creating the account.
+    useEffect(() => {
+        let active = true;
+        void readCustomer().then((customer) => {
+            if (!active || !customer) return;
+            if (customer.emailVerified === false) setAwaitingEmail(true);
+            else goBack();
+        });
+        return () => {
+            active = false;
+        };
+    }, [goBack]);
 
-            const verRes = await fetch('/api/auth/passkeys/authenticate/verify', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    response: assertionResponse,
-                    challenge: options.challenge,
-                }),
-            });
-            const data = await verRes.json();
-            if (!verRes.ok) {
-                throw new Error(data.message || 'Passkey authentication failed.');
-            }
-
-            notifyAuthChanged();
-            toast.success('Signed in successfully with Windows Hello / Passkey.', 'Sign in');
-
-            const target = resolvePostLoginTarget(data.user?.role);
-            router.replace(target);
-            router.refresh();
+    async function continueAfterSignIn(role?: string) {
+        notifyAuthChanged();
+        if (role === 'customer' && (await readCustomer())?.emailVerified === false) {
+            setAwaitingEmail(true);
             return;
-        } catch (err: unknown) {
-            const errorObj = err instanceof Error ? err : new Error(String(err));
-            if (errorObj.name === 'NotAllowedError') {
-                toast.error('Passkey sign in was cancelled or timed out.');
-            } else {
-                const msg = errorObj.message || 'Unable to sign in with passkey.';
-                setError(msg);
-                toast.error(msg, 'Sign in');
-            }
-        } finally {
-            setPasskeyLoading(false);
         }
+        router.replace(resolvePostLoginTarget(role));
+        router.refresh();
     }
 
     // ========================================================
@@ -170,7 +151,6 @@ export default function LoginPage() {
                     fallback: 'Invalid email address or password. Please try again.',
                 });
                 setError(failure);
-                toast.error(failure, 'Sign in');
                 return;
             }
 
@@ -201,21 +181,16 @@ export default function LoginPage() {
                 data.user?.role === 'staff' ||
                 data.user?.role === 'customer'
             ) {
-                notifyAuthChanged();
-                const target = resolvePostLoginTarget(data.user.role);
-                router.replace(target);
-                router.refresh();
+                await continueAfterSignIn(data.user.role);
                 return;
             }
 
             const failure = 'This account role is not supported.';
             setError(failure);
-            toast.error(failure, 'Sign in');
             return;
         } catch {
             const failure = 'The authentication service is currently unavailable.';
             setError(failure);
-            toast.error(failure, 'Sign in');
         } finally {
             setLoading(false);
         }
@@ -301,6 +276,18 @@ export default function LoginPage() {
                         </Link>
                     </div>
 
+                    {awaitingEmail ? (
+                        <>
+                            <h2>One last step</h2>
+                            <EmailVerificationNotice stacked onVerified={goBack} />
+                            <p className={styles.switchText}>
+                                <button type="button" className={styles.linkButton} onClick={goBack}>
+                                    Do this later
+                                </button>
+                            </p>
+                        </>
+                    ) : (
+                    <>
                     <h2>
                         Access your account
                     </h2>
@@ -405,7 +392,7 @@ export default function LoginPage() {
                             }
                             type="submit"
                             disabled={
-                                loading || passkeyLoading
+                                loading
                             }
                         >
                             {loading
@@ -438,57 +425,6 @@ export default function LoginPage() {
                         </div>
 
                         <GoogleSignInButton />
-
-                        <button
-                            type="button"
-                            onClick={handlePasskeyLogin}
-                            disabled={loading || passkeyLoading}
-                            className={styles.passkeyButton}
-                            aria-label="Sign in with Windows Hello or Passkey"
-                        >
-                            {passkeyLoading ? (
-                                <>
-                                    <svg
-                                        className={styles.passkeySpinner}
-                                        viewBox="0 0 24 24"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                        aria-hidden="true"
-                                    >
-                                        <circle cx="12" cy="12" r="10" strokeOpacity="0.25" />
-                                        <path d="M12 2a10 10 0 0 1 10 10" />
-                                    </svg>
-                                    <span>Waiting for Windows Hello...</span>
-                                </>
-                            ) : (
-                                <>
-                                    <svg
-                                        className={styles.passkeyIcon}
-                                        width="18"
-                                        height="18"
-                                        viewBox="0 0 24 24"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        strokeWidth="1.75"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        aria-hidden="true"
-                                    >
-                                        <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 3" />
-                                        <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
-                                        <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" />
-                                        <path d="M2 12a10 10 0 0 1 18-6" />
-                                        <path d="M2 16h.01" />
-                                        <path d="M21.8 16c.2-2 .131-5.354 0-6" />
-                                        <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" />
-                                        <path d="M8.65 22c.21-.66.45-1.32.57-2" />
-                                        <path d="M9 6.8a6 6 0 0 1 9 5.2c0 .47 0 1.17-.02 2" />
-                                    </svg>
-                                    <span>Sign in with Windows Hello / Passkey</span>
-                                </>
-                            )}
-                        </button>
 
                     </form>
 
@@ -531,6 +467,8 @@ export default function LoginPage() {
                         </p>
                     </div>
 
+                    </>
+                    )}
                 </div>
 
             </section>

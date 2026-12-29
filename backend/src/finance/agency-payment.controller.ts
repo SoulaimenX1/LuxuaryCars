@@ -17,25 +17,11 @@ import { RequireMfa } from '../auth/decorators/require-mfa.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { UserRole } from '../users/entities/user.entity.js';
 import { Reservation, ReservationStatus } from '../reservations/entities/reservation.entity.js';
+import { ApproveAgencyPaymentDto, RejectAgencyPaymentDto, RequestAgencyPaymentDto } from './dto/agency-payment.dto.js';
 import { InboxService } from '../notifications/inbox.service.js';
 
 interface AuthorizedRequest {
     user: { id: string; role?: string; email?: string };
-}
-
-export interface RequestAgencyPaymentDto {
-    agencyName?: string;
-    notes?: string;
-}
-
-export interface ApproveAgencyPaymentDto {
-    method?: 'cash' | 'card' | 'bank_transfer';
-    notes?: string;
-    recordedReference?: string;
-}
-
-export interface RejectAgencyPaymentDto {
-    reason: string;
 }
 
 @Controller('finance')

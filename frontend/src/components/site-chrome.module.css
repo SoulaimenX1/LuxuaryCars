@@ -793,3 +793,15 @@
 
 
 
+
+/* A signed-in customer has more buttons: use the menu sooner, so that nothing overflows */
+@media (max-width: 1240px) {
+  .customerHeader .navigation,
+  .customerHeader .desktopAuthGroup {
+    display: none;
+  }
+
+  .customerHeader .mobileMenuToggle {
+    display: inline-flex;
+  }
+}

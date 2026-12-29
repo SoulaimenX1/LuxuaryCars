@@ -256,7 +256,7 @@ function VerifyEmailContent() {
 
               <div className={styles.infoBox}>
                 <strong>Account Activated</strong>
-                {emailInput ? `Verified account: ${emailInput}` : 'You can now sign in with your credentials or biometric passkey.'}
+                {emailInput ? `Verified account: ${emailInput}` : 'You can now sign in with your email and password.'}
               </div>
 
               <span className={styles.countdownText}>

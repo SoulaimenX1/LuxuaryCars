@@ -6,8 +6,7 @@
 // Ce script est donc obligatoire pour tester les routes admin.
 //
 // Utilisation (depuis le dossier backend/) :
-//   node scripts/create-admin.mjs
-//   node scripts/create-admin.mjs admin@luxury.test "AdminPass123!"
+//   node scripts/create-admin.mjs <email> "<mot de passe>"
 //
 // Le compte est idempotent : relancer le script réinitialise
 // le mot de passe et réactive le compte.
@@ -30,13 +29,14 @@ const email = (
   .trim()
   .toLowerCase();
 
+// No default password: this file is public.
 const password =
-  process.argv[3] ?? 'AdminPass123!';
+  process.argv[3] ?? '';
 
 // Le DTO d'inscription exige 12 caractères minimum.
 if (password.length < 12) {
   console.error(
-    '✗ Le mot de passe doit contenir au moins 12 caractères.',
+    '✗ Usage : node scripts/create-admin.mjs <email> <mot de passe de 12 caractères minimum>',
   );
   process.exit(1);
 }
@@ -159,7 +159,6 @@ console.log('  │  COMPTE ADMINISTRATEUR PRÊT     │');
 console.log('  └─────────────────────────────────┘');
 console.log('');
 console.log(`  email     : ${email}`);
-console.log(`  password  : ${password}`);
 console.log(`  user id   : ${userId}`);
 console.log('');
 console.log(

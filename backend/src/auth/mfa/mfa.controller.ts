@@ -28,43 +28,16 @@ import {
     FRESH_PASSKEY_MAX_AGE_SECONDS,
 } from './admin-step-up.service.js';
 import { MfaService } from './mfa.service.js';
-
-interface PreAuthTokenDto {
-    preAuthToken?: string;
-}
-
-interface VerifyRecoveryDto {
-    preAuthToken?: string;
-    code: string;
-}
-
-interface VerifyPasskeyMfaDto {
-    preAuthToken?: string;
-    response: any;
-}
-
-interface StepUpRecoveryDto {
-    code: string;
-}
-
-interface StepUpPasskeyDto {
-    response: any;
-}
-
-interface RegenerateRecoveryCodesDto {
-    passkeyResponse?: any;
-}
-
-interface IssueEnrollmentDto {
-    targetUserId: string;
-    verificationNote?: string;
-    ttlMinutes?: number;
-}
-
-interface VerifyEnrollmentDto {
-    token: string;
-    preAuthToken?: string;
-}
+import {
+    IssueEnrollmentDto,
+    PreAuthTokenDto,
+    RegenerateRecoveryCodesDto,
+    StepUpPasskeyDto,
+    StepUpRecoveryDto,
+    VerifyEnrollmentDto,
+    VerifyPasskeyMfaDto,
+    VerifyRecoveryDto,
+} from '../dto/mfa.dto.js';
 
 @Controller('auth/mfa')
 export class MfaController {

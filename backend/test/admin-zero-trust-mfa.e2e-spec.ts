@@ -693,12 +693,24 @@ describe('LUXURYCARS — Zero-Trust Admin MFA & Step-Up Security E2E Suite', () 
     expect(custLogin.status).toBe(200);
     expect(custLogin.body.accessToken).toBeDefined();
 
-    // Customer can still use public/self passkey registration options without admin MFA elevation
-    const custPasskeyOpt = await request(app.getHttpServer())
+    // Signing out ends a customer's access at once
+    const other = await loginPasswordOnly(EMAIL.customer);
+    const mine = () =>
+      request(app.getHttpServer())
+        .get('/reservations/me')
+        .set('Authorization', `Bearer ${other.body.accessToken}`);
+    await mine().expect(200);
+    await request(app.getHttpServer())
+      .post('/auth/logout')
+      .set('Authorization', `Bearer ${other.body.accessToken}`)
+      .send({ refreshToken: other.body.refreshToken });
+    await mine().expect(401);
+
+    // Passkeys are reserved for the team
+    await request(app.getHttpServer())
       .post('/auth/passkeys/register/options')
       .set('Authorization', `Bearer ${custLogin.body.accessToken}`)
-      .expect(200);
-    expect(custPasskeyOpt.body.challenge).toBeDefined();
+      .expect(403);
 
     // Admin inspects security activity log & confirms events logged with zero secret leakage
     const optA = await request(app.getHttpServer())

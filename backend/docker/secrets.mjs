@@ -10,9 +10,9 @@ const DIR = process.env.SECRETS_DIR ?? '/run/app-secrets';
 
 const NAMES = {
   DB_PASSWORD: 'db_password',
+  DB_APP_PASSWORD: 'db_app_password',
   JWT_SECRET: 'jwt_secret',
   EMAIL_OUTBOX_ENCRYPTION_KEY: 'email_outbox_key',
-  STRIPE_WEBHOOK_SECRET: 'stripe_webhook_secret',
   ADMIN_PASSWORD: 'admin_password',
 };
 
@@ -36,7 +36,7 @@ export function loadSecrets() {
     const path = join(DIR, file);
     if (!existsSync(path)) continue;
     // An external PostgreSQL (PC_DB_HOST) has its own password.
-    const dockerDb = name === 'DB_PASSWORD' && process.env.DB_HOST === 'db';
+    const dockerDb = name.startsWith('DB_') && process.env.DB_HOST === 'db';
     if (!dockerDb && process.env[name]?.trim()) continue;
     process.env[name] = readFileSync(path, 'utf8').trim();
   }

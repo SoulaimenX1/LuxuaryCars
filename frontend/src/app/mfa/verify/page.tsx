@@ -406,7 +406,9 @@ export default function MfaVerifyPage() {
                 </h1>
 
                 <p className={styles.subtitle}>
-                    Verify your identity to unlock administrative changes, or skip verification to view the dashboard in read-only mode.
+                    {challenge?.canSkip === false
+                        ? 'Confirm your identity to open the administration.'
+                        : 'Verify your identity to unlock administrative changes, or skip verification to view the dashboard in read-only mode.'}
                 </p>
 
                 {userEmail && (
@@ -433,7 +435,10 @@ export default function MfaVerifyPage() {
                                     Security Verification Setup Required
                                 </strong>
                                 <p className={styles.setupText}>
-                                    This administrator account does not yet have a registered Passkey or unused Emergency Recovery Codes. You can browse the dashboard in read-only mode now, or redeem a one-time Administrator Enrollment Token issued after out-of-band identity verification.
+                                    This administrator account does not yet have a registered Passkey or unused Emergency Recovery Codes.{' '}
+                                    {challenge?.canSkip === false
+                                        ? 'Enter the one-time Enrollment Token to activate it.'
+                                        : 'You can browse the dashboard in read-only mode now, or redeem a one-time Administrator Enrollment Token issued after out-of-band identity verification.'}
                                 </p>
 
                                 {!showEnroll ? (

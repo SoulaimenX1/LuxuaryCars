@@ -18,7 +18,8 @@ export type AuthRateLimitScope =
   | 'verify-email-request'
   | 'verify-email-confirm'
   | 'password-reset-request'
-  | 'password-reset-confirm';
+  | 'password-reset-confirm'
+  | 'passkey';
 
 // Clé de métadonnées associant une portée à un handler.
 export const AUTH_RATE_LIMIT_SCOPE_KEY = 'authRateLimitScope';
@@ -54,6 +55,8 @@ export interface AuthRateLimitOptions {
   passwordResetConfirmMaxPerIp?: number;
   // Confirmations de réinitialisation de mot de passe autorisées par compte (email) et par fenêtre.
   passwordResetConfirmMaxPerAccount?: number;
+  // Demandes et vérifications de passkey autorisées par IP et par fenêtre.
+  passkeyMaxPerIp?: number;
   // Faire confiance aux en-têtes X-Forwarded-For / X-Real-IP uniquement depuis un proxy de confiance.
   trustProxy?: boolean;
 }
@@ -73,6 +76,7 @@ export const DEFAULT_AUTH_RATE_LIMIT_OPTIONS: Required<AuthRateLimitOptions> = {
   passwordResetRequestMaxPerAccount: 3,
   passwordResetConfirmMaxPerIp: 10,
   passwordResetConfirmMaxPerAccount: 5,
+  passkeyMaxPerIp: 30,
   trustProxy: false,
 };
 
@@ -160,6 +164,10 @@ export function authRateLimitOptionsFromEnv(
     passwordResetConfirmMaxPerAccount: positiveInt(
       env.AUTH_RATE_LIMIT_PASSWORD_RESET_CONFIRM_ACCOUNT_MAX,
       DEFAULT_AUTH_RATE_LIMIT_OPTIONS.passwordResetConfirmMaxPerAccount,
+    ),
+    passkeyMaxPerIp: positiveInt(
+      env.AUTH_RATE_LIMIT_PASSKEY_IP_MAX,
+      DEFAULT_AUTH_RATE_LIMIT_OPTIONS.passkeyMaxPerIp,
     ),
     trustProxy: booleanFlag(
       env.AUTH_TRUST_PROXY,

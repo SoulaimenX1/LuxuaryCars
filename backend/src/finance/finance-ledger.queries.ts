@@ -798,7 +798,8 @@ export async function queryFinanceOverview(dataSource: DataSource) {
             p.method === 'manual_agency_demo' ||
             p.provider === 'manual_agency_demo' ||
             p.provider === 'manual_agency' ||
-            p.provider === 'manual' ||
+            // 'manual' is only the column default: an online card payment keeps its Stripe reference.
+            (p.provider === 'manual' && !/^(pi|cs)_/.test(refLower)) ||
             p.method === 'cash' ||
             p.method === 'bank_transfer' ||
             refLower.startsWith('demo-agency') ||

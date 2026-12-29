@@ -3,16 +3,18 @@ import { loadPlatformRules, paymentDeadlineFrom } from '../settings/platform-rul
 import {
     BadRequestException,
     ConflictException,
+    HttpException,
     Injectable,
     Logger,
     NotFoundException,
     OnModuleDestroy,
     OnModuleInit,
     Optional,
+    ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
-import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 // @ts-ignore
 import Stripe from 'stripe';
 import { Reservation, ReservationStatus } from '../reservations/entities/reservation.entity.js';
@@ -20,8 +22,14 @@ import { InboxService } from '../notifications/inbox.service.js';
 import { EmailOutboxService } from '../notifications/email-outbox.service.js';
 import { ReservationAutoArchiveService } from '../reservations/reservation-auto-archive.service.js';
 
+import { stripeSetting, testPaymentsEnabled } from './test-payments.js';
+
+// Stripe accepts session lifetimes between 30 minutes and 24 hours.
+const MIN_SESSION_MS = 31 * 60 * 1000;
+const MAX_SESSION_MS = 24 * 60 * 60 * 1000 - 60 * 1000;
+
 export interface CheckoutSessionResult {
-    sessionId: string;
+    sessionId: string | null;
     paymentUrl: string;
     paymentDeadlineAt: Date;
     rentalAmount: string;
@@ -42,10 +50,8 @@ export interface DepositRefundInput {
 export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
     private readonly logger = new Logger(StripePaymentService.name);
     private readonly stripeClient: Stripe | null = null;
-    private readonly isTestMode: boolean;
-    private readonly webhookSecret: string;
+    private readonly webhookSecret: string | null;
     private readonly frontendUrl: string;
-    private readonly signingSecret: string;
     private expirationTimer: NodeJS.Timeout | null = null;
 
     constructor(
@@ -55,13 +61,11 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
         @Optional() private readonly emailOutbox?: EmailOutboxService,
         @Optional() private readonly autoArchive?: ReservationAutoArchiveService,
     ) {
-        const apiKey = this.config.get<string>('STRIPE_SECRET_KEY') ?? '';
-        this.isTestMode = this.config.get<boolean>('STRIPE_TEST_MODE') ?? true;
-        this.webhookSecret = this.config.get<string>('STRIPE_WEBHOOK_SECRET') ?? 'whsec_luxuar_test_secret';
+        const apiKey = stripeSetting(this.config.get<string>('STRIPE_SECRET_KEY'), /^(sk|rk)_/);
+        this.webhookSecret = stripeSetting(this.config.get<string>('STRIPE_WEBHOOK_SECRET'), /^whsec_/);
         this.frontendUrl = this.config.get<string>('FRONTEND_URL') ?? 'http://localhost:3000';
-        this.signingSecret = this.config.get<string>('JWT_SECRET') ?? 'luxuar-secure-payment-signing-secret';
 
-        if (apiKey && apiKey.startsWith('sk_') && !apiKey.includes('change_me') && !apiKey.includes('demo_key')) {
+        if (apiKey) {
             try {
                 this.stripeClient = new Stripe(apiKey, {
                     apiVersion: '2025-02-24.acacia' as any,
@@ -71,7 +75,7 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
                 this.logger.warn(`Stripe initialization warning: ${String(err)}`);
             }
         } else {
-            this.logger.log('Running in verified Stripe Test/Sandbox Mode with local signature validation.');
+            this.logger.warn('No Stripe API key configured: online card payment is unavailable.');
         }
     }
 
@@ -102,23 +106,6 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
     }
 
     /**
-     * Generate secure HMAC token for payment URL verification
-     */
-    private generatePaymentToken(reservationId: string, reservationNumber: string): string {
-        return createHmac('sha256', this.signingSecret)
-            .update(`${reservationId}:${reservationNumber}`)
-            .digest('hex');
-    }
-
-    /**
-     * Verify payment token
-     */
-    public verifyPaymentToken(reservationId: string, reservationNumber: string, token: string): boolean {
-        const expected = this.generatePaymentToken(reservationId, reservationNumber);
-        return expected === token;
-    }
-
-    /**
      * 1. Create a Stripe Checkout session separating rental fee and refundable deposit
      */
     async createCheckoutSession(
@@ -132,85 +119,58 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
         const deadline = running && running.getTime() > Date.now()
             ? running
             : paymentDeadlineFrom(await loadPlatformRules(this.dataSource));
-        // Stripe only accepts sessions lasting between 30 minutes and 24 hours.
-        const sessionExpiry = Math.max(
-            Date.now() + 31 * 60_000,
-            Math.min(deadline.getTime(), Date.now() + 24 * 3_600_000 - 60_000),
-        );
         const vName = vehicleName || 'Luxury Vehicle';
         const rentalCents = Math.round(Number(reservation.totalAmount) * 100);
         const depositCents = Math.round(Number(reservation.depositAmount) * 100);
-        const totalCents = rentalCents + depositCents;
-        const totalToPay = (totalCents / 100).toFixed(2);
+        const totalToPay = ((rentalCents + depositCents) / 100).toFixed(2);
+        const paymentPage = `${this.frontendUrl}/account/payments/${reservation.reservationNumber}`;
 
-        let sessionId: string;
-        let paymentUrl: string;
+        let sessionId: string | null = null;
+        let paymentUrl = paymentPage;
 
-        if (this.stripeClient) {
+        if (this.stripeClient && this.webhookSecret) {
             try {
-                const session = await this.stripeClient.checkout.sessions.create({
-                    line_items: [
-                        {
-                            price_data: {
-                                currency: 'eur',
-                                product_data: {
-                                    name: `LUXUAR Rental — ${vName}`,
-                                    description: `Rental contract for ${reservation.rentalDays} day(s) · Ref: ${reservation.reservationNumber}`,
-                                },
-                                unit_amount: rentalCents,
-                            },
-                            quantity: 1,
-                        },
-                        {
-                            price_data: {
-                                currency: 'eur',
-                                product_data: {
-                                    name: `Refundable Security Deposit — ${vName}`,
-                                    description: `Returned upon inspected return of vehicle · Ref: ${reservation.reservationNumber}`,
-                                },
-                                unit_amount: depositCents,
-                            },
-                            quantity: 1,
-                        },
-                    ],
-                    mode: 'payment',
-                    customer_email: customerEmail,
-                    client_reference_id: reservation.reservationNumber,
-                    metadata: {
-                        reservationId: reservation.id,
-                        reservationNumber: reservation.reservationNumber,
-                        customerId: reservation.customerId,
-                        rentalAmount: reservation.totalAmount,
-                        depositAmount: reservation.depositAmount,
-                    },
-                    expires_at: Math.floor(sessionExpiry / 1000),
-                    success_url: `${this.frontendUrl}/account/payments/${reservation.reservationNumber}?success=true&session_id={CHECKOUT_SESSION_ID}`,
-                    cancel_url: `${this.frontendUrl}/account/payments/${reservation.reservationNumber}?canceled=true`,
-                });
-
+                const session =
+                    (persist ? await this.findReusableSession(reservation) : null) ??
+                    (await this.openStripeSession(reservation, {
+                        deadline,
+                        rentalCents,
+                        depositCents,
+                        vehicleName: vName,
+                        customerEmail,
+                        paymentPage,
+                    }));
                 sessionId = session.id;
-                paymentUrl = session.url ?? `${this.frontendUrl}/account/payments/${reservation.reservationNumber}?session_id=${sessionId}`;
+                paymentUrl = session.url ?? paymentPage;
             } catch (error) {
-                this.logger.error(`Failed to create Stripe Checkout session externally: ${String(error)}`);
-                sessionId = `cs_test_${reservation.reservationNumber}_${randomBytes(8).toString('hex')}`;
-                paymentUrl = `${this.frontendUrl}/account/payments/${reservation.reservationNumber}?session_id=${sessionId}`;
+                if (error instanceof HttpException) throw error;
+                this.logger.error(`Failed to create Stripe Checkout session: ${String(error)}`);
+                // An approval still succeeds: the customer opens a session from
+                // the payment page. A customer asking for one gets the error.
+                if (persist) {
+                    throw new ServiceUnavailableException(
+                        'Stripe Checkout is temporarily unavailable. Please try again in a moment.',
+                    );
+                }
             }
-        } else {
-            // Local verified test mode
+        } else if (testPaymentsEnabled()) {
             sessionId = `cs_test_${reservation.reservationNumber}_${randomBytes(8).toString('hex')}`;
-            paymentUrl = `${this.frontendUrl}/account/payments/${reservation.reservationNumber}?session_id=${sessionId}`;
+            paymentUrl = `${paymentPage}?session_id=${sessionId}`;
+        } else if (persist) {
+            throw new ServiceUnavailableException('Online card payment is not configured.');
         }
 
-        // Persist session, payment URL and deadline on reservation if requested
+        // Persist the session without touching the payment deadline or status:
+        // reopening the payment page must not extend the vehicle hold.
         if (persist) {
             await this.dataSource.query(
                 `UPDATE reservations 
-                 SET payment_deadline_at = $1,
+                 SET payment_deadline_at = COALESCE(payment_deadline_at, $1),
                      stripe_session_id = $2,
                      payment_url = $3,
-                     status = 'awaiting_payment',
                      updated_at = now()
-                 WHERE id = $4::uuid`,
+                 WHERE id = $4::uuid
+                   AND status = 'awaiting_payment'`,
                 [deadline, sessionId, paymentUrl, reservation.id],
             );
         }
@@ -231,64 +191,157 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
     }
 
     /**
-     * 2. Webhook processing with signature verification & idempotency
+     * Return the reservation's open Checkout session, so that a customer never
+     * holds two payable sessions for the same booking.
      */
-    async handleWebhookEvent(
-        rawPayload: string | Buffer,
-        signatureHeader?: string,
-    ): Promise<{ received: boolean; status: string; reservationNumber?: string }> {
-        let event: any;
+    private async findReusableSession(
+        reservation: Reservation,
+    ): Promise<{ id: string; url: string | null } | null> {
+        const sessionId = reservation.stripeSessionId;
+        // Local sessions are named after the reservation and unknown to Stripe.
+        if (!sessionId || sessionId.startsWith(`cs_test_${reservation.reservationNumber}`)) return null;
 
-        const payloadString = Buffer.isBuffer(rawPayload) ? rawPayload.toString('utf8') : rawPayload;
+        const session = await this.stripeClient!.checkout.sessions.retrieve(sessionId);
+        if (session.status === 'complete') {
+            throw new ConflictException(
+                'Your payment was received and is being confirmed. Please refresh this page in a moment.',
+            );
+        }
+        return session.status === 'open' && session.url ? { id: session.id, url: session.url } : null;
+    }
 
-        if (this.stripeClient && signatureHeader) {
-            try {
-                event = this.stripeClient.webhooks.constructEvent(
-                    rawPayload,
-                    signatureHeader,
-                    this.webhookSecret,
-                );
-            } catch (err: any) {
-                this.logger.error(`Stripe signature verification failed: ${err.message}`);
-                throw new BadRequestException(`Webhook signature verification failed: ${err.message}`);
-            }
-        } else {
-            // In test mode / simulation
-            try {
-                event = typeof payloadString === 'string' ? JSON.parse(payloadString) : rawPayload;
-            } catch {
-                throw new BadRequestException('Invalid JSON payload');
-            }
+    private async openStripeSession(
+        reservation: Reservation,
+        input: {
+            deadline: Date;
+            rentalCents: number;
+            depositCents: number;
+            vehicleName: string;
+            customerEmail?: string;
+            paymentPage: string;
+        },
+    ): Promise<{ id: string; url: string | null }> {
+        const remainingMs = input.deadline.getTime() - Date.now();
+        if (remainingMs < MIN_SESSION_MS) {
+            throw new ConflictException(
+                'Too little time is left to pay online before the deadline. Please contact the agency.',
+            );
         }
 
-        const eventId = event.id || `evt_test_${randomUUID()}`;
-        const eventType = event.type || 'checkout.session.completed';
+        const lineItem = (name: string, description: string, cents: number) => ({
+            price_data: {
+                currency: 'eur',
+                product_data: { name, description },
+                unit_amount: cents,
+            },
+            quantity: 1,
+        });
+        const ref = `Ref: ${reservation.reservationNumber}`;
+        const metadata = {
+            reservationId: reservation.id,
+            reservationNumber: reservation.reservationNumber,
+            customerId: reservation.customerId,
+            rentalAmount: String(reservation.totalAmount),
+            depositAmount: String(reservation.depositAmount),
+        };
 
-        // Check duplicate webhook processing
-        const existing = await this.dataSource.query(
-            `SELECT id FROM stripe_processed_events WHERE event_id = $1 LIMIT 1`,
-            [eventId],
+        return this.stripeClient!.checkout.sessions.create({
+            line_items: [
+                lineItem(
+                    `Luxury Cars rental: ${input.vehicleName}`,
+                    `Rental contract for ${reservation.rentalDays} day(s) · ${ref}`,
+                    input.rentalCents,
+                ),
+                ...(input.depositCents > 0
+                    ? [
+                          lineItem(
+                              `Refundable Security Deposit — ${input.vehicleName}`,
+                              `Returned upon inspected return of vehicle · ${ref}`,
+                              input.depositCents,
+                          ),
+                      ]
+                    : []),
+            ],
+            mode: 'payment',
+            customer_email: input.customerEmail,
+            client_reference_id: reservation.reservationNumber,
+            metadata,
+            payment_intent_data: { metadata },
+            expires_at: Math.floor((Date.now() + Math.min(remainingMs, MAX_SESSION_MS)) / 1000),
+            success_url: `${input.paymentPage}?success=true&session_id={CHECKOUT_SESSION_ID}`,
+            cancel_url: `${input.paymentPage}?canceled=true`,
+        });
+    }
+
+    /**
+     * 2. Webhook processing: signature verification, then exactly-once handling
+     */
+    async handleWebhookEvent(
+        rawPayload: string | Buffer | undefined,
+        signatureHeader?: string,
+    ): Promise<{ received: boolean; status: string; reservationNumber?: string }> {
+        const event = this.verifyWebhookEvent(rawPayload, signatureHeader);
+
+        // Claim the event atomically so that concurrent deliveries run once.
+        const claimed: { id: string }[] = await this.dataSource.query(
+            `INSERT INTO stripe_processed_events (event_id, event_type, payload)
+             VALUES ($1, $2, $3::jsonb)
+             ON CONFLICT (event_id) DO NOTHING
+             RETURNING id`,
+            [event.id, event.type, JSON.stringify(event)],
         );
-
-        if (existing[0]) {
-            this.logger.log(`Duplicate webhook event ${eventId} ignored.`);
+        if (!claimed[0]) {
+            this.logger.log(`Duplicate webhook event ${event.id} ignored.`);
             return { received: true, status: 'duplicate_ignored' };
         }
 
-        // Record event in idempotency table
-        await this.dataSource.query(
-            `INSERT INTO stripe_processed_events (event_id, event_type, payload)
-             VALUES ($1, $2, $3::jsonb)
-             ON CONFLICT (event_id) DO NOTHING`,
-            [eventId, eventType, JSON.stringify(event)],
-        );
+        try {
+            return await this.processWebhookEvent(event);
+        } catch (error) {
+            // Release the claim, otherwise Stripe's retry would be ignored.
+            await this.dataSource.query(
+                `DELETE FROM stripe_processed_events WHERE event_id = $1`,
+                [event.id],
+            );
+            throw error;
+        }
+    }
 
-        if (eventType === 'checkout.session.completed' || eventType === 'payment_intent.succeeded') {
-            const session = event.data?.object || event;
+    private verifyWebhookEvent(rawPayload: string | Buffer | undefined, signatureHeader?: string): any {
+        if (!this.webhookSecret) {
+            this.logger.error('Stripe webhook rejected: STRIPE_WEBHOOK_SECRET is not configured.');
+            throw new ServiceUnavailableException('Stripe webhooks are not configured.');
+        }
+        if (!rawPayload || !signatureHeader) {
+            throw new BadRequestException('Missing Stripe webhook signature.');
+        }
+        try {
+            return Stripe.webhooks.constructEvent(rawPayload, signatureHeader, this.webhookSecret);
+        } catch (err: any) {
+            this.logger.error(`Stripe signature verification failed: ${err.message}`);
+            throw new BadRequestException('Webhook signature verification failed.');
+        }
+    }
+
+    private async processWebhookEvent(
+        event: any,
+    ): Promise<{ received: boolean; status: string; reservationNumber?: string }> {
+        const eventType: string = event.type;
+
+        if (
+            eventType === 'checkout.session.completed' ||
+            eventType === 'checkout.session.async_payment_succeeded'
+        ) {
+            const session = event.data.object;
             const resNumber = session.client_reference_id || session.metadata?.reservationNumber;
             const resId = session.metadata?.reservationId;
 
-            const res = await this.confirmPaidReservation(resId, resNumber, session);
+            // Delayed payment methods complete the session before money arrives.
+            if (session.payment_status !== 'paid') {
+                return { received: true, status: 'payment_pending', reservationNumber: resNumber };
+            }
+
+            const res = await this.confirmPaidReservation(resId, resNumber, session, true);
             return { received: true, status: 'confirmed', reservationNumber: res.reservationNumber };
         }
 
@@ -310,7 +363,7 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
                          deposit_refund_status = CASE WHEN deposit_refund_status = 'none' THEN 'refunded' ELSE deposit_refund_status END,
                          updated_at = now()
                      WHERE stripe_payment_intent_id = $2`,
-                    [refund?.id || `re_${Date.now()}`, piId],
+                    [refund?.id ?? null, piId],
                 );
                 await this.autoArchive?.tryAutoArchiveByPaymentIntent(piId, {
                     source: 'stripe_webhook_refunded',
@@ -364,6 +417,7 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
         reservationId?: string,
         reservationNumber?: string,
         paymentDetails?: any,
+        verifiedByStripe = false,
     ): Promise<Reservation> {
         return this.dataSource.transaction(async (manager) => {
             const query = reservationId
@@ -378,32 +432,51 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
 
             const current = rows[0];
 
-            // Verify status
-            if (current.status === 'confirmed') {
-                // Already confirmed (idempotent)
+            const paymentIntentId =
+                paymentDetails?.payment_intent ||
+                paymentDetails?.id ||
+                `pi_test_${current.reservation_number}_${randomBytes(6).toString('hex')}`;
+
+            // Already recorded: the same payment delivered twice, or a booking
+            // that is confirmed.
+            if (current.status === 'confirmed' || current.stripe_payment_intent_id === paymentIntentId) {
+                if (verifiedByStripe && current.stripe_payment_intent_id !== paymentIntentId) {
+                    this.logger.error(
+                        `Second Stripe payment ${paymentIntentId} received for confirmed reservation ${current.reservation_number}. Manual refund required.`,
+                    );
+                }
                 return manager.getRepository(Reservation).findOneOrFail({ where: { id: current.id } });
             }
 
             if (current.status !== 'awaiting_payment') {
+                if (verifiedByStripe) {
+                    this.logger.error(
+                        `Stripe payment ${paymentIntentId} received for ${current.status} reservation ${current.reservation_number}. Manual refund required.`,
+                    );
+                }
                 throw new ConflictException(
                     `Cannot confirm payment for reservation with status "${current.status}". Expected awaiting_payment.`,
                 );
             }
 
-            // Verify payment deadline
-            if (current.payment_deadline_at && new Date(current.payment_deadline_at) < new Date()) {
-                // Expired!
-                await manager.query(
-                    `UPDATE reservations SET status = 'cancelled_unpaid', updated_at = now() WHERE id = $1::uuid`,
-                    [current.id],
-                );
-                throw new ConflictException('Payment deadline has expired. Reservation has been cancelled.');
+            if (verifiedByStripe) {
+                const expectedCents =
+                    Math.round(Number(current.total_amount) * 100) +
+                    Math.round(Number(current.deposit_amount) * 100);
+                if (
+                    Number(paymentDetails?.amount_total) !== expectedCents ||
+                    String(paymentDetails?.currency).toLowerCase() !== 'eur'
+                ) {
+                    this.logger.error(
+                        `Stripe payment ${paymentIntentId} for ${current.reservation_number} does not match the amount due (${expectedCents} EUR cents).`,
+                    );
+                    throw new ConflictException('The paid amount does not match the amount due for this reservation.');
+                }
+            } else if (current.payment_deadline_at && new Date(current.payment_deadline_at) < new Date()) {
+                // Money already captured by Stripe is still accepted while the
+                // vehicle is held; the periodic monitor cancels overdue holds.
+                throw new ConflictException('Payment deadline has expired.');
             }
-
-            const paymentIntentId =
-                paymentDetails?.payment_intent ||
-                paymentDetails?.id ||
-                `pi_test_${current.reservation_number}_${randomBytes(6).toString('hex')}`;
 
             // Update reservation status to CONFIRMED
             await manager.query(
@@ -419,19 +492,35 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
             // Record rental payment into payments table
             await manager.query(
                 `INSERT INTO payments 
-                   (reservation_id, type, method, amount, currency, reference, recorded_by, notes)
-                 VALUES ($1::uuid, 'rental_payment', 'card', $2, 'EUR', $3, $4::uuid, 'Verified Stripe Checkout rental payment')
+                   (reservation_id, type, method, amount, currency, reference, recorded_by, notes, provider)
+                 VALUES ($1::uuid, 'rental_payment', 'card', $2, 'EUR', $3, $4::uuid, $5, 'stripe')
                  ON CONFLICT DO NOTHING`,
-                [current.id, current.total_amount, paymentIntentId, current.customer_id],
+                [
+                    current.id,
+                    current.total_amount,
+                    paymentIntentId,
+                    current.customer_id,
+                    verifiedByStripe
+                        ? 'Verified Stripe Checkout rental payment'
+                        : 'Test payment — rental (no card charged)',
+                ],
             );
 
             // Record security deposit payment into payments table
             await manager.query(
                 `INSERT INTO payments 
-                   (reservation_id, type, method, amount, currency, reference, recorded_by, notes)
-                 VALUES ($1::uuid, 'deposit_payment', 'card', $2, 'EUR', $3, $4::uuid, 'Verified Stripe Checkout refundable deposit hold')
+                   (reservation_id, type, method, amount, currency, reference, recorded_by, notes, provider)
+                 VALUES ($1::uuid, 'deposit_payment', 'card', $2, 'EUR', $3, $4::uuid, $5, 'stripe')
                  ON CONFLICT DO NOTHING`,
-                [current.id, current.deposit_amount, `${paymentIntentId}-deposit`, current.customer_id],
+                [
+                    current.id,
+                    current.deposit_amount,
+                    `${paymentIntentId}-deposit`,
+                    current.customer_id,
+                    verifiedByStripe
+                        ? 'Verified Stripe Checkout refundable deposit hold'
+                        : 'Test payment — refundable deposit hold (no card charged)',
+                ],
             );
 
             // Create or update security_deposits record
@@ -632,7 +721,7 @@ export class StripePaymentService implements OnModuleInit, OnModuleDestroy {
                 return { refundId: refund.id, paidOnline };
             } catch (err: any) {
                 this.logger.error(`Stripe refund failed: ${err.message}`);
-                throw new ConflictException(`Stripe refund failed: ${err.message}`);
+                throw new ConflictException('Stripe refused the refund. Check the payment in the Stripe dashboard.');
             }
         }
         return {

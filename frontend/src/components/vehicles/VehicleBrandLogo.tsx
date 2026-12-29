@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { useState } from 'react';
 import { resolveBrandLogoUrl } from '@/lib/vehicle-identity';
+import { canOptimizeImage } from '@/components/vehicles/VehicleThumbnail';
 import styles from './vehicle-identity.module.css';
 
 export type VehicleBrandLogoSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
@@ -89,7 +90,7 @@ export function VehicleBrandLogo({
           alt={safeName ? `${safeName} emblem` : 'Manufacturer logo'}
           width={px}
           height={px}
-          unoptimized
+          unoptimized={!canOptimizeImage(normalizedLogo)}
           loading="lazy"
           className={styles.brandLogoImg}
           onError={() => setFailedLogoUrl(normalizedLogo)}

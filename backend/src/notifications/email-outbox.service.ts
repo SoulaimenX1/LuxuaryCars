@@ -77,6 +77,8 @@ export class EmailOutboxService implements OnModuleInit, OnModuleDestroy {
     private readonly logger = new Logger(EmailOutboxService.name);
     private timer: ReturnType<typeof setInterval> | undefined;
     private running = false;
+    /** An email was queued during a batch: send it right after, not at the next scan. */
+    private runAgain = false;
     private schemaEnsured = false;
     private customTransport: EmailTransport | null = null;
 
@@ -359,6 +361,7 @@ export class EmailOutboxService implements OnModuleInit, OnModuleDestroy {
      */
     async processOutboxBatch(limit = 25): Promise<OutboxProcessResult> {
         if (this.running) {
+            this.runAgain = true;
             return { claimed: 0, sent: 0, retried: 0, failed: 0 };
         }
         this.running = true;
@@ -600,6 +603,12 @@ export class EmailOutboxService implements OnModuleInit, OnModuleDestroy {
             };
         } finally {
             this.running = false;
+            if (this.runAgain) {
+                this.runAgain = false;
+                void this.processOutboxBatch().catch((error) => {
+                    this.logger.warn(`Follow-up email batch failed: ${this.sanitizeError(error)}`);
+                });
+            }
         }
     }
 

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import argon2 from 'argon2';
 import type { Client } from 'pg';
 import request from 'supertest';
+import Stripe from 'stripe';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import dotenv from 'dotenv';
@@ -19,6 +20,9 @@ const TEST_DB = 'luxury_car_rental_stripe_lifecycle_itest';
 process.env.DB_DATABASE = TEST_DB;
 process.env.DEFAULT_RENTAL_AGENCY_CODE = 'BUD-STEST';
 process.env.NODE_ENV = 'test';
+const WEBHOOK_SECRET = 'whsec_itest_signing_secret';
+process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
+process.env.STRIPE_SECRET_KEY = '';
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
   process.env.JWT_SECRET = 'integration-test-secret-key-0123456789abcdef';
 }
@@ -109,7 +113,7 @@ describe('Stripe Booking Lifecycle & Webhook Verification (HTTP APIs)', () => {
     }).compile();
 
     console.log('[E2E-LIFECYCLE] Starting NestJS application...');
-    app = moduleRef.createNestApplication();
+    app = moduleRef.createNestApplication({ rawBody: true });
     await app.init();
 
     console.log('[E2E-LIFECYCLE] Authenticating test users...');
@@ -151,6 +155,16 @@ describe('Stripe Booking Lifecycle & Webhook Verification (HTTP APIs)', () => {
     const d = new Date(Date.now() + daysAhead * 86_400_000);
     d.setUTCHours(10, 0, 0, 0);
     return d.toISOString();
+  };
+
+  /** Post an event signed the way Stripe signs it. */
+  const postWebhook = (event: object, secret = WEBHOOK_SECRET) => {
+    const payload = JSON.stringify(event);
+    return request(app.getHttpServer())
+      .post('/finance/stripe/webhook')
+      .set('Content-Type', 'application/json')
+      .set('Stripe-Signature', Stripe.webhooks.generateTestHeaderString({ payload, secret }))
+      .send(payload);
   };
 
   let reservationNumber = '';
@@ -210,6 +224,19 @@ describe('Stripe Booking Lifecycle & Webhook Verification (HTTP APIs)', () => {
     expect(outbox.rows[0].subject).toContain('Payment Required');
   });
 
+  it('2a. Staff identifiers stay hidden from the customer and visible to the admin', async () => {
+    const read = (token: string) =>
+      request(app.getHttpServer())
+        .get(`/reservations/by-number/${encodeURIComponent(reservationNumber)}`)
+        .set('Authorization', `Bearer ${token}`);
+    const own = await read(tokens.customer);
+    expect(own.status).toBe(200);
+    expect(own.body).not.toHaveProperty('decidedBy');
+    expect(own.body).not.toHaveProperty('returnInspection');
+    expect((await read(tokens.admin)).body.decidedBy).toBe(ID.admin);
+    expect((await read(tokens.customer2)).status).toBe(404);
+  });
+
   it('2b. Handover attempt before payment verification must be rejected (409 Conflict)', async () => {
     // Regression check: Handover attempt before payment verification must be rejected (409 Conflict)
     const unpaidHandover = await request(app.getHttpServer())
@@ -242,10 +269,24 @@ describe('Stripe Booking Lifecycle & Webhook Verification (HTTP APIs)', () => {
       },
     };
 
-    // Send verified webhook
-    const res = await request(app.getHttpServer())
+    // Unsigned, wrongly signed, underpaid and unpaid events must not confirm the booking
+    const unsigned = await request(app.getHttpServer())
       .post('/finance/stripe/webhook')
       .send(webhookPayload);
+    expect(unsigned.status).toBe(400);
+    expect((await postWebhook(webhookPayload, 'whsec_forged')).status).toBe(400);
+    const underpaid = structuredClone(webhookPayload);
+    underpaid.data.object.amount_total = 100;
+    expect((await postWebhook(underpaid)).status).toBe(409);
+    const unpaid = structuredClone(webhookPayload);
+    unpaid.id = `${webhookEventId}_unpaid`;
+    unpaid.data.object.payment_status = 'unpaid';
+    expect((await postWebhook(unpaid)).body.status).toBe('payment_pending');
+    const before = await db.query('SELECT status FROM reservations WHERE reservation_number = $1', [reservationNumber]);
+    expect(before.rows[0].status).toBe('awaiting_payment');
+
+    // The same event id still works after the failed attempts
+    const res = await postWebhook(webhookPayload);
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('confirmed');
@@ -292,19 +333,18 @@ describe('Stripe Booking Lifecycle & Webhook Verification (HTTP APIs)', () => {
           id: `cs_duplicate`,
           client_reference_id: reservationNumber,
           payment_intent: paymentIntentId,
+          payment_status: 'paid',
+          amount_total: 1250000,
+          currency: 'eur',
         },
       },
     };
 
-    const first = await request(app.getHttpServer())
-      .post('/finance/stripe/webhook')
-      .send(webhookPayload);
+    const first = await postWebhook(webhookPayload);
     expect(first.status).toBe(200);
 
     // Second call with same event ID
-    const second = await request(app.getHttpServer())
-      .post('/finance/stripe/webhook')
-      .send(webhookPayload);
+    const second = await postWebhook(webhookPayload);
     expect(second.status).toBe(200);
     expect(second.body.status).toBe('duplicate_ignored');
 
@@ -432,9 +472,7 @@ describe('Stripe Booking Lifecycle & Webhook Verification (HTTP APIs)', () => {
         },
       },
     };
-    const webhookRes = await request(app.getHttpServer())
-      .post('/finance/stripe/webhook')
-      .send(webhookPayload);
+    const webhookRes = await postWebhook(webhookPayload);
     expect(webhookRes.status).toBe(200);
     expect(webhookRes.body.status).toBe('confirmed');
 

@@ -5,9 +5,14 @@ on:
     - cron: '30 2 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   backup:
-    if: ${{ vars.ENABLE_SCHEDULED_DB_BACKUP == 'true' }}
+    # The artifacts of a public repository can be downloaded by anyone: a customer
+    # database must never be stored there.
+    if: ${{ vars.ENABLE_SCHEDULED_DB_BACKUP == 'true' && github.event.repository.private == true }}
     runs-on: ubuntu-latest
     defaults:
       run:

@@ -1,11 +1,14 @@
 // One-shot database preparation, safe to run at every start:
 //   1. apply the pending TypeORM migrations;
 //   2. load the car catalogue, only into a completely empty database;
-//   3. create the first administrator, only when there is none.
+//   3. create the first administrator, only when there is none;
+//   4. give the API its own limited database account.
 import { readFile } from 'node:fs/promises';
 
 import argon2 from 'argon2';
+import { Client } from 'pg';
 
+import { secureDatabase } from '../scripts/secure-database.mjs';
 import { loadSecrets } from './secrets.mjs';
 
 // An existing PostgreSQL is used as it is: nothing is created or migrated.
@@ -53,6 +56,21 @@ try {
     console.log(`Created the administrator account: ${email}`);
     console.log('Password:            docker compose run --rm admin-password');
     console.log('First sign-in code:  docker compose run --rm admin-code');
+  }
+
+  const owner = new Client({
+    host: process.env.DB_HOST,
+    port: Number(process.env.DB_PORT ?? 5432),
+    user: process.env.DB_USERNAME,
+    password: process.env.DB_PASSWORD,
+    database: process.env.DB_DATABASE,
+  });
+  await owner.connect();
+  try {
+    const tables = await secureDatabase(owner, { role: 'luxury_app', password: process.env.DB_APP_PASSWORD });
+    console.log(`Limited database account ready, ${tables} tables protected.`);
+  } finally {
+    await owner.end();
   }
 } catch (error) {
   console.error('Database setup failed:', error);

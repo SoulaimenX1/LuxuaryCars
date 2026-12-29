@@ -19,6 +19,8 @@ COPY package.json ./
 COPY database ./database
 COPY scripts ./scripts
 COPY docker ./docker
+# Private inspection photos: a volume created here belongs to the API user.
+RUN mkdir -p /data/inspections && chown -R node:node /data && chmod 700 /data/inspections
 USER node
 EXPOSE 3001
 HEALTHCHECK --interval=10s --timeout=5s --start-period=40s --retries=6 \

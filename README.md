@@ -88,7 +88,7 @@ cd backend
 npm ci
 cp .env.example .env
 npm run migration:run
-node scripts/create-admin.mjs
+node scripts/create-admin.mjs <email> "<password, 12 characters or more>"
 npm run start:dev
 
 # 2. Frontend Web App (http://localhost:3000)

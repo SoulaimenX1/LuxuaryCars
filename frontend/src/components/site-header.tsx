@@ -95,7 +95,7 @@ export default function SiteHeader({
     const isCustomer = user?.role === 'customer';
 
     return (
-        <header className={styles.header}>
+        <header className={`${styles.header} ${isCustomer ? styles.customerHeader : ''}`}>
             <div className={styles.headerInner}>
 
                 <Link

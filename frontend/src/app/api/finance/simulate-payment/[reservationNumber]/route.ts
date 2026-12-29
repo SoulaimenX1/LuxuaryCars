@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { buildApiUrl } from '@/lib/api';
 
 export async function POST(
-  request: Request,
+  _request: Request,
   { params }: { params: Promise<{ reservationNumber: string }> },
 ) {
   const { reservationNumber } = await params;
@@ -13,24 +13,18 @@ export async function POST(
   }
 
   try {
-    const body = await request.json().catch(() => ({}));
     const response = await fetch(
-      buildApiUrl(`/finance/stripe/confirm-card-payment/${encodeURIComponent(reservationNumber)}`),
+      buildApiUrl(`/finance/stripe/simulate-payment/${encodeURIComponent(reservationNumber)}`),
       {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(body),
+        headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
       },
     );
 
     const data = await response.json();
     return NextResponse.json(data, { status: response.status });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Card payment processing failed';
-    return NextResponse.json({ message }, { status: 502 });
+  } catch {
+    return NextResponse.json({ message: 'Payment service unavailable' }, { status: 502 });
   }
 }

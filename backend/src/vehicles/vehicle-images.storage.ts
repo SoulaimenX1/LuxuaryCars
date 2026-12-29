@@ -20,6 +20,8 @@
 // d'environnement VEHICLE_IMAGES_DIR.
 // ==========================================================
 
+import { BadRequestException } from '@nestjs/common';
+
 import {
     mkdir,
     unlink,
@@ -29,7 +31,6 @@ import {
 import {
     basename,
     dirname,
-    extname,
     join,
     resolve,
 } from 'node:path';
@@ -121,25 +122,23 @@ export function isAllowedImageMime(
     );
 }
 
-// Déterminer l'extension à partir du type MIME, avec repli
-// sur le nom d'origine du fichier.
+// Déterminer l'extension à partir du contenu réel du fichier :
+// le type annoncé par le navigateur peut être falsifié.
 export function extensionForImage(
     file: UploadedImageFile,
 ): string {
-    const fromMime =
-        MIME_EXTENSIONS[file.mimetype.toLowerCase()];
+    const b = file.buffer;
 
-    if (fromMime) {
-        return fromMime;
-    }
+    if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return '.jpg';
+    if (b.subarray(0, 8).toString('latin1') === '\x89PNG\r\n\x1a\n') return '.png';
+    if (
+        b.toString('latin1', 0, 4) === 'RIFF' &&
+        b.toString('latin1', 8, 12) === 'WEBP'
+    ) return '.webp';
 
-    const fromName = extname(
-        file.originalname,
-    ).toLowerCase();
-
-    return /^\.[a-z0-9]{2,5}$/.test(fromName)
-        ? fromName
-        : '.img';
+    throw new BadRequestException(
+        'This file is not a valid JPEG, PNG or WebP image',
+    );
 }
 
 // Transformer une immatriculation en nom de fichier sûr.
@@ -164,14 +163,13 @@ export async function storeVehicleMedia(
     file: UploadedImageFile,
     plate: string,
 ): Promise<string> {
+    const extension = extensionForImage(file);
     const directory = vehicleImagesDir();
 
     // Créer le dossier s'il n'existe pas encore.
     await mkdir(directory, {
         recursive: true,
     });
-
-    const extension = extensionForImage(file);
 
     const filename = `${slugifyPlate(
         plate,

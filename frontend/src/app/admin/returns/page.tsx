@@ -144,7 +144,7 @@ export default function AdminReturnsPage() {
 
   const [target, setTarget] = useState<Reservation | null>(null);
   const [mode, setMode] = useState<'full' | 'partial' | 'zero'>('full');
-  const [damageAmount, setDamageAmount] = useState('0');
+  const [damageAmount, setDamageAmount] = useState('');
   const [damageReason, setDamageReason] = useState('');
   const [evidenceNotes, setEvidenceNotes] = useState('');
   const [excessDamage, setExcessDamage] = useState('0');
@@ -284,7 +284,7 @@ export default function AdminReturnsPage() {
   const applySettlementTarget = useCallback((r: Reservation) => {
     setTarget(r);
     setMode('full');
-    setDamageAmount('0');
+    setDamageAmount('');
     setDamageReason('');
     setEvidenceNotes('');
     setExcessDamage('0');

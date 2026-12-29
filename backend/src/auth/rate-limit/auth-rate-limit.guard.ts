@@ -21,6 +21,7 @@ import {
   AUTH_RATE_LIMIT_OPTIONS,
   AUTH_RATE_LIMIT_SCOPE_KEY,
   DEFAULT_AUTH_RATE_LIMIT_OPTIONS,
+  authRateLimitOptionsFromEnv,
 } from './auth-rate-limit.options.js';
 
 import type {
@@ -124,7 +125,7 @@ export function isTrustedProxyPeer(ip: string): boolean {
 
 export function resolveSafeClientIp(
   request: GuardedRequest | undefined,
-  trustProxy = false,
+  trustProxy = authRateLimitOptionsFromEnv().trustProxy,
 ): string {
   if (!request) {
     return 'unknown';
@@ -350,6 +351,16 @@ export class AuthRateLimitGuard implements CanActivate {
               DEFAULT_AUTH_RATE_LIMIT_OPTIONS.passwordResetRequestMaxPerAccount,
           });
         }
+        break;
+      }
+
+      case 'passkey': {
+        checks.push({
+          key: `passkey:ip:${ip}`,
+          limit:
+            this.options.passkeyMaxPerIp ??
+            DEFAULT_AUTH_RATE_LIMIT_OPTIONS.passkeyMaxPerIp,
+        });
         break;
       }
 

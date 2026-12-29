@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { canOptimizeImage } from '@/components/vehicles/VehicleThumbnail';
 import styles from './fleet-brands-strip.module.css';
 
 export interface FleetBrandItem {
@@ -80,7 +81,7 @@ export function FleetBrandsStrip({
                 alt={brand.name}
                 width={90}
                 height={36}
-                unoptimized
+                unoptimized={!canOptimizeImage(brand.logoUrl)}
                 className={styles.brandLogoImg}
                 loading="eager"
                 onError={() =>
@@ -109,7 +110,7 @@ export function FleetBrandsStrip({
                 alt={brand.name}
                 width={90}
                 height={36}
-                unoptimized
+                unoptimized={!canOptimizeImage(brand.logoUrl)}
                 className={styles.brandLogoImg}
                 loading="eager"
                 onError={() =>

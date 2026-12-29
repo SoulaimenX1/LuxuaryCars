@@ -3,24 +3,12 @@
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { AdminSelect, type AdminSelectOption } from '@/components/admin-controls';
 import { Price } from '@/components/currency-provider';
 import { VehicleBrandLogo } from '@/components/vehicles/VehicleBrandLogo';
 import { VehicleThumbnail } from '@/components/vehicles/VehicleThumbnail';
 import { readApiError } from '@/lib/error-messages';
 import styles from './payment-detail.module.css';
 import { loginUrl } from '@/lib/deep-links';
-
-const BILLING_COUNTRY_OPTIONS: AdminSelectOption[] = [
-  { value: 'FR', label: 'France' },
-  { value: 'HU', label: 'Hungary' },
-  { value: 'MC', label: 'Monaco' },
-  { value: 'CH', label: 'Switzerland' },
-  { value: 'DE', label: 'Germany' },
-  { value: 'GB', label: 'United Kingdom' },
-  { value: 'US', label: 'United States' },
-  { value: 'AE', label: 'United Arab Emirates' },
-];
 
 interface PaymentItem {
   id: string;
@@ -86,6 +74,8 @@ interface FinancialSummary {
   outstandingEur: string;
   paymentStatus: string;
   refundedEur: string;
+  /** What the server accepts: Stripe, a test without any charge, or nothing. */
+  cardPayment?: 'stripe' | 'test' | 'unavailable';
 }
 
 function formatDateTime(iso: string | undefined | null): string {
@@ -132,14 +122,6 @@ export default function ReservationPaymentDetailPage() {
   const [selectedMethod, setSelectedMethod] = useState<'card' | 'agency'>('card');
   const [preferCardOverride, setPreferCardOverride] = useState(false);
 
-  // Card Form State
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvc, setCardCvc] = useState('');
-  const [cardholderName, setCardholderName] = useState('');
-  const [billingCountry, setBillingCountry] = useState('FR');
-  const [billingZip, setBillingZip] = useState('75008');
-
   // Agency Form State
   const selectedAgency = 'Agency Counter';
   const [agencyNotes, setAgencyNotes] = useState('');
@@ -172,9 +154,7 @@ export default function ReservationPaymentDetailPage() {
       }
       const data: FinancialSummary = await res.json();
       setSummary(data);
-      if (data.reservation?.customerName) {
-        setCardholderName((prev) => prev || data.reservation.customerName);
-      }
+      if (data.cardPayment === 'unavailable') setSelectedMethod('agency');
     } catch (err: unknown) {
       const msg =
         err instanceof Error
@@ -193,83 +173,34 @@ export default function ReservationPaymentDetailPage() {
     void run();
   }, [loadData]);
 
-  // Quick fill test card
-  const handleQuickFillTestCard = () => {
-    setCardNumber('4242 4242 4242 4242');
-    setCardExpiry('12/28');
-    setCardCvc('888');
-    setCardholderName(summary?.reservation?.customerName || 'Luxury Client');
-    setBillingCountry('FR');
-    setBillingZip('75008');
-  };
+  // After Stripe redirects back, wait for its signed message to confirm the booking.
+  const isWaitingForStripe =
+    Boolean(successParam) && summary?.reservation.status === 'awaiting_payment';
+  useEffect(() => {
+    if (!isWaitingForStripe) return;
+    const timer = setInterval(() => void loadData(), 4000);
+    return () => clearInterval(timer);
+  }, [isWaitingForStripe, loadData]);
 
-  // Card format helpers
-  const handleCardNumberChange = (val: string) => {
-    const clean = val.replace(/\D/g, '').slice(0, 16);
-    const parts = clean.match(/.{1,4}/g);
-    setCardNumber(parts ? parts.join(' ') : clean);
-  };
-
-  const handleExpiryChange = (val: string) => {
-    const clean = val.replace(/\D/g, '').slice(0, 4);
-    if (clean.length > 2) {
-      setCardExpiry(`${clean.slice(0, 2)}/${clean.slice(2)}`);
-    } else {
-      setCardExpiry(clean);
-    }
-  };
-
-  // Process Card Payment
-  const handlePayCard = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Test payment, refused by the server in production: no card is involved.
+  const handleSimulatePayment = async () => {
     if (!reservationNumber || paying) return;
-
-    const rawCardNumber = cardNumber.replace(/\s+/g, '');
-    if (rawCardNumber.length < 16) {
-      setError('Please enter a valid 16-digit card number.');
-      return;
-    }
-    if (!cardExpiry.includes('/') || cardExpiry.length < 5) {
-      setError('Please enter an expiration date in MM/YY format.');
-      return;
-    }
-    if (cardCvc.length < 3) {
-      setError('Please enter a valid CVC code.');
-      return;
-    }
-    if (!cardholderName.trim()) {
-      setError('Please enter the cardholder name.');
-      return;
-    }
-
     setPaying(true);
     setError('');
     setSuccessMsg('');
-
     try {
-      const res = await fetch(`/api/finance/confirm-card-payment/${encodeURIComponent(reservationNumber)}`, {
+      const res = await fetch(`/api/finance/simulate-payment/${encodeURIComponent(reservationNumber)}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          cardNumber: rawCardNumber,
-          cardExpiry,
-          cardCvc,
-          cardholderName: cardholderName.trim(),
-          billingCountry,
-          billingZip,
-        }),
       });
-
-      const data = await res.json();
       if (!res.ok) {
-        throw new Error(data?.message || 'Payment confirmation failed.');
+        const parsed = await readApiError(res, 'Payment confirmation failed.');
+        throw new Error(parsed.message);
       }
-
-      setSuccessMsg('Payment confirmed successfully! Your luxury booking is now locked in.');
+      setSuccessMsg('Test payment recorded. Your booking is confirmed.');
       await loadData();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Payment error occurred';
-      setError(msg);
+      setError(err instanceof Error ? err.message : 'Payment error occurred');
     } finally {
       setPaying(false);
     }
@@ -318,7 +249,7 @@ export default function ReservationPaymentDetailPage() {
     }
   };
 
-  // Fallback: Redirect to Stripe Hosted Checkout
+  // Redirect to Stripe Hosted Checkout
   const handleStripeCheckoutRedirect = async () => {
     if (!reservationNumber || paying) return;
     setPaying(true);
@@ -384,6 +315,7 @@ export default function ReservationPaymentDetailPage() {
   // Agency payment state
   const isAgencyRequested = r.agencyPaymentStatus === 'agency_payment_requested';
   const isAgencyRejected = r.agencyPaymentStatus === 'agency_payment_rejected' || r.agencyPaymentStatus === 'rejected';
+  const cardPayment = summary.cardPayment ?? 'unavailable';
   const showAgencyPendingOnly = isAgencyRequested && !preferCardOverride;
 
   return (
@@ -394,9 +326,15 @@ export default function ReservationPaymentDetailPage() {
         </Link>
 
         {/* Feedback banners */}
-        {successParam && (
+        {successParam && isConfirmed && (
           <div className={styles.bannerSuccess}>
-            ✓ <strong>Stripe Checkout Verified!</strong> Your payment has been received and your booking is confirmed.
+            ✓ <strong>Payment received.</strong> Your booking is confirmed.
+          </div>
+        )}
+
+        {successParam && isAwaiting && (
+          <div className={styles.bannerWarning} role="status">
+            <strong>Confirming your payment…</strong> This page updates as soon as Stripe confirms it.
           </div>
         )}
 
@@ -581,11 +519,14 @@ export default function ReservationPaymentDetailPage() {
                     className={`${styles.methodCard} ${selectedMethod === 'card' ? styles.methodCardActive : ''}`}
                     onClick={() => setSelectedMethod('card')}
                     aria-pressed={selectedMethod === 'card'}
+                    disabled={cardPayment === 'unavailable'}
                   >
-                    <span className={styles.methodBadge}>OPTION A — RECOMMENDED</span>
+                    <span className={styles.methodBadge}>{cardPayment === 'unavailable' ? 'NOT AVAILABLE NOW' : 'OPTION A — RECOMMENDED'}</span>
                     <h3 className={styles.methodTitle}>Pay Online by Card</h3>
                     <p className={styles.methodDesc}>
-                      Instant confirmation via 256-bit encrypted luxury payment form. Test mode enabled.
+                      {cardPayment === 'unavailable'
+                        ? 'Online card payment is not open yet. Please pay at our agency.'
+                        : 'Pay on Stripe’s secure page. Your booking is confirmed once the payment is received.'}
                     </p>
                   </button>
 
@@ -603,153 +544,44 @@ export default function ReservationPaymentDetailPage() {
                   </button>
                 </div>
 
-                {/* OPTION A: EMBEDDED CARD PAYMENT FORM */}
-                {selectedMethod === 'card' && (
+                {/* OPTION A: STRIPE CHECKOUT. Card details never reach this site. */}
+                {selectedMethod === 'card' && cardPayment !== 'unavailable' && (
                   <div className={styles.formPanel}>
                     <div className={styles.panelHeader}>
                       <div>
                         <h3 className={styles.panelTitle}>Credit &amp; Debit Card</h3>
                         <p className={styles.panelHint}>
-                          Real Stripe Test Mode integration with instant booking confirmation.
+                          {cardPayment === 'stripe'
+                            ? 'You will enter your card details on Stripe, then return here.'
+                            : 'Test mode: no card is needed and nothing is charged.'}
                         </p>
                       </div>
-                      <span className={styles.secureBadge}>🔒 256-BIT ENCRYPTED</span>
-                    </div>
-
-                    {/* Quick-fill bar for seamless testing */}
-                    <div className={styles.quickFillBar}>
-                      <span className={styles.quickFillLabel}>
-                        <strong>Stripe Test Mode</strong>: Click to fill standard test credentials
+                      <span className={styles.secureBadge}>
+                        {cardPayment === 'stripe' ? '🔒 SECURED BY STRIPE' : 'TEST MODE'}
                       </span>
-                      <button
-                        type="button"
-                        className={styles.quickFillBtn}
-                        onClick={handleQuickFillTestCard}
-                      >
-                        ⚡ Fill Test Card (4242)
-                      </button>
                     </div>
-
-                    <form onSubmit={handlePayCard} className={styles.cardForm}>
-                      <div className={styles.fieldGroup}>
-                        <label className={styles.fieldLabel} htmlFor="cardholderName">
-                          Cardholder Full Name
-                        </label>
-                        <input
-                          id="cardholderName"
-                          type="text"
-                          className={styles.input}
-                          placeholder="e.g. Jean Dupont"
-                          value={cardholderName}
-                          onChange={(e) => setCardholderName(e.target.value)}
-                          required
-                        />
-                      </div>
-
-                      <div className={styles.fieldGroup}>
-                        <label className={styles.fieldLabel} htmlFor="cardNumber">
-                          Card Number
-                        </label>
-                        <input
-                          id="cardNumber"
-                          type="text"
-                          className={styles.input}
-                          placeholder="4242 4242 4242 4242"
-                          maxLength={19}
-                          value={cardNumber}
-                          onChange={(e) => handleCardNumberChange(e.target.value)}
-                          required
-                        />
-                      </div>
-
-                      <div className={styles.row2}>
-                        <div className={styles.fieldGroup}>
-                          <label className={styles.fieldLabel} htmlFor="cardExpiry">
-                            Expires (MM/YY)
-                          </label>
-                          <input
-                            id="cardExpiry"
-                            type="text"
-                            className={styles.input}
-                            placeholder="12/28"
-                            maxLength={5}
-                            value={cardExpiry}
-                            onChange={(e) => handleExpiryChange(e.target.value)}
-                            required
-                          />
-                        </div>
-
-                        <div className={styles.fieldGroup}>
-                          <label className={styles.fieldLabel} htmlFor="cardCvc">
-                            CVC / Security Code
-                          </label>
-                          <input
-                            id="cardCvc"
-                            type="password"
-                            className={styles.input}
-                            placeholder="•••"
-                            maxLength={4}
-                            value={cardCvc}
-                            onChange={(e) => setCardCvc(e.target.value.replace(/\D/g, ''))}
-                            required
-                          />
-                        </div>
-                      </div>
-
-                      <div className={styles.row2}>
-                        <div className={styles.fieldGroup}>
-                          <label className={styles.fieldLabel} htmlFor="billingCountry">
-                            Country / Region
-                          </label>
-                          <AdminSelect
-                            id="billingCountry"
-                            ariaLabel="Country or Region"
-                            value={billingCountry}
-                            options={BILLING_COUNTRY_OPTIONS}
-                            onChange={setBillingCountry}
-                          />
-                        </div>
-
-                        <div className={styles.fieldGroup}>
-                          <label className={styles.fieldLabel} htmlFor="billingZip">
-                            Postal Code
-                          </label>
-                          <input
-                            id="billingZip"
-                            type="text"
-                            className={styles.input}
-                            placeholder="75008"
-                            value={billingZip}
-                            onChange={(e) => setBillingZip(e.target.value)}
-                          />
-                        </div>
-                      </div>
-
-                      <button
-                        type="submit"
-                        className={styles.payButton}
-                        disabled={paying || countdown?.isExpired}
-                      >
-                        {paying ? (
-                          'Authorizing & Settling...'
-                        ) : (
-                          <>
-                            Authorize &amp; Pay <Price value={totalDue} /> →
-                          </>
-                        )}
-                      </button>
-
-                      <div className={styles.centeredActionRow}>
-                        <button
-                          type="button"
-                          className={styles.secondaryAction}
-                          onClick={() => void handleStripeCheckoutRedirect()}
-                          disabled={paying}
-                        >
-                          Or Pay via Stripe Hosted Checkout Page →
-                        </button>
-                      </div>
-                    </form>
+                    <button
+                      type="button"
+                      className={styles.payButton}
+                      onClick={() =>
+                        void (cardPayment === 'stripe'
+                          ? handleStripeCheckoutRedirect()
+                          : handleSimulatePayment())
+                      }
+                      disabled={paying || isWaitingForStripe || countdown?.isExpired}
+                    >
+                      {paying ? (
+                        'One moment…'
+                      ) : cardPayment === 'stripe' ? (
+                        <>
+                          Pay <Price value={totalDue} /> with Stripe →
+                        </>
+                      ) : (
+                        <>
+                          Simulate payment of <Price value={totalDue} /> →
+                        </>
+                      )}
+                    </button>
                   </div>
                 )}
 
@@ -882,7 +714,7 @@ export default function ReservationPaymentDetailPage() {
                 </div>
 
                 <div className={styles.totalRow}>
-                  <span className={styles.totalLabel}>Total Due</span>
+                  <span className={styles.totalLabel}>{isConfirmed ? 'Total paid' : 'Total due'}</span>
                   <span className={styles.totalValue}>
                     <Price value={totalDue} />
                   </span>

@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import { useToast } from '@/components/toast';
-import { PasskeyManager } from '@/components/passkeys/PasskeyManager';
 import { readApiError as parseApiError } from '@/lib/error-messages';
 import { listCountries } from '@/lib/countries';
 import { EmailVerificationNotice } from '@/components/email-verification-notice';
@@ -702,10 +701,6 @@ export default function CustomerProfilePage() {
 
                     </form>
                 )}
-
-                <div className={styles.passkeySection}>
-                    <PasskeyManager variant="customer" />
-                </div>
 
                 {/* ERREUR LORS DU CHARGEMENT */}
 

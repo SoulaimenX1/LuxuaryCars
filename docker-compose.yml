@@ -34,7 +34,6 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-}
       JWT_SECRET: ${JWT_SECRET:-}
       EMAIL_OUTBOX_ENCRYPTION_KEY: ${EMAIL_OUTBOX_ENCRYPTION_KEY:-}
-      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     volumes:
       - secrets:/run/app-secrets
@@ -165,12 +164,17 @@ services:
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       VEHICLE_IMAGES_DIR: /media/vehicles
       BRAND_LOGOS_DIR: /media/brands
+      INSPECTION_IMAGES_DIR: /data/inspections
+      # Visitors come through the site, which forwards their address.
+      AUTH_TRUST_PROXY: "true"
+      ENABLE_MANDATORY_ADMIN_MFA: ${ENABLE_MANDATORY_ADMIN_MFA:-true}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-3001}:3001"
     volumes:
       - secrets:/run/app-secrets:ro
       - ${PC_VEHICLE_PHOTOS:-vehicle_photos}:/media/vehicles
       - ${PC_BRAND_LOGOS:-brand_logos}:/media/brands
+      - inspection_photos:/data/inspections
     depends_on:
       db: { condition: service_healthy }
       setup: { condition: service_completed_successfully }
@@ -187,7 +191,8 @@ services:
       API_URL: http://backend:3001
       MEDIA_ROOT: /media
     ports:
-      - "${FRONTEND_PORT:-3000}:3000"
+      # This computer only: visitors from outside go through HTTPS below.
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
     volumes:
       - ${PC_VEHICLE_PHOTOS:-vehicle_photos}:/media/vehicles:ro
       - ${PC_BRAND_LOGOS:-brand_logos}:/media/brands:ro
@@ -195,8 +200,28 @@ services:
       backend: { condition: service_healthy }
     logging: *logging
 
+  # Public site: docker compose --profile https up -d --build
+  # Needs SITE_DOMAIN and PUBLIC_URL in .env, and ports 80 and 443 open.
+  https:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      frontend: { condition: service_healthy }
+    logging: *logging
+
 volumes:
   db_data:
+  inspection_photos:
+  caddy_data:
   secrets:
   vehicle_photos:
   brand_logos:

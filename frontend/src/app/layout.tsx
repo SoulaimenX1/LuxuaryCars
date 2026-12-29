@@ -2,6 +2,8 @@ import type {
   Metadata,
 } from 'next';
 
+import { headers } from 'next/headers';
+
 import SiteChrome from '@/components/site-chrome';
 import { CurrencyProvider } from '@/components/currency-provider';
 import { ConfirmProvider } from '@/components/confirm-dialog';
@@ -110,10 +112,12 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [initialUser, siteSettings] = await Promise.all([
+  const [initialUser, siteSettings, requestHeaders] = await Promise.all([
     getServerSessionUser(),
     getSiteSettings(),
+    headers(),
   ]);
+  const nonce = requestHeaders.get('x-nonce') ?? undefined;
 
   return (
     <html
@@ -126,16 +130,17 @@ export default async function RootLayout({
         {/* Applique le thème enregistré avant la peinture du
             contenu, et protège contre les attributs injectés par les extensions (ex: bis_skin_checked). */}
         <script
+          nonce={nonce}
+          suppressHydrationWarning
           dangerouslySetInnerHTML={{
             __html: `(function(){
+              // Light by default; dark only when the visitor chose it.
+              var t = 'light';
               try {
                 var urlParams = new URLSearchParams(window.location.search);
-                var t = urlParams.get('theme') || localStorage.getItem('luxury-theme');
-                if (t !== 'dark' && t !== 'light') {
-                  t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-                }
-                document.documentElement.setAttribute('data-theme', t);
+                if ((urlParams.get('theme') || localStorage.getItem('luxury-theme-choice')) === 'dark') t = 'dark';
               } catch(e) {}
+              document.documentElement.setAttribute('data-theme', t);
 
               try {
                 var cleanBis = function() {

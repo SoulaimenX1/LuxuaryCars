@@ -7,6 +7,7 @@ import {
     type ReactNode,
 } from 'react';
 
+import { rememberPage } from '@/lib/last-page';
 import type { SessionUser } from '@/lib/server-auth';
 import SiteFooter from './site-footer';
 import SiteHeader from './site-header';
@@ -66,6 +67,10 @@ export default function SiteChrome({
 }) {
     const pathname = usePathname();
     const [user, setUser] = useState<SessionUser | null>(initialUser);
+
+    useEffect(() => {
+        rememberPage();
+    }, [pathname]);
 
     useEffect(() => {
         let active = true;

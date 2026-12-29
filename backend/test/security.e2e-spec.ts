@@ -974,15 +974,13 @@ describe('Sécurité HTTP (PostgreSQL réel + NestJS)', () => {
       .post('/auth/passkeys/register/options')
       .expect(401);
 
-    // 2. Authenticated customer can request registration options
-    const regOptionsRes = await request(app.getHttpServer())
+    // 2. Customers cannot register a passkey: they use their password or Google
+    // (the password reset above ended the first session, so sign in again)
+    const customerSession = await login(EMAIL.customerB, CUSTOMER_PASSWORD);
+    await request(app.getHttpServer())
       .post('/auth/passkeys/register/options')
-      .set('Authorization', `Bearer ${customerAToken}`)
-      .expect(200);
-
-    expect(regOptionsRes.body).toHaveProperty('challenge');
-    expect(regOptionsRes.body.rp.id).toBe('localhost');
-    expect(regOptionsRes.body.authenticatorSelection?.userVerification).toBe('required');
+      .set('Authorization', `Bearer ${customerSession}`)
+      .expect(403);
 
     // 3. Public authentication options generation
     const authOptionsRes = await request(app.getHttpServer())
@@ -1015,7 +1013,7 @@ describe('Sécurité HTTP (PostgreSQL réel + NestJS)', () => {
     // 5. Authenticated customer can query their registered passkeys
     const passkeysListRes = await request(app.getHttpServer())
       .get('/auth/passkeys')
-      .set('Authorization', `Bearer ${customerAToken}`)
+      .set('Authorization', `Bearer ${customerSession}`)
       .expect(200);
 
     expect(Array.isArray(passkeysListRes.body)).toBe(true);

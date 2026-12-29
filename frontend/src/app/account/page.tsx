@@ -437,7 +437,11 @@ export default function AccountPage() {
                         ? '1 Held'
                         : upcomingReservation && upcomingReservation.status === 'awaiting_payment'
                         ? '1 Due'
-                        : 'Active'}
+                        : upcomingReservation?.status === 'active_rental' || upcomingReservation?.status === 'converted'
+                        ? 'On the road'
+                        : upcomingReservation?.status === 'pending'
+                        ? 'In review'
+                        : 'None open'}
                     </span>
                     <span className={styles.hubStatLabel}>Primary Status</span>
                   </div>

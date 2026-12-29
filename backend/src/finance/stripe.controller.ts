@@ -11,7 +11,9 @@ import {
     Post,
     Req,
     UseGuards,
+    type RawBodyRequest,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { DataSource } from 'typeorm';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { MfaGuard } from '../auth/guards/mfa.guard.js';
@@ -19,6 +21,8 @@ import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { RequireMfa } from '../auth/decorators/require-mfa.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { UserRole } from '../users/entities/user.entity.js';
+import { HandoverDto, ReturnRefundDto } from './dto/stripe-admin.dto.js';
+import { testPaymentsEnabled } from './test-payments.js';
 import { StripePaymentService } from './stripe-payment.service.js';
 import { Reservation, ReservationStatus } from '../reservations/entities/reservation.entity.js';
 import { ReservationAutoArchiveService } from '../reservations/reservation-auto-archive.service.js';
@@ -120,91 +124,10 @@ export class StripeController {
     @Post('webhook')
     @HttpCode(HttpStatus.OK)
     async handleWebhook(
-        @Body() body: any,
+        @Req() req: RawBodyRequest<Request>,
         @Headers('stripe-signature') signature?: string,
     ) {
-        return this.stripeService.handleWebhookEvent(body, signature);
-    }
-
-    /**
-     * Customer endpoint: Embedded card payment confirmation
-     */
-    @Post('confirm-card-payment/:reservationNumber')
-    @UseGuards(JwtAuthGuard)
-    async confirmCardPayment(
-        @Param('reservationNumber') reservationNumber: string,
-        @Body() body: { cardholderName?: string; last4?: string; brand?: string; paymentMethodId?: string } = {},
-        @Req() req: AuthorizedRequest,
-    ) {
-        const num = reservationNumber.trim().toUpperCase();
-        const rows = await this.dataSource.query(
-            `SELECT id, customer_id, status, payment_deadline_at FROM reservations WHERE reservation_number = $1`,
-            [num],
-        );
-        if (!rows[0]) throw new BadRequestException('Reservation not found');
-        const res = rows[0];
-
-        // Customer permission check
-        if (req.user.role !== UserRole.ADMIN && res.customer_id !== req.user.id) {
-            throw new BadRequestException('Access denied');
-        }
-
-        if (res.status === ReservationStatus.CONFIRMED) {
-            return {
-                success: true,
-                status: 'confirmed',
-                reservationNumber: num,
-                message: 'Reservation is already confirmed and paid.',
-            };
-        }
-
-        if (res.status !== ReservationStatus.AWAITING_PAYMENT) {
-            throw new BadRequestException(
-                `Payment cannot be confirmed. Reservation status is "${res.status}". Expected awaiting_payment.`,
-            );
-        }
-
-        // Deadline check
-        if (res.payment_deadline_at && new Date(res.payment_deadline_at) < new Date()) {
-            await this.dataSource.query(
-                `UPDATE reservations SET status = 'cancelled_unpaid', updated_at = now() WHERE id = $1::uuid`,
-                [res.id],
-            );
-            await this.autoArchive?.tryAutoArchiveReservation(res.id, {
-                source: 'card_confirm_deadline_expired',
-                reason: 'Payment deadline expired when confirming card payment.',
-                respectManualRestore: false,
-            });
-            throw new BadRequestException('Payment deadline has expired. This reservation is cancelled.');
-        }
-
-        const last4 = body.last4 || '4242';
-        const brand = body.brand || 'Visa';
-        const cardholder = body.cardholderName?.trim() || 'Valued Guest';
-        const piId = `pi_test_${num}_${Date.now()}`;
-
-        const confirmed = await this.stripeService.confirmPaidReservation(
-            res.id,
-            num,
-            {
-                id: `cs_embed_${Date.now()}`,
-                payment_intent: piId,
-                payment_method_details: {
-                    card: { brand, last4 },
-                    billing_details: { name: cardholder },
-                },
-            },
-        );
-
-        return {
-            success: true,
-            status: confirmed.status,
-            paidAt: confirmed.paidAt,
-            reservationNumber: confirmed.reservationNumber,
-            cardBrand: brand,
-            last4,
-            message: `Card ending in ${last4} processed successfully. Booking confirmed.`,
-        };
+        return this.stripeService.handleWebhookEvent(req.rawBody, signature);
     }
 
     /**
@@ -217,8 +140,7 @@ export class StripeController {
         @Req() req: AuthorizedRequest,
     ) {
         // Strict environment gating: Simulator is strictly disabled in production or live mode
-        const isLive = process.env.NODE_ENV === 'production' || process.env.STRIPE_SECRET_KEY?.startsWith('sk_live_');
-        if (isLive) {
+        if (!testPaymentsEnabled()) {
             throw new ForbiddenException(
                 'Payment simulator is strictly disabled in production environments. Payments must be verified through official Stripe Checkout webhooks.',
             );
@@ -264,7 +186,7 @@ export class StripeController {
     @RequireMfa()
     async performHandover(
         @Param('reservationNumber') reservationNumber: string,
-        @Body() body: { notes?: string; conditionNotes?: string; mileageKm?: number; fuelLevelPct?: number } = {},
+        @Body() body: HandoverDto = {},
         @Req() req: AuthorizedRequest,
     ) {
         const updated = await this.stripeService.performHandover(
@@ -292,15 +214,7 @@ export class StripeController {
     @RequireMfa()
     async returnAndRefund(
         @Param('reservationNumber') reservationNumber: string,
-        @Body()
-        body: {
-            refundAmount: number;
-            retainedAmount: number;
-            reason?: string;
-            evidenceNotes?: string;
-            excessDamageAmount?: number;
-            inspectionDetails?: Record<string, any>;
-        },
+        @Body() body: ReturnRefundDto,
         @Req() req: AuthorizedRequest,
     ) {
         const result = await this.stripeService.processReturnAndRefund(

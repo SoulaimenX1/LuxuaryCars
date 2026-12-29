@@ -87,14 +87,6 @@ function ForgotPasswordContent() {
     return (
         <main className={styles.page}>
             <section className={styles.visualSection}>
-                <Link href="/" className={styles.logo}>
-                    <span className={styles.logoMark}>L</span>
-                    <span className={styles.logoText}>
-                        <strong>LUXURY</strong>
-                        <span>CAR RENTAL</span>
-                    </span>
-                </Link>
-
                 <div className={styles.visualContent}>
                     <span className={styles.visualLabel}>
                         ACCOUNT SECURITY

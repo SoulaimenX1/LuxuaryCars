@@ -50,6 +50,20 @@ interface AuthenticatedRequest {
   };
 }
 
+/** What the owner may see: staff identifiers and internal inspection data stay private. */
+function forCustomer<T extends object>(reservation: T) {
+  const {
+    decidedBy: _decidedBy,
+    handoverBy: _handoverBy,
+    returnConfirmedBy: _returnConfirmedBy,
+    archivedBy: _archivedBy,
+    handoverInspection: _handoverInspection,
+    returnInspection: _returnInspection,
+    ...visible
+  } = reservation as T & Record<string, unknown>;
+  return visible;
+}
+
 @Controller('reservations')
 export class ReservationsController {
   constructor(
@@ -82,7 +96,7 @@ export class ReservationsController {
     // Créer sa réservation.
     const reservation = await this.reservationsService.createReservation(userId, dto);
     await this.inbox.safelyNotify('created', reservation);
-    return reservation;
+    return forCustomer(reservation);
   }
 
   // ==========================================
@@ -102,8 +116,7 @@ export class ReservationsController {
     await this.noShow?.scanExpiredReservations().catch(() => undefined);
 
     // Retourner ses réservations.
-    return this.reservationsService
-      .findMyReservations(userId);
+    return (await this.reservationsService.findMyReservations(userId)).map(forCustomer);
   }
 
   @Post('me/:reservationNumber/check-in-code')
@@ -143,7 +156,8 @@ export class ReservationsController {
   ) {
     const userId = request.user.id;
     const isAdmin = request.user.role === UserRole.ADMIN;
-    return this.reservationsService.findOneByNumber(userId, reservationNumber, isAdmin);
+    const reservation = await this.reservationsService.findOneByNumber(userId, reservationNumber, isAdmin);
+    return isAdmin ? reservation : forCustomer(reservation);
   }
 
   // ==========================================
@@ -167,6 +181,6 @@ export class ReservationsController {
     // qui appartient à ce client.
     const reservation = await this.reservationsService.cancelMyReservation(userId, reservationNumber);
     await this.inbox.safelyNotify('cancelled', reservation);
-    return reservation;
+    return forCustomer(reservation);
   }
 }

@@ -346,3 +346,28 @@
   margin-top: 0.5rem;
   display: block;
 }
+
+/* Light theme: no dark panel */
+:global(html:not([data-theme="dark"])) .visualSection {
+  background:
+    radial-gradient(circle at 20% 30%, #fff, transparent 60%),
+    linear-gradient(135deg, #f4f1ea 0%, #e9e3d7 100%);
+  color: var(--ink);
+}
+
+:global(html:not([data-theme="dark"])) .logo,
+:global(html:not([data-theme="dark"])) .logoText strong,
+:global(html:not([data-theme="dark"])) .visualContent h1 {
+  color: var(--ink);
+}
+
+:global(html:not([data-theme="dark"])) .logoText span,
+:global(html:not([data-theme="dark"])) .visualLabel,
+:global(html:not([data-theme="dark"])) .visualContent h1 span {
+  color: var(--gold-text);
+}
+
+:global(html:not([data-theme="dark"])) .visualContent p,
+:global(html:not([data-theme="dark"])) .visualFooter {
+  color: var(--muted);
+}

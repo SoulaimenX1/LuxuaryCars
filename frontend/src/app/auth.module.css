@@ -28,33 +28,17 @@
   padding: clamp(48px, 5vw, 76px) clamp(36px, 5vw, 72px);
   overflow: hidden;
   color: #f7f4ed;
-  background:
-    linear-gradient(180deg, rgba(8, 8, 10, 0.42) 0%, rgba(8, 8, 10, 0.12) 40%, rgba(8, 8, 10, 0.76) 100%),
-    url('/media/auth.jpg')
-    center top / cover no-repeat;
+  background: #0b0a09 url('/media/auth.jpg') center top / cover no-repeat;
 }
 
+/* Warm light behind the car */
 .visualSection::before {
   content: '';
   position: absolute;
   z-index: -1;
   inset: 0;
-  background:
-    radial-gradient(120% 80% at 24% 18%, rgba(220, 193, 139, 0.16) 0%, transparent 54%),
-    radial-gradient(90% 70% at 95% 95%, rgba(220, 193, 139, 0.1) 0%, transparent 58%),
-    linear-gradient(155deg, rgba(12, 12, 14, 0.88) 0%, rgba(20, 18, 14, 0.55) 50%, rgba(10, 10, 12, 0.86) 100%);
-}
-
-/* Cadre intérieur doré d'orfèvrerie */
-.visualSection::after {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  inset: clamp(16px, 2.2vw, 26px);
-  border: 1px solid rgba(220, 193, 139, 0.25);
-  box-shadow: inset 0 0 0 1px rgba(11, 11, 11, 0.35);
+  background: radial-gradient(70% 34% at 50% 34%, rgba(220, 193, 139, 0.14) 0%, transparent 100%);
   pointer-events: none;
-  border-radius: 4px;
 }
 
 /* Eyebrow de portail client */
@@ -439,7 +423,7 @@
 }
 
 /* Bouton Passkey / Windows Hello */
-.passkeyButton {
+.googleButton {
   composes: secondary from '../styles/lux-buttons.module.css';
   width: 100%;
   min-height: 48px;
@@ -448,23 +432,6 @@
   justify-content: center;
   gap: 10px;
   padding: 12px 18px;
-}
-
-.passkeyIcon {
-  color: var(--gold-text);
-  flex-shrink: 0;
-  transition: transform 0.2s ease;
-}
-
-.passkeyButton:hover:not(:disabled) .passkeyIcon {
-  transform: scale(1.08);
-}
-
-.passkeySpinner {
-  width: 16px;
-  height: 16px;
-  color: var(--gold-text);
-  animation: authSpin 1s linear infinite;
 }
 
 @keyframes authSpin {
@@ -522,23 +489,23 @@
 :global(html[data-theme="dark"]) .page {
   background:
     radial-gradient(115% 85% at 84% 6%, rgba(204, 177, 129, 0.05) 0%, transparent 56%),
-    #111111;
+    #100f0d;
 }
 
 :global(html[data-theme="dark"]) .formContainer {
-  background: #18181c;
+  background: #181613;
   border-color: rgba(253, 250, 243, 0.12);
   box-shadow: 0 24px 60px -15px rgba(0, 0, 0, 0.65);
 }
 
 :global(html[data-theme="dark"]) .field input {
-  background: #141417;
+  background: #11100e;
   border-color: rgba(198, 164, 108, 0.22);
   color: var(--ink);
 }
 
 :global(html[data-theme="dark"]) .field input:focus {
-  background: #1a1a1f;
+  background: #1c1a16;
   border-color: var(--champagne);
   box-shadow: 0 0 0 3px var(--champagne-soft);
 }
@@ -601,10 +568,6 @@
     display: none;
   }
 
-  .visualSection::after {
-    inset: 12px;
-  }
-
   .formSection {
     padding: 40px 20px 60px;
   }
@@ -646,7 +609,7 @@
   }
 
   .submitButton,
-  .passkeyButton {
+  .googleButton {
     min-height: 48px;
   }
 }
@@ -667,3 +630,69 @@
 
 .legalNote { margin: 14px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; text-align: center; }
 .legalNote a { color: var(--gold-text); text-decoration: underline; text-underline-offset: 3px; }
+
+.linkButton {
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+/* ==============================================================
+   LIGHT THEME: bright studio, same car
+   ============================================================== */
+
+:global(html:not([data-theme="dark"])) .visualSection {
+  color: var(--ink);
+  background: #f4f1ea url('/media/studio-hero-mobile-light.jpg') center top / cover no-repeat;
+}
+
+:global(html:not([data-theme="dark"])) .visualSection::before {
+  background: none;
+}
+
+:global(html:not([data-theme="dark"])) .visualContent h1 {
+  color: var(--ink);
+  text-shadow: none;
+}
+
+:global(html:not([data-theme="dark"])) .visualContent h1 span,
+:global(html:not([data-theme="dark"])) .visualLabel {
+  color: var(--gold-text);
+}
+
+:global(html:not([data-theme="dark"])) .visualContent p,
+:global(html:not([data-theme="dark"])) .visualFooter {
+  color: var(--muted);
+}
+
+@media (max-width: 960px) {
+  /* Whole car below the title, its sides fading into the panel */
+  .visualSection {
+    min-height: 300px;
+    background: linear-gradient(#0f0d0b, #17140f 48%, #0b0a08 92%);
+  }
+
+  .visualSection::before {
+    left: calc(50% - 164px);
+    right: auto;
+    width: 328px;
+    background: url('/media/auth.jpg') center top / auto 640px no-repeat;
+    mask-image:
+      linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent),
+      linear-gradient(180deg, transparent 80px, #000 130px);
+    mask-composite: intersect;
+  }
+
+  :global(html:not([data-theme="dark"])) .visualSection {
+    background: linear-gradient(#f1eee7, #e9e4da 48%, #f2efe8);
+  }
+
+  :global(html:not([data-theme="dark"])) .visualSection::before {
+    background: url('/media/studio-hero-mobile-light.jpg') center top / auto 640px no-repeat;
+  }
+}

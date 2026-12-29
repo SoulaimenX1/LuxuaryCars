@@ -460,6 +460,12 @@ export default function AdminReservationsPage() {
   const isPickupPast = (r: Reservation) =>
     currentTime !== null && new Date(r.pickupAt).getTime() <= currentTime;
 
+  // The keys can be handed over from 12 hours before the booked pickup time.
+  const isHandoverOpen = (r: Reservation) =>
+    currentTime !== null &&
+    new Date(r.pickupAt).getTime() - 12 * 60 * 60 * 1000 <= currentTime &&
+    new Date(r.returnAt).getTime() > currentTime;
+
   // Edit permission
   const canEdit = (r: Reservation) =>
     currentTime !== null &&
@@ -921,6 +927,40 @@ export default function AdminReservationsPage() {
       const message = caught instanceof Error ? caught.message : 'Action failed.';
       setError(message);
       toast.error(message, 'Reservation update failed');
+    } finally {
+      setProcessing(null);
+    }
+  }
+
+  async function handOverCar(reservation: Reservation) {
+    if (processing) return;
+    if (!(await ensureVerified({ actionLabel: `Hand over the car for ${reservation.reservationNumber}` }))) return;
+    const approved = await confirm({
+      title: 'Hand over the car?',
+      message: `Check the customer's identity and original driving licence first. The rental for ${reservation.reservationNumber} starts now.`,
+      confirmLabel: 'Yes, keys handed over',
+      cancelLabel: 'Not yet',
+    });
+    if (!approved) return;
+
+    setProcessing(reservation.reservationNumber);
+    setError('');
+    setSuccess('');
+    try {
+      const response = await fetch('/api/admin/reservations', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reservationNumber: reservation.reservationNumber, action: 'handover' }),
+      });
+      if (!response.ok) throw new Error(await errorMessage(response));
+      await refresh(true);
+      const outcome = `The car is with the customer. Rental ${reservation.reservationNumber} has started.`;
+      setSuccess(outcome);
+      toast.success(outcome, 'Car handed over');
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Action failed.';
+      setError(message);
+      toast.error(message, 'Handover failed');
     } finally {
       setProcessing(null);
     }
@@ -2026,12 +2066,15 @@ export default function AdminReservationsPage() {
                     )}
 
                     {inspectingReservation.status === 'confirmed' && (
-                        <Link
-                          href={adminRentalUrl({ reservationId: inspectingReservation.id })}
+                        <button
+                          type="button"
                           className={styles.btnPrimary}
+                          disabled={Boolean(processing) || !isHandoverOpen(inspectingReservation)}
+                          title={isHandoverOpen(inspectingReservation) ? undefined : 'Available from 12 hours before pickup'}
+                          onClick={() => void handOverCar(inspectingReservation)}
                         >
-                          Open Handover in Rentals →
-                        </Link>
+                          Hand over the car
+                        </button>
                     )}
 
                     {(inspectingReservation.status === 'active_rental' ||

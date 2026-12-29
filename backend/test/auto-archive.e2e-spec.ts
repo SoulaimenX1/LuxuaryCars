@@ -1,3 +1,4 @@
+import Stripe from 'stripe';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import argon2 from 'argon2';
 import dotenv from 'dotenv';
@@ -24,6 +25,8 @@ process.env.DB_DATABASE = TEST_DB;
 process.env.NODE_ENV = 'test';
 process.env.STRIPE_TEST_MODE = 'true';
 process.env.STRIPE_SECRET_KEY = '';
+const WEBHOOK_SECRET = 'whsec_itest_signing_secret';
+process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
 process.env.DISABLE_AUTO_ARCHIVE_SCHEDULER = 'true';
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
     process.env.JWT_SECRET = 'integration-test-secret-key-0123456789abcdef';
@@ -411,19 +414,21 @@ describe('Automatic Reservation Archiving (Disposable DB Integration)', () => {
             [disputed.id],
         );
 
-        await stripePaymentService.handleWebhookEvent(
-            JSON.stringify({
-                id: `evt_dispute_closed_${randomUUID()}`,
-                type: 'charge.dispute.closed',
-                data: {
-                    object: {
-                        id: 'dp_test_01',
-                        payment_intent: pi,
-                        status: 'won',
-                        metadata: { reservationId: disputed.id },
-                    },
+        const payload = JSON.stringify({
+            id: `evt_dispute_closed_${randomUUID()}`,
+            type: 'charge.dispute.closed',
+            data: {
+                object: {
+                    id: 'dp_test_01',
+                    payment_intent: pi,
+                    status: 'won',
+                    metadata: { reservationId: disputed.id },
                 },
-            }),
+            },
+        });
+        await stripePaymentService.handleWebhookEvent(
+            payload,
+            Stripe.webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET }),
         );
 
         const resolvedRow = await db.query(

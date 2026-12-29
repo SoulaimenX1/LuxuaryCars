@@ -1,3 +1,4 @@
+import { cardPaymentMode } from './test-payments.js';
 import {
     BadRequestException,
     ConflictException,
@@ -94,11 +95,12 @@ export class FinanceService {
     }
 
     async customerReservationSummaryByNumber(reservationNumber: string, customerId: string) {
-        return queryCustomerReservationSummaryByNumber(
+        const summary = await queryCustomerReservationSummaryByNumber(
             this.dataSource,
             reservationNumber,
             customerId,
         );
+        return { ...summary, cardPayment: cardPaymentMode() };
     }
 
     async customerReservationSummaries(customerId: string) {

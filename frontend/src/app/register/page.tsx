@@ -11,6 +11,7 @@ import {
     useRouter,
 } from 'next/navigation';
 
+import { notifyAuthChanged } from '@/components/site-chrome';
 import { useToast } from '@/components/toast';
 import { GoogleSignInButton } from '@/components/google-sign-in-button';
 import { AppAlert, AppPasswordInput } from '@/components/ui';
@@ -187,9 +188,18 @@ export default function RegisterPage() {
             // ----------------------------------------------------
 
             const message =
-                'Account created successfully. Redirecting to sign in...';
+                'Account created. Check your email for your code.';
             setSuccess(message);
             toast.success(message, 'Welcome to Luxury Cars');
+
+            // Sign in right away: the next page waits for the email code.
+            // If it fails, the customer simply signs in there.
+            await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, password }),
+            }).catch(() => null);
+            notifyAuthChanged();
 
             // Attendre légèrement pour montrer
             // le message de succès.
@@ -223,35 +233,6 @@ export default function RegisterPage() {
                     styles.visualSection
                 }
             >
-
-                <Link
-                    href="/"
-                    className={
-                        styles.logo
-                    }
-                >
-                    <span
-                        className={
-                            styles.logoMark
-                        }
-                    >
-                        L
-                    </span>
-
-                    <span
-                        className={
-                            styles.logoText
-                        }
-                    >
-                        <strong>
-                            LUXURY
-                        </strong>
-
-                        <span>
-                            CAR RENTAL
-                        </span>
-                    </span>
-                </Link>
 
                 <div
                     className={

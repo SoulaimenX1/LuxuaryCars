@@ -9,7 +9,15 @@ import styles from './email-verification-notice.module.css';
 const CHECK_EVERY_MS = 2000;
 
 /** Asks a signed-in customer to confirm their email, and shows it as soon as it is done. */
-export function EmailVerificationNotice() {
+export function EmailVerificationNotice({
+    stacked = false,
+    onVerified,
+}: {
+    /** One column, for narrow places such as the sign-in page. */
+    stacked?: boolean;
+    onVerified?: () => void;
+}) {
+    const layout = stacked ? `${styles.notice} ${styles.stacked}` : styles.notice;
     const [email, setEmail] = useState('');
     const [verified, setVerified] = useState(false);
     const [checking, setChecking] = useState(false);
@@ -31,7 +39,7 @@ export function EmailVerificationNotice() {
                 if (user?.emailVerified === false) {
                     waiting = true;
                     setEmail(user.email ?? '');
-                } else if (user?.emailVerified && waiting) {
+                } else if (user?.emailVerified && (waiting || onVerified)) {
                     waiting = false;
                     setVerified(true);
                 }
@@ -52,7 +60,14 @@ export function EmailVerificationNotice() {
             window.clearTimeout(timer);
             document.removeEventListener('visibilitychange', onVisible);
         };
-    }, []);
+    }, [onVerified]);
+
+    useEffect(() => {
+        if (!verified || !onVerified) return;
+        // Long enough to read the confirmation.
+        const timer = window.setTimeout(onVerified, 900);
+        return () => window.clearTimeout(timer);
+    }, [verified, onVerified]);
 
     async function confirmCode(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -97,18 +112,18 @@ export function EmailVerificationNotice() {
         }
     }
 
-    if (!email) return null;
-
     if (verified) {
         return (
-            <section className={styles.notice} role="status">
+            <section className={layout} role="status">
                 <strong>Your email is verified ✓</strong>
             </section>
         );
     }
 
+    if (!email) return null;
+
     return (
-        <section className={styles.notice} aria-label="Email verification">
+        <section className={layout} aria-label="Email verification">
             <div>
                 <strong>Verify your email</strong>
                 <p>

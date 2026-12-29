@@ -2,6 +2,7 @@ import {
     Body,
     Controller,
     Delete,
+    ForbiddenException,
     Get,
     HttpCode,
     HttpStatus,
@@ -16,7 +17,8 @@ import {
     type AuthenticatedUser,
 } from '../guards/jwt-auth.guard.js';
 import { MfaGuard } from '../guards/mfa.guard.js';
-import { resolveSafeClientIp } from '../rate-limit/auth-rate-limit.guard.js';
+import { AuthRateLimitGuard, resolveSafeClientIp } from '../rate-limit/auth-rate-limit.guard.js';
+import { AuthRateLimit } from '../rate-limit/auth-rate-limit.options.js';
 import {
     AuthenticateOptionsDto,
     VerifyAuthenticationDto,
@@ -36,6 +38,13 @@ interface RequestWithMeta {
     user?: AuthenticatedUser;
 }
 
+/** Customers sign in with their email and password, or with Google. */
+function assertTeamMember(user: AuthenticatedUser): void {
+    if (user.role === 'customer') {
+        throw new ForbiddenException('Passkeys are reserved for the team.');
+    }
+}
+
 @Controller('auth/passkeys')
 export class PasskeysController {
     constructor(private readonly passkeysService: PasskeysService) {}
@@ -51,6 +60,7 @@ export class PasskeysController {
     generateRegistrationOptions(
         @Req() req: { user: AuthenticatedUser },
     ) {
+        assertTeamMember(req.user);
         return this.passkeysService.generateRegistrationOptions(req.user);
     }
 
@@ -62,6 +72,7 @@ export class PasskeysController {
         @Req() req: { user: AuthenticatedUser },
         @Body() dto: VerifyRegistrationDto,
     ) {
+        assertTeamMember(req.user);
         return this.passkeysService.verifyRegistration(req.user, dto);
     }
 
@@ -70,6 +81,8 @@ export class PasskeysController {
     // ==========================================
 
     @Post('authenticate/options')
+    @UseGuards(AuthRateLimitGuard)
+    @AuthRateLimit('passkey')
     @HttpCode(HttpStatus.OK)
     generateAuthenticationOptions(
         @Body() dto: AuthenticateOptionsDto,
@@ -78,6 +91,8 @@ export class PasskeysController {
     }
 
     @Post('authenticate/verify')
+    @UseGuards(AuthRateLimitGuard)
+    @AuthRateLimit('passkey')
     @HttpCode(HttpStatus.OK)
     verifyAuthentication(
         @Body() dto: VerifyAuthenticationDto,
